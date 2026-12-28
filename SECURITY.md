@@ -1,16 +1,19 @@
-# Sicherheit
+# Security
 
-Hast du eine Lücke gefunden? Melde sie bitte vertraulich: auf GitHub unter „Security“ → „Report a vulnerability“, oder über den Kontakt im
-[Impressum von NeoTactIQ](https://neotactiq.ai/de/impressum). Bitte ohne echte Daten von anderen.
+[Deutsch](SECURITY.de.md)
 
-Sicherheitsupdates gibt es für die neueste Fassung. Alfred holt sie nachts von selbst, wenn Updates eingeschaltet sind.
+Found a vulnerability? Please report it privately: on GitHub under "Security" → "Report a vulnerability", or through the contact in the
+[legal notice of NeoTactIQ](https://neotactiq.ai/de/impressum). Please leave out other people's real data.
 
-## Wofür Alfred gebaut ist
+Security updates are provided for the latest version. Alfred fetches them at night by himself if updates are turned on.
 
-Alfred gehört ins Heimnetz, hinter deinen Router. Für unterwegs ist ein privates Netz gedacht (die Anleitung nimmt Tailscale). Stell ihn nicht
-offen ins Internet.
+## What Alfred is built for
 
-- Der Zugang zu Alfreds Seiten hängt an einem Schlüssel. Wer ihn hat, sieht alles, was Alfred weiß.
-- Das Brett ist für die Wand gedacht: Wer davorsteht, sieht die Aufgaben. Vertrauliches lässt Alfred dort weg, soweit die KI es erkennt.
-- Zugänge liegen in `~/.config/alfred/env`, lesbar nur für dich.
-- Pakete sind unterschrieben. Alfred spielt kein Update ein, dessen Unterschrift nicht stimmt.
+Alfred belongs in your home network, behind your router. For access when you're out, use a private network such as Tailscale. Don't expose him to
+the internet.
+
+- Access to Alfred's pages depends on a key. Whoever has it sees everything Alfred knows.
+- The board is meant for the wall: whoever stands in front of it sees the tasks. Alfred leaves confidential things off it as far as the AI
+  recognizes them.
+- Credentials are stored in `~/.config/alfred/env`, readable only by you.
+- Packages are signed. Alfred doesn't install an update whose signature is wrong.

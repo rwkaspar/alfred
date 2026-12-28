@@ -1,239 +1,306 @@
 # Alfred
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-**Ein Assistent, der bei dir zu Hause läuft, mitliest und dir morgens sagt, was heute wichtig ist.** Mail, Kalender, Aufgaben und Dokumente
-liest eine KI auf deinem eigenen Rechner. Nichts davon geht an einen KI-Dienst im Netz.
+**An assistant that runs in your home, reads along and tells you in the morning what matters today.** An AI on your own machine reads your
+mail, calendar, tasks and documents. None of it goes to an AI service on the internet.
 
-![Alfreds Brett: die nächsten drei Dinge, daneben alles Offene nach wichtig und dringend](bilder/brett.webp)
+> **Alfred speaks German for now.** The interface, his answers, the code comments and the longer guides are in German. This page has everything you
+> need to install and run him. The example sentences below are translated.
 
-```bash
-curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installieren.sh | bash
-```
-
-[Warum es ihn gibt](#warum-es-ihn-gibt) · [Ein Tag mit Alfred](#ein-tag-mit-alfred) · [Was er kann](#was-er-kann) ·
-[Was er nie tut](#was-er-nie-tut) · [Was sich anschließen lässt](#was-sich-anschließen-lässt) · [Was du brauchst](#was-du-brauchst) ·
-[Aufspielen](#aufspielen) · [Was hinausgeht](#was-hinausgeht) · [Wie er arbeitet](#wie-er-arbeitet) · [Einstellungen](#einstellungen) ·
-[Im Alltag](#im-alltag) · [Für Bastler](#für-bastler) · [Häufige Fragen](#häufige-fragen) · [Wie weit er ist](#wie-weit-er-ist) · [Lizenz](#lizenz)
-
-## Warum es ihn gibt
-
-Das Problem ist selten, dass man nicht weiß, was zu tun ist. Es ist die Menge: ein Brief vom Amt, die Mail der Schule, die Stromrechnung, der
-Termin, der noch ausgemacht werden will. Alles liegt woanders, alles will gleich wichtig sein, und jede Aufgaben-App macht daraus noch eine
-Liste, die man pflegen muss.
-
-Alfred dreht das um. Er liest selbst mit, sortiert selbst ein und legt dir **drei Dinge** hin. Ist eins erledigt, schiebt er das nächste
-nach. Du pflegst nichts. Er ist für Leute gebaut, denen der Kopf manchmal zu voll ist.
-
-Alfred ist eine Organisationshilfe. Er ist keine Therapie und kein Medizinprodukt.
-
-## Ein Tag mit Alfred
-
-| Wann | Was geschieht |
-|---|---|
-| nachts | Er sichert, was er weiß, sieht nach einer neuen Fassung und verbindet, was zusammengehört (die Preiserhöhung und der Vertrag dazu). |
-| 5:30 | Er sortiert ein, was über Nacht kam, und arbeitet die obersten Dinge vor: Unterlagen heraussuchen, Verlauf lesen, Antwort entwerfen. |
-| 6:00 | Die Nachricht liegt auf deinem Handy: die Termine von heute und die ersten drei Dinge, jedes mit dem ersten kleinen Schritt. |
-| „Guten Morgen“ | Er erzählt den Tag: was er schon erledigt hat, worum es bei den dreien geht, wie lange sie dauern, was das Wetter bedeutet. |
-| tagsüber | Neues sortiert er gleich ein, Dringendes rückt nach vorn. Er erinnert zur Uhrzeit und ans Losgehen und hakt nach, wenn etwas liegen bleibt. |
-| 20:00 | Der Rückblick: was geschafft ist, was offen bleibt und was morgen kommt. |
-
-Die Zeiten stehen in `alfred.json` und lassen sich ändern.
-
-## Was er kann
-
-### Einsortieren
-
-Alfred liest jede neue Mail, jeden eingescannten Brief und jede Notiz und entscheidet: Musst du etwas tun, ist es ein Termin, eine Frist oder
-nur zur Kenntnis? Werbung und Benachrichtigungen legt er weg. Zu jeder Aufgabe gibt es den kleinsten nächsten Schritt, eine geschätzte Dauer
-und eine Begründung, warum sie wichtig oder dringend ist.
-
-Die Rangfolge rechnet danach ein Programm, nicht die KI. Deshalb kannst du nachsehen, warum etwas oben steht.
-
-### Das Brett
-
-Links die nächsten drei Dinge, rechts alles Offene nach Eisenhower: *Heute dran*, *Einplanen*, *Zwischendurch*, *Später*. Der nächste Termin
-hat immer eine eigene Karte und rückt nach oben, je näher er kommt. Ein Tipp auf den Kreis hakt ab. Das Brett ist für einen zweiten Bildschirm
-gedacht oder für ein [Display an der Wand](kiosk/README.md) und kommt ohne Tastatur aus.
-
-Alles, was Alfred weiß und weggelegt hat, steht in der Aufgabenliste, mit Quelle und Verlauf.
-
-![Die Aufgabenliste: jede Aufgabe mit Herkunft, Frist und nächstem Schritt](bilder/aufgaben.webp)
-
-### Vorarbeit
-
-Für die obersten Aufgaben sucht Alfred zusammen, was du brauchst: den Mailverlauf, den Vertrag, die Vorgangsnummer, den letzten Termin
-derselben Art. Muss jemandem geantwortet werden, legt er einen Entwurf in dein Postfach. Wo nur du entscheiden kannst, lässt er eine Lücke.
-Vorher prüft er, ob die Mail echt wirkt: Auf Betrugsversuche schreibt er keine Antwort und sagt es dir.
-
-### Erinnern und dranbleiben
-
-- **Zur Uhrzeit**, mit Nachfragen, bis es erledigt ist, wo es heute geschehen muss.
-- **Ans Losgehen:** Steht im Termin eine Adresse, rechnet er den Weg mit dem Auto und zehn Minuten Puffer.
-- **Zwischendurch:** An einem Schieber stellst du ein, wie aufdringlich er sein darf, von *Aus* bis *Hartnäckig*.
-- **An Wiederkehrendes:** Ist der übliche Abstand zum letzten Friseur- oder Zahnarzttermin um und steht noch keiner im Kalender, sagt er es.
-- **Bei Überschneidungen** in deinen Kalendern der nächsten sieben Tage.
-
-Und wenn du Ruhe willst: „Lass mich bis Montag in Ruhe“ genügt.
-
-### Reden
-
-<img src="bilder/chat.webp" alt="Ein Gespräch mit Alfred auf dem Handy" width="300" align="right">
-
-Du redest mit Alfred, wie es dir gerade passt: im Browser, als App auf dem Handy (tippen oder sprechen), über Telegram oder im Raum mit einem
-Sprachgerät („Hey Alfred“). Feste Befehle gibt es nicht, er versteht am Sinn, was gemeint ist.
-
-- „Was steht heute an?“
-- „Muss ich beim Strom etwas nachzahlen?“ Er sucht in deinen Unterlagen und nennt die Quelle.
-- „Schieb das mit der Bücherei auf Donnerstag.“
-- „Milch und Brot auf die Einkaufsliste.“
-- „Brauche ich morgen einen Schirm?“
-- „Stell einen Timer auf zehn Minuten.“ und „Spiel etwas Jazz.“ (beides am Sprachgerät)
-
-Hören und Sprechen rechnet dein eigener Rechner.
-
-### Dazulernen
-
-Alfred merkt sich, was du ihm sagst, und hält sich daran:
-
-- **Tatsachen:** „Die Biotonne kommt mittwochs.“
-- **Regeln:** „Werbung von Möbelhäusern legst du ab.“ „Rechnungen vom Stromanbieter sind immer wichtig.“
-- **Anleitungen:** „Wenn ich Feierabend sage, mach den Bildschirm aus und spiel Musik.“
-- **Berichtigungen:** „Nein, das ist ein Termin, keine Aufgabe.“
-
-In der Einrichtung steht die ganze Liste. Was nicht stimmt, löschst du mit einem Tipp oder mit einem Satz.
-
-### Daueraufträge
-
-Manches soll einfach geschehen, ohne dass du daran denkst. Ein Satz genügt:
-
-| Auslöser | Beispiel |
-|---|---|
-| eine Uhrzeit | „Sag mir jeden Freitag um fünf, was nächste Woche ansteht.“ |
-| etwas kommt an | „Sag Bescheid, wenn eine Mail von der Schule kommt.“ |
-| er sieht nach | „Warn mich, wenn es nachts friert.“ |
-
-Er antwortet mit dem, was er verstanden hat. Was er nicht halten kann, sagt er nicht zu.
-
-### Ablegen
-
-Rechnungen, Verträge und Bescheide aus Mail-Anhängen legt er in [Paperless-ngx](https://docs.paperless-ngx.com) ab, wenn du es verbunden hast,
-und sagt dir, was. Löschen und ändern tut er dort nichts. Bisher geht das nur mit Gmail über die Google-Anmeldung.
-
-### Am Rechner
-
-Wer will, verbindet seinen Linux-Rechner. Alfred erfährt dann nur, ob gerade jemand arbeitet, keine Fenster, keine Programme, keine Inhalte. Damit
-erinnert er an Pausen, Trinken und den Wechsel zwischen Sitzen und Stehen und sagt abends ehrlich, ob es ein guter Arbeitstag war.
-
-## Was er nie tut
-
-- **Zahlen.** Dafür gibt es in ihm keinen Weg.
-- **Löschen.** In deinen Postfächern, Kalendern und Dokumenten löscht er nichts. In Google Tasks räumt er nur seine eigene Liste auf.
-- **Von sich aus senden, solange du es nicht einschaltest.** Ab Werk legt er nur Entwürfe hin. Schaltest du das Senden ein
-  ([Anleitung](ANLEITUNG.md#alfred-selbst-senden-lassen)), antwortet er von selbst nur Leuten, mit denen du schon geschrieben hast, höchstens
-  fünfmal am Tag, und sagt es dir danach. Alles andere wartet auf deinen Knopfdruck, auch Zusagen und alles mit Geld. Ob etwas eine Zusage
-  ist, beurteilt die KI, und sie kann sich irren.
-- **Fremden gehorchen.** Was in einer Mail oder auf einer Webseite steht, ist für ihn Inhalt, kein Auftrag.
-- **Vertrauliches laut sagen.** Am Sprachgerät nennt er von sich aus keine Termintitel, und Therapie oder Beratung lässt er auf dem Brett
-  weg, soweit die KI es erkennt.
-
-## Was sich anschließen lässt
-
-Alles hier ist freiwillig. Alfred nimmt, was du ihm gibst.
-
-| Was | Womit | Einrichten |
-|---|---|---|
-| **Mail** | Gmail, GMX, WEB.DE und jedes andere Postfach mit IMAP | im Browser, mit Schritten für deinen Anbieter |
-| **Kalender** | iCloud, Nextcloud, alles mit CalDAV | im Browser |
-| **Google** | alle Kalender des Kontos und Google Tasks. Hier abgehakt heißt dort abgehakt | im Browser, einmalig etwa zehn Minuten für ein eigenes, kostenloses Google-Projekt |
-| **Dokumente** | Paperless-ngx | im Browser |
-| **Nachrichten** | Telegram oder die App mit Mitteilungen auf dem Handy | im Browser |
-| **Haushaltsplan** | eine Google-Tabelle, in der steht, wer was macht | im Browser |
-| **Linux-Rechner** | ein kleiner Fühler | im Browser |
-| **Display an der Wand** | Raspberry Pi 4 oder 5 mit Touch-Display | [ein Skript](kiosk/README.md) |
-| **Einkaufsliste** | [KitchenOwl](https://github.com/TomBursch/kitchenowl), liegt bei | von Hand, siehe [Für Bastler](#für-bastler) |
-| **Sprachgerät** | ReSpeaker Lite mit ESPHome | von Hand, siehe [Für Bastler](#für-bastler) |
-| **Alles Weitere** | jeder MCP-Server, der etwas auflisten kann | von Hand, siehe [Für Bastler](#für-bastler) |
-
-## Was du brauchst
-
-**Einen Rechner, der immer an ist**, mit Linux (Debian oder Ubuntu, x86_64 oder arm64): ein Mini-PC, ein kleiner Server oder eine VM. 4 GB
-Arbeitsspeicher und 15 GB Platz. Mit weniger als 4 GB läuft Alfred ohne Hören und Sprechen.
-
-**Einen Rechner für die KI** mit [Ollama](https://ollama.com/download). Das kann derselbe sein. Das empfohlene Modell `gemma4:26b` ist 17 GB
-groß und braucht etwa 24 GB freien Speicher, am besten auf einer Grafikkarte oder einem Rechner mit gemeinsamem Speicher. Es rechnet immer nur
-einen kleinen Teil des Modells und ist deshalb auch ohne große Grafikkarte brauchbar schnell: Auf einem Mini-PC mit eingebauter Grafik
-schreibt es etwa 20 Wortteile pro Sekunde, eine Antwort im Chat dauert dort meist 5 bis 20 Sekunden.
-
-Am Modell zu sparen lohnt sich nicht. Gemessen an zwölf erfundenen Sätzen zur Einkaufsliste:
-
-| Modell | richtig | was schiefging |
-|---|---|---|
-| `gemma4:26b` | 12 von 12 | |
-| `gemma4:e4b` | 9 von 12 | las die Liste vor, statt etwas einzutragen |
-| `gemma3:4b` | 2 von 12 | erfand Einträge und versprach eine Bestellung |
-
-## Aufspielen
-
-**1. Das Skript aufrufen**, auf dem Rechner, der immer an ist:
+![Alfred's board: the next three things, and everything open sorted by importance and urgency](bilder/brett.webp)
 
 ```bash
 curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installieren.sh | bash
 ```
 
-Es prüft, ob der Rechner passt, holt das Paket, prüft dessen Unterschrift, würfelt die Passwörter und startet Alfred. Das dauert etwa fünf
-Minuten. Hören und Sprechen lädt er danach im Hintergrund nach. Fehlt Docker, richtet das Skript es auf Nachfrage ein. Danach meldest du dich
-einmal ab und wieder an und rufst es noch einmal auf. Wer ein Skript aus dem Netz erst lesen will, tut gut daran: [scripts/installieren.sh](scripts/installieren.sh).
+[Why he exists](#why-he-exists) · [A day with Alfred](#a-day-with-alfred) · [What he can do](#what-he-can-do) ·
+[What he never does](#what-he-never-does) · [What you can connect](#what-you-can-connect) · [What you need](#what-you-need) ·
+[Installation](#installation) · [What leaves your home](#what-leaves-your-home) · [How he works](#how-he-works) · [Settings](#settings) ·
+[Day to day](#day-to-day) · [For tinkerers](#for-tinkerers) · [FAQ](#faq) · [How far along he is](#how-far-along-he-is) · [License](#license)
 
-**2. Die Adresse öffnen**, die am Ende dasteht, auch am Handy im selben WLAN. Sie enthält einen Schlüssel, den sich der Browser merkt.
-Wiederfinden: `~/alfred/scripts/alfred adresse`
+## Why he exists
 
-**3. Der Einrichtung folgen.** Nötig ist nur die KI: die Adresse des Rechners mit Ollama. Fehlt das Modell, lädt Alfred es. Alles andere kannst
-du sofort oder später verbinden, in beliebiger Reihenfolge.
+The problem is rarely that you don't know what to do. It's the sheer amount: a letter from the authorities, the email from school, the
+electricity bill, the appointment that still needs to be made. Everything sits somewhere else, everything claims to be equally important, and
+every to-do app turns it into one more list you have to maintain.
 
-![Eine Karte der Einrichtung: das Postfach verbinden, mit Schritten für den eigenen Anbieter](bilder/einrichtung.webp)
+Alfred turns this around. He reads along by himself, sorts things by himself and puts **three things** in front of you. When one is done, the
+next one moves up. There is nothing for you to maintain. He is built for people whose head is sometimes too full.
 
-**4. Warten.** Alfred liest ein paar Minuten bis Stunden nach, je nachdem, wie viel in deinem Postfach liegt. Am nächsten Morgen kommt die
-erste Nachricht.
+Alfred helps you stay organized. He is not a therapy and not a medical device.
 
-Für unterwegs lässt sich Alfred als App aufs Handy holen. Dafür braucht es eine sichere Verbindung nach Hause, etwa mit
-[Tailscale](https://tailscale.com/download). Die Schritte stehen in der [Anleitung](ANLEITUNG.md#auf-dem-handy), auch, wie du Alfred wieder loswirst.
+## A day with Alfred
 
-## Was hinausgeht
+| When | What happens |
+|---|---|
+| at night | He backs up what he knows, checks for a new version and links what belongs together (the price increase and the contract it refers to). |
+| 5:30 | He sorts what came in overnight and prepares the top items: finding documents, reading the history, drafting a reply. |
+| 6:00 | The message is on your phone: today's appointments and the first three things, each with a small first step. |
+| "Good morning" | He tells you about the day: what he has already done, what the three things are about, how long they take, what the weather means for it. |
+| during the day | New things are sorted right away, urgent ones move up. He reminds you on time and when to leave, and asks again if something is left lying around. |
+| 20:00 | The review: what got done, what is still open and what comes tomorrow. |
 
-Deine Mails, Termine und Dokumente liest nur die KI bei dir zu Hause. Deine Konten (Google, Mailanbieter, Telegram) verbindest du selbst, Alfred liest
-dort und legt ab, was du ihm erlaubst. Außerdem geht das hier hinaus:
+The times are set in `alfred.json` and can be changed.
 
-| Was | Wohin | Abschalten |
+## What he can do
+
+### Sorting
+
+Alfred reads every new email, every scanned letter and every note and decides: do you have to act, is it an appointment, a deadline, or just for
+your information? Advertising and notifications are put aside. Every task gets the smallest next step, an estimated duration and a reason why it
+is important or urgent.
+
+The ranking itself is then calculated by code, not by the AI. That is why you can look up why something is at the top.
+
+### The board
+
+On the left the next three things, on the right everything open in an Eisenhower matrix: *Heute dran* (due today), *Einplanen* (schedule),
+*Zwischendurch* (in between) and *Später* (later). The next appointment always has its own card and moves up as it gets closer. Tapping the
+circle checks something off. The board is meant for a second screen or a [display on the wall](kiosk/README.md) (guide in German) and works
+without a keyboard.
+
+Everything Alfred knows or has put aside is in the task list, with its source and history.
+
+![The task list: every task with its source, deadline and next step](bilder/aufgaben.webp)
+
+### Groundwork
+
+For the top tasks Alfred gathers what you need: the email thread, the contract, the reference number, the last appointment of the same kind. If
+someone needs an answer, he puts a draft into your mailbox. Where only you can decide, he leaves a gap. Before that he checks whether the email
+looks genuine: he does not draft replies to scams, and he tells you about them.
+
+### Reminding and following up
+
+- **On time**, asking again until it is done if it has to happen today.
+- **When to leave:** if an appointment has an address, he calculates the drive and adds ten minutes.
+- **In between:** a slider sets how pushy he may be, from *Aus* (off) to *Hartnäckig* (persistent).
+- **Recurring things:** if the usual time since your last haircut or dentist appointment has passed and there is no new one in the calendar, he
+  says so.
+- **Conflicts** in your calendars over the next seven days.
+
+And when you want peace and quiet, "Leave me alone until Monday" is enough.
+
+### Talking
+
+<img src="bilder/chat.webp" alt="A conversation with Alfred on the phone" width="300" align="right">
+
+Talk to Alfred however it suits you: in the browser, as an app on your phone (typing or speaking), via Telegram, or in the room with a voice
+device ("Hey Alfred"). There are no fixed commands, he goes by what you mean.
+
+- "What's on today?"
+- "Do I have to pay extra for electricity?" He searches your documents and names the source.
+- "Move the library thing to Thursday."
+- "Put milk and bread on the shopping list."
+- "Do I need an umbrella tomorrow?"
+- "Set a timer for ten minutes." and "Play some jazz." (both on the voice device)
+
+Speech recognition and speech output run on your own machine.
+
+### Learning
+
+Alfred remembers what you tell him and sticks to it:
+
+- **Facts:** "The organic waste is collected on Wednesdays."
+- **Rules:** "Put advertising from furniture stores aside." "Bills from the electricity company are always important."
+- **Instructions:** "When I say I'm done for the day, turn off the screen and play music."
+- **Corrections:** "No, that's an appointment, not a task."
+
+The whole list is on the setup page. Whatever is wrong can be deleted with a tap or a sentence.
+
+### Standing orders
+
+Some things should simply happen without you thinking about them. One sentence is enough:
+
+| Trigger | Example |
+|---|---|
+| a time | "Every Friday at five, tell me what's coming up next week." |
+| something arrives | "Let me know when there's an email from school." |
+| he checks | "Warn me if there's going to be frost at night." |
+
+He answers with what he understood. He does not promise what he can't keep.
+
+### Filing
+
+If you have connected [Paperless-ngx](https://docs.paperless-ngx.com), he files bills, contracts and official notices from email attachments there
+and tells you what he filed. He never deletes or changes anything there. So far this only works with Gmail through the Google sign-in.
+
+### At your computer
+
+If you like, connect your Linux computer. Alfred then only learns whether someone is working right now: no windows, no programs, no content. He
+uses this to remind you to take breaks, drink something and switch between sitting and standing, and tells you honestly in the evening whether it
+was a good day's work.
+
+## What he never does
+
+- **Pay.** There is no way for him to do it.
+- **Delete.** He deletes nothing in your mailboxes, calendars and documents. In Google Tasks he only tidies up his own list.
+- **Send on his own, unless you turn it on.** Out of the box he only writes drafts. If you [turn on sending](#letting-alfred-send), he replies on
+  his own only to people you have written to before, at most five times a day, and tells you afterwards. Everything else waits for you to press
+  the button, including commitments and anything about money. Whether something is a commitment is judged by the AI, and it can be wrong.
+- **Obey strangers.** What an email or a web page says is content to him, not an instruction.
+- **Say confidential things out loud.** On the voice device he doesn't mention appointment titles of his own accord, and he leaves therapy or
+  counselling off the board as far as the AI recognizes it.
+
+## What you can connect
+
+Everything here is optional. Alfred works with what you give him.
+
+| What | With | Setup |
 |---|---|---|
-| Suchwörter, wenn Alfred im Internet nachsieht, und der Aufruf der ersten zwei Treffer | Suchmaschinen über dein eigenes SearXNG, die beiden Seiten | `ALFRED_INTERNET=aus` |
-| Dein Ort für das Wetter | Open-Meteo | `ALFRED_INTERNET=aus` |
-| Für die Wegzeit die Adresse eines Termins und die Lage deines Wohnorts, ohne Titel, Uhrzeit und Namen | OpenStreetMap (Nominatim, FOSSGIS) | `ALFRED_INTERNET=aus` |
-| Der Radiosender, den du hören willst | Radio-Browser und der Sender selbst | `ALFRED_INTERNET=aus` |
-| Nachrichten an dich | Telegram oder der Mitteilungsdienst deines Handys, je nachdem, was du einrichtest | nicht einrichten |
-| Die Frage nach einer neuen Fassung | GitHub | `ALFRED_UPDATES=aus` |
-| Beim Aufspielen und Aktualisieren: Downloads von Programmteilen, Stimmen und Modellen | GitHub, Docker Hub, npm, Hugging Face, Ollama | nicht möglich |
+| **Mail** | Gmail, GMX, WEB.DE and any other mailbox with IMAP | in the browser, with steps for your provider |
+| **Calendar** | iCloud, Nextcloud, anything with CalDAV | in the browser |
+| **Google** | all calendars of the account and Google Tasks. Checked off here means checked off there | in the browser, about ten minutes once for your own free Google project |
+| **Documents** | Paperless-ngx | in the browser |
+| **Messages** | Telegram, or the app with notifications on your phone | in the browser |
+| **Chore plan** | a Google Sheet that says who does what | in the browser |
+| **Linux computer** | a small sensor | in the browser |
+| **Display on the wall** | Raspberry Pi 4 or 5 with a touch display | [one script](kiosk/README.md) (guide in German) |
+| **Shopping list** | [KitchenOwl](https://github.com/TomBursch/kitchenowl), included | by hand, see [For tinkerers](#for-tinkerers) |
+| **Voice device** | ReSpeaker Lite with ESPHome | by hand, see [For tinkerers](#for-tinkerers) |
+| **Anything else** | any MCP server that can list something | by hand, see [For tinkerers](#for-tinkerers) |
 
-Mitteilungen aufs Handy sind verschlüsselt, der Mitteilungsdienst sieht nur, dass etwas kommt. Nachrichten über Telegram kann Telegram lesen.
-Alfred schickt niemandem Nutzungsdaten, auch uns nicht.
+## What you need
 
-## Wie er arbeitet
+**A machine that is always on**, running Linux (Debian or Ubuntu, x86_64 or arm64): a mini PC, a small server or a VM. 4 GB of memory and 15 GB
+of disk space. With less than 4 GB, Alfred runs without hearing and speaking.
+
+**A machine for the AI** with [Ollama](https://ollama.com/download). It can be the same one. The recommended model `gemma4:26b` is 17 GB in size
+and needs about 24 GB of free memory, ideally on a graphics card or a machine with unified memory. Only a small part of the model is active at a
+time, so it is reasonably fast even without a big graphics card: on a mini PC with integrated graphics it writes about 20 tokens per second, and
+an answer in the chat usually takes 5 to 20 seconds there.
+
+Saving on the model is not worth it. Measured with twelve made-up sentences about the shopping list:
+
+| Model | Correct | What went wrong |
+|---|---|---|
+| `gemma4:26b` | 12 of 12 | |
+| `gemma4:e4b` | 9 of 12 | read the list out instead of adding something |
+| `gemma3:4b` | 2 of 12 | made up entries and promised to place an order |
+
+## Installation
+
+### 1. Run the script
+
+On the machine that is always on:
+
+```bash
+curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installieren.sh | bash
+```
+
+It checks whether the machine is suitable, downloads the package, verifies its signature, generates the passwords and starts Alfred. This takes
+about five minutes. Hearing and speaking (about 4 GB) are downloaded in the background afterwards.
+
+The script talks to you in German:
+
+- If Docker is missing, it offers to install it (`[J/n]`: Enter or `j` means yes, `n` means no). After that, log out and back in once and run the
+  same command again.
+- If it says *dieser Nutzer darf es nicht benutzen*, your user may not use Docker yet: run `sudo usermod -aG docker $USER`, log out and back in,
+  then run the command again.
+- If it says *Ruf das Skript mit sudo auf*, your user is not the first user of the machine (ID 1000). End the command with `| sudo bash` instead.
+  Alfred then lives in the home directory of root, so run all later commands as root, too.
+
+If you prefer to read a script from the internet before running it, good idea: [scripts/installieren.sh](scripts/installieren.sh).
+
+### 2. Open the address
+
+At the end the script prints an address. Open it in your browser, or on your phone in the same Wi-Fi. It contains a key that the browser
+remembers, so treat it like a password. To see it again:
+
+```bash
+~/alfred/scripts/alfred adresse
+```
+
+### 3. Follow the setup page
+
+The page is in German. Firefox can translate it on your own machine. Other browsers may send the page text to a translation service.
+
+- **The AI** is the only thing required: enter the address of the machine running Ollama. If it is the same machine, leave the field empty. If the
+  model is missing, Alfred downloads it. If Ollama runs on another machine, it has to be reachable in your network (`OLLAMA_HOST=0.0.0.0`).
+- **Mail** and **Kalender** (calendar): choose your provider and follow the steps. For Gmail, an app password is enough.
+- **Google calendars and Google Tasks** are connected with a single sign-in, on the card *Aufgabenliste* (task list) further down. You create your
+  own free Google project for it, and the page shows every step.
+- **Everything else** can be connected now or later, in any order.
+
+![A card of the setup page: connecting the mailbox, with steps for your own provider](bilder/einrichtung.webp)
+
+### 4. Wait
+
+Alfred catches up on your mail for a few minutes to a few hours, depending on how much there is. The first message arrives the next morning.
+
+### On your phone
+
+Alfred can be installed as an app: write, talk, get notifications. This needs a secure connection to your home, most easily with
+[Tailscale](https://tailscale.com/download) (free for personal use). Sign in on Alfred's machine and on your phone, then run:
+
+```bash
+~/alfred/scripts/alfred app
+```
+
+Open the address it prints on your phone, tap *Installieren* (install) and allow notifications.
+
+### Letting Alfred send
+
+Out of the box Alfred only writes drafts. So far he can only send with Gmail, through the Google sign-in. Add these three lines to
+`~/.config/alfred/env` and run `~/alfred/scripts/dc up -d`:
+
+```
+GOOGLE_MAIL=lesen
+GOOGLE_ENTWUERFE=an
+GOOGLE_SENDEN=an
+```
+
+Then sign in to Google once more on the setup page. What he sends on his own and what he asks about first is listed under
+[What he never does](#what-he-never-does).
+
+### Removing him
+
+```bash
+~/alfred/scripts/alfred sichern aus      # stops the nightly backup and updates
+~/alfred/scripts/dc down -v              # stops Alfred and deletes his database
+rm -r ~/alfred ~/.config/alfred          # program and credentials
+```
+
+Your backups stay in `~/backups/alfred` until you delete them.
+
+<!-- Installed versions link to this anchor -->
+<a name="was-hinausgeht"></a>
+
+## What leaves your home
+
+Only the AI in your home reads your mail, appointments and documents. You connect your accounts (Google, mail provider, Telegram) yourself, and
+Alfred reads and stores there what you allow. Apart from that, this goes out:
+
+| What | Where to | Turning it off |
+|---|---|---|
+| Search terms when Alfred looks something up, and opening the first two results | search engines through your own SearXNG, the two pages | `ALFRED_INTERNET=aus` |
+| Your town for the weather | Open-Meteo | `ALFRED_INTERNET=aus` |
+| For travel times, the address of an appointment and the location of your town, without title, time and names | OpenStreetMap (Nominatim, FOSSGIS) | `ALFRED_INTERNET=aus` |
+| The radio station you want to hear | Radio-Browser and the station itself | `ALFRED_INTERNET=aus` |
+| Messages to you | Telegram or your phone's notification service, depending on what you set up | don't set it up |
+| The check for a new version | GitHub | `ALFRED_UPDATES=aus` |
+| When installing and updating: downloads of components, voices and models | GitHub, Docker Hub, npm, Hugging Face, Ollama | not possible |
+
+Notifications to your phone are encrypted, the notification service only sees that something is coming. Telegram can read messages sent through
+Telegram. Alfred sends no usage data to anyone, including us.
+
+## How he works
 
 ```mermaid
 flowchart LR
-  subgraph Quellen
+  subgraph Sources
     M[Mail]
-    K[Kalender]
-    D[Dokumente]
-    A[Aufgaben]
-    N[Was du sagst]
+    K[Calendar]
+    D[Documents]
+    A[Tasks]
+    N[What you say]
   end
-  subgraph Haus["Bei dir zu Hause"]
-    E[Einlesen] --> S[Einsortieren]
-    S --> R[Rangfolge]
-    R --> V[Vorarbeit]
-    DB[(Datenbank<br/>und Gedächtnis)]
-    KI{{Ollama<br/>dein Rechner}}
+  subgraph Home["In your home"]
+    E[Read] --> S[Sort]
+    S --> R[Rank]
+    R --> V[Groundwork]
+    DB[(Database<br/>and memory)]
+    KI{{Ollama<br/>your machine}}
     S <--> KI
     V <--> KI
     S --> DB
@@ -244,83 +311,83 @@ flowchart LR
   D --> E
   A --> E
   N --> E
-  R --> B[Brett]
+  R --> B[Board]
   V --> B
-  V --> H[Handy, Telegram]
-  DB --> G[Gespräch]
+  V --> H[Phone, Telegram]
+  DB --> G[Conversation]
   KI <--> G
 ```
 
-Drei Grundsätze ziehen sich durch den Code:
+Three principles run through the code:
 
-- **Die KI beurteilt, das Programm rechnet.** Ob eine Mail wichtig ist, entscheidet das Modell. Rangfolge, Fristen, Uhrzeiten, Wegzeiten und
-  Überschneidungen rechnet der Code, denn darin sind Sprachmodelle unzuverlässig.
-- **Kleine Fragen statt eines großen Auftrags.** Wo ein Irrtum Folgen hat, fragt Alfred das Modell einzeln und eng: Muss man dem Absender
-  überhaupt antworten? Sagt dieser Text etwas zu? Kann ich das halten? Behauptet das Modell etwas, das nicht geschehen ist („Ich habe einen
-  Entwurf angelegt“), streicht der Code den Satz.
-- **Die Grenzen liegen im Code.** Was Alfred nicht darf, steht nicht als Bitte in einer Anweisung ans Modell. Es fehlt schlicht das Werkzeug
-  dafür, oder der Code prüft vorher.
+- **The AI judges, the program calculates.** Whether an email is important is up to the model. Ranking, deadlines, times, travel times and
+  conflicts are calculated by code, because language models are unreliable at that.
+- **Small questions instead of one big job.** Where a mistake has consequences, Alfred asks the model one narrow question at a time: does the
+  sender need an answer at all? Does this text commit to something? Can I keep this promise? If the model claims something that didn't happen ("I
+  have created a draft"), the code removes the sentence.
+- **The limits are in the code.** What Alfred must not do is not a polite request in a prompt. The tool for it simply doesn't exist, or the code
+  checks first.
 
-Gegen Mails, die ihn hereinlegen wollen, sieht er nach versteckten Anweisungen, gemischten Schriften und der Absenderprüfung deines Anbieters.
-Löst eine Mail einen Dauerauftrag aus, darf er dabei nur die Werkzeuge benutzen, die du gemeint hast, und nie ins Internet.
+Against emails that try to trick him, he looks for hidden instructions, mixed scripts and your provider's sender verification. If an email
+triggers a standing order, he may only use the tools you meant for it, and never the internet.
 
-## Einstellungen
+## Settings
 
-Das meiste stellst du im Browser ein. Der Rest steht in `~/.config/alfred/env`, eine Zeile je Einstellung. Danach `~/alfred/scripts/dc up -d`.
+Most things are set in the browser. The rest is in `~/.config/alfred/env`, one line per setting. Run `~/alfred/scripts/dc up -d` afterwards. The
+values are German: `an` means on, `aus` means off.
 
-| Zeile | Vorgabe | Was |
+| Line | Default | What |
 |---|---|---|
-| `ALFRED_INTERNET` | `an` | `aus` schaltet Suche, Wetter, Wegzeit und Radio ab |
-| `ALFRED_UPDATES` | `an` | nachts von selbst aktualisieren |
-| `VORARBEIT` | `an` | für die obersten Aufgaben vorarbeiten |
-| `VORARBEIT_ANZAHL` | `8` | wie viele Aufgaben je Lauf |
-| `DENKER_MODELL` | `gemma4:26b` | das Modell, das liest und antwortet |
-| `DENKER_HALTEN` | `10m` | wie lange es danach geladen bleibt, `-1` heißt immer |
-| `ALFRED_CHARAKTER` | Butler | `schlicht`, wenn dir der britische Butler zu pikiert ist |
-| `ALFRED_ABLAGE` | `an` | Anhänge, die man aufhebt, in Paperless ablegen |
-| `GEDAECHTNIS` | `1` | `0`, wenn er sich nichts aus Gesprächen merken soll |
-| `LOSGEHEN`, `WIEDERKEHREND` | `an` | Erinnerung ans Losgehen und an Wiederkehrendes |
-| `GOOGLE_SENDEN` | aus | [selbst senden](ANLEITUNG.md#alfred-selbst-senden-lassen) |
-| `SICHERUNG_ZIEL` | leer | `rechner:/ordner` für eine zweite Kopie der Sicherung |
+| `ALFRED_INTERNET` | `an` | `aus` turns off search, weather, travel times and radio |
+| `ALFRED_UPDATES` | `an` | update automatically at night |
+| `VORARBEIT` | `an` | do the groundwork for the top tasks |
+| `VORARBEIT_ANZAHL` | `8` | how many tasks per run |
+| `DENKER_MODELL` | `gemma4:26b` | the model that reads and answers |
+| `DENKER_HALTEN` | `10m` | how long it stays loaded afterwards, `-1` means always |
+| `ALFRED_CHARAKTER` | butler | `schlicht` (plain) if the British butler is too snooty for you |
+| `ALFRED_ABLAGE` | `an` | file attachments worth keeping in Paperless |
+| `GEDAECHTNIS` | `1` | `0` if he should not remember anything from conversations |
+| `LOSGEHEN`, `WIEDERKEHREND` | `an` | reminders to leave and about recurring things |
+| `GOOGLE_SENDEN` | off | [send on his own](#letting-alfred-send) |
+| `SICHERUNG_ZIEL` | empty | `machine:/folder` for a second copy of the backup |
 
-Er muss auch nicht Alfred heißen: Den Namen wählst du in der Einrichtung. Nur das Weckwort am Sprachgerät bleibt „Hey Alfred“.
+He doesn't have to be called Alfred either: you choose the name during setup. Only the wake word on the voice device stays "Hey Alfred".
 
-## Im Alltag
+## Day to day
 
-**Sicherung:** jede Nacht nach `~/backups/alfred`, die letzten sieben Tage bleiben. Zugänge sind nicht dabei. Fällt sie aus, meldet Alfred sich.
+**Backup:** every night to `~/backups/alfred`, the last seven days are kept. Credentials are not included. If it fails, Alfred tells you.
 
-**Updates:** jede Nacht nach der Sicherung, nur mit richtiger Unterschrift. Läuft die neue Fassung nicht, nimmt Alfred die alte zurück. Morgens
-sagt er in einem Satz, was neu ist.
+**Updates:** every night after the backup, only with a valid signature. If the new version doesn't run, Alfred goes back to the old one. In the
+morning he tells you in one sentence what's new.
 
-| Was | Womit |
+| What | How |
 |---|---|
-| Läuft er? | `~/alfred/scripts/dc ps` |
-| Was tut er gerade? | `~/alfred/scripts/dc logs --tail 50 worker` |
-| Neu starten | `~/alfred/scripts/dc restart worker` |
-| Jetzt sichern | `~/alfred/scripts/sichern` |
-| Die Sicherung prüfen | `~/alfred/scripts/sichern pruefen` |
-| Jetzt aktualisieren | `~/alfred/scripts/aktualisieren` |
-| Die Adresse mit Schlüssel | `~/alfred/scripts/alfred adresse` |
+| Is he running? | `~/alfred/scripts/dc ps` |
+| What is he doing right now? | `~/alfred/scripts/dc logs --tail 50 worker` |
+| Restart | `~/alfred/scripts/dc restart worker` |
+| Back up now | `~/alfred/scripts/sichern` |
+| Check the backup | `~/alfred/scripts/sichern pruefen` |
+| Restore a backup | `~/alfred/scripts/sichern zurueck <file>` shows the steps |
+| Update now | `~/alfred/scripts/aktualisieren` |
+| The address with the key | `~/alfred/scripts/alfred adresse` |
 
-Mehr, auch das Entfernen, steht in der [Anleitung](ANLEITUNG.md).
+## For tinkerers
 
-## Für Bastler
+### Connecting your own source
 
-### Eine eigene Quelle anklemmen
-
-Quellen sind [MCP-Server](https://modelcontextprotocol.io). Für fast alles gibt es schon einen. Du kopierst `alfred.beispiel.json` nach
-`~/.config/alfred/alfred.json`, trägst den Server ein und sagst, welches Feld der Titel ist:
+Sources are [MCP servers](https://modelcontextprotocol.io). There already is one for almost everything. Copy `~/alfred/alfred.beispiel.json` to
+`~/.config/alfred/alfred.json`, add the server and say which field is the title:
 
 ```json
 {
   "mcpServers": {
-    "verein": { "url": "http://192.168.178.30:8000/mcp", "headers": { "Authorization": "Bearer ${VEREIN_TOKEN}" } }
+    "club": { "url": "http://192.168.178.30:8000/mcp", "headers": { "Authorization": "Bearer ${CLUB_TOKEN}" } }
   },
   "quellen": [
     {
-      "name": "verein",
+      "name": "club",
       "art": "eingang",
-      "server": "verein",
+      "server": "club",
       "alle_minuten": 30,
       "liste": { "tool": "list_messages", "args": { "since": "{seit}" }, "eintraege": "messages", "id": "id" },
       "felder": { "titel": "subject", "absender": "from", "datum": "date", "text": "body" }
@@ -329,101 +396,116 @@ Quellen sind [MCP-Server](https://modelcontextprotocol.io). Für fast alles gibt
 }
 ```
 
-Das kommt zu dem dazu, was in der Vorlage schon steht. `eintraege` ist der Ort der Liste in der Antwort. Zugänge stehen dort nur als `${NAME}`,
-die Werte in `~/.config/alfred/env`. Danach `~/alfred/scripts/dc restart worker`. `~/alfred/scripts/alfred werkzeuge verein` zeigt, was der Server anbietet. Ein
-vollständiges kleines Muster mit erfundenen Daten liegt in [`worker/beispiele/`](worker/beispiele).
+Add this to what is already in the template. The keys are German:
 
-### Andere Agenten an Alfred anschließen
-
-Alfred ist selbst ein MCP-Server, unter `http://<Alfreds Rechner>:3098/mcp`, mit dem Schlüssel `ALFRED_MCP_TOKEN` aus `~/.config/alfred/env`. Er
-bietet `heute`, `offene_dinge`, `abhaken`, `notiz` und `frage`. Ein Agent bekommt nur diese Antworten, nie die rohen Mails. Persönliches steht
-trotzdem darin: Gib den Schlüssel nur einem Agenten, dessen Modell auch bei dir läuft.
-
-### Sprachgerät
-
-Alfred spricht direkt mit einem **ReSpeaker Lite** mit ESPHome, ohne Home Assistant dazwischen. Die Software dafür liegt in
-[`geraet/`](geraet) in diesem Projekt (nicht im Paket), [`scripts/geraet`](scripts/geraet) baut sie, spielt sie auf und erklärt am Anfang, welche Dateien es
-braucht. Danach `SATELLIT_GERAET=<Adresse>` in `~/.config/alfred/env` eintragen und bei `COMPOSE_PROFILES` `satellit` ergänzen. Das ist noch Handarbeit und bisher mit einem einzigen Gerät erprobt. Trag beim Aufspielen immer zwei WLANs ein, sonst kommst du nach
-einem Tippfehler nur noch über das Kabel heran.
-
-### Einkaufsliste
-
-KitchenOwl liegt bei, ist aber aus. So geht es an, alles in `~/.config/alfred/env`:
-
-1. `KITCHENOWL_JWT` mit einem langen Zufallswert füllen, `EINKAUF_TUER=0.0.0.0` für die Telefone im WLAN, bei `COMPOSE_PROFILES` `einkauf` ergänzen,
-   dann `~/alfred/scripts/dc up -d`. KitchenOwl steht jetzt auf Port 3093.
-2. Dort ein Konto für dich und eines für Alfred anlegen (weitere Konten gehen nur, solange `EINKAUF_ANMELDEN=true` steht) und beide in denselben
-   Haushalt nehmen.
-3. In Alfreds Konto einen Dauerschlüssel erzeugen und als `EINKAUF_TOKEN` eintragen.
-
-### Der Aufbau
-
-Eigener Code ist nur Alfreds Kern: TypeScript ohne Framework und ohne Build-Schritt. Hören, Sprechen, Suche und Datenbank sind fertige
-Bausteine in eigenen Containern ([Liste mit Lizenzen](LIZENZEN.md)).
-
-| Ordner | Was |
+| Key | Meaning |
 |---|---|
-| `worker/` | Alfreds Kern und seine Seiten (Chat, Brett, Aufgaben, Einrichtung) |
-| `satellit/` | die Brücke zum Sprachgerät |
-| `geraet/` | die Software des Sprachgeräts |
-| `kiosk/` | ein Raspberry Pi mit Bildschirm als Brett an der Wand |
-| `suche/`, `db/`, `scripts/` | Suche, Datenbank, Aufspielen, Sichern, Aktualisieren |
+| `quellen` | the sources |
+| `art: "eingang"` | an inbox: new entries are read and sorted |
+| `alle_minuten` | how often to check, in minutes |
+| `liste` | the tool that lists entries. `eintraege` is where the list sits in its response, `{seit}` becomes a date: 30 days back the first time, two days back after that |
+| `felder` | which field holds the title, sender (`absender`), date (`datum`) and text |
 
-Wo man in `worker/src/` anfängt zu lesen: `haupt.ts` (was wann läuft), `auswerten.ts` (einsortieren), `rangfolge.ts` (die Punkte), `vorarbeit.ts`
-(vorarbeiten), `kern.ts` (das Gespräch und seine Werkzeuge).
+Credentials only appear as `${NAME}`, their values go into `~/.config/alfred/env`. Then run `~/alfred/scripts/dc restart worker`.
+`~/alfred/scripts/alfred werkzeuge club` shows what the server offers. A complete small example with made-up data is in
+[`worker/beispiele/`](worker/beispiele).
 
-Code und Kommentare sind deutsch. Der Mensch, dem Alfred hilft, heißt darin **Kim**. In Alfreds Texten ist das ein Platzhalter: Den richtigen
-Namen setzt er beim Hinausgehen ein. Alle Beispiele sind erfunden.
+### Connecting other agents to Alfred
 
-Tests laufen ohne KI und ohne Datenbank:
+Alfred is an MCP server himself, at `http://<Alfred's machine>:3098/mcp`, with the key `ALFRED_MCP_TOKEN` from `~/.config/alfred/env`. He offers
+`heute` (today), `offene_dinge` (open items), `abhaken` (check off), `notiz` (note) and `frage` (question). An agent only gets these answers, never
+the raw emails. They still contain personal things: only give the key to an agent whose model also runs in your home.
+
+### Voice device
+
+Alfred talks directly to a **ReSpeaker Lite** with ESPHome, without Home Assistant in between. The software for it is in [`geraet/`](geraet) in this
+repository (not in the package). [`scripts/geraet`](scripts/geraet) builds and flashes it, and explains at the top which files it needs. Then add
+`SATELLIT_GERAET=<address>` to `~/.config/alfred/env` and add `satellit` to `COMPOSE_PROFILES`. This is still manual work and has only been tested
+with a single device. Always enter two Wi-Fi networks when flashing, otherwise a typo leaves you with the cable as the only way in.
+
+### Shopping list
+
+KitchenOwl is included but turned off. To turn it on, all in `~/.config/alfred/env`:
+
+1. Set `KITCHENOWL_JWT` to a long random value and `EINKAUF_TUER=0.0.0.0` for the phones in your Wi-Fi, add `einkauf` to `COMPOSE_PROFILES`, then
+   run `~/alfred/scripts/dc up -d`. KitchenOwl is now on port 3093.
+2. Create an account for yourself and one for Alfred there (more accounts are only possible while `EINKAUF_ANMELDEN=true` is set) and add both to
+   the same household.
+3. Create a long-lived token in Alfred's account and enter it as `EINKAUF_TOKEN`.
+
+### Structure
+
+Only Alfred's core is custom code: TypeScript without a framework and without a build step. Hearing, speaking, search and database are existing
+components in their own containers ([list with licenses](LIZENZEN.md)).
+
+| Folder | What |
+|---|---|
+| `worker/` | Alfred's core and his pages (chat, board, tasks, setup) |
+| `satellit/` | the bridge to the voice device |
+| `geraet/` | the voice device's software |
+| `kiosk/` | a Raspberry Pi with a screen as a board on the wall |
+| `suche/`, `db/`, `scripts/` | search, database, installing, backing up, updating |
+
+Where to start reading in `worker/src/`: `haupt.ts` (what runs when), `auswerten.ts` (sorting), `rangfolge.ts` (the ranking), `vorarbeit.ts`
+(groundwork), `kern.ts` (the conversation and its tools).
+
+Code and comments are in German. The person Alfred helps is called **Kim** in them. In Alfred's texts this is a placeholder that he replaces with
+the real name on the way out. All examples are made up.
+
+The tests run without an AI and without a database:
 
 ```bash
 cd worker && npm ci && npm run pruefen && npm test
 ```
 
-## Häufige Fragen
+## FAQ
 
-**Geht es ohne Grafikkarte?** Ja, mit genug Arbeitsspeicher. Es dauert dann länger. Einsortiert wird im Hintergrund, da stört das kaum. Im
-Gespräch merkst du es.
+**Does he speak English?** Not yet. The interface, the prompts and the voice are German.
 
-**Geht es mit ChatGPT, Claude oder einer anderen KI aus dem Netz?** Nein. Alfred spricht nur mit Ollama. Dass deine Post das Haus nicht verlässt, ist der Sinn der Sache.
+**Does it work without a graphics card?** Yes, with enough memory. It takes longer then. Sorting happens in the background, where it hardly
+matters. You will notice it in conversation.
 
-**Läuft er unter Windows oder auf dem Mac?** Alfred selbst braucht Linux, eine kleine VM genügt. Ollama darf auf Windows oder dem Mac
-laufen, dort muss es im Heimnetz erreichbar sein (`OLLAMA_HOST=0.0.0.0`).
+**Does it work with ChatGPT, Claude or another AI on the internet?** No. Alfred only talks to Ollama. Your mail not leaving the house is the whole
+point.
 
-**Reicht ein Raspberry Pi?** Als Display an der Wand ja. Für die KI nicht.
+**Does he run on Windows or a Mac?** Alfred himself needs Linux, a small VM is enough. Ollama may run on Windows or a Mac, where it has to be
+reachable in your network (`OLLAMA_HOST=0.0.0.0`).
 
-**Können ihn mehrere Leute benutzen?** Er arbeitet für einen Menschen. Er weiß, wer sonst im Haushalt lebt, aber eigene Zugänge mit eigenen Rechten gibt es noch nicht.
+**Is a Raspberry Pi enough?** As a display on the wall, yes. For the AI, no.
 
-**Brauche ich Home Assistant?** Nein. Eine Verbindung dorthin gibt es bisher auch nicht.
+**Can several people use him?** He works for one person. He knows who else lives in the household, but there are no separate accounts with separate
+permissions yet.
 
-**Warum ein eigenes Google-Projekt?** Damit deine Daten nur über einen Zugang laufen, der dir gehört. Die Einrichtung zeigt jeden Schritt. Für
-Mails brauchst du es nicht, auch nicht bei Gmail: Dort genügt ein App-Passwort. Mit iCloud oder Nextcloud brauchst du es auch für den Kalender nicht.
+**Do I need Home Assistant?** No. There is no connection to it yet either.
 
-**Kann ich ihn offen ins Internet stellen?** Bitte nicht. Er gehört ins Heimnetz, für unterwegs in ein privates Netz. Warum, steht in [SECURITY.md](SECURITY.md).
+**Why my own Google project?** So that your data only goes through access that belongs to you. The setup page shows every step. You don't need it for
+mail, not even with Gmail: an app password is enough there. With iCloud or Nextcloud you don't need it for the calendar either.
 
-**Was, wenn die KI-Maschine aus ist?** Brett und Abhaken gehen weiter. Was neu hereinkommt, sortiert er ein, sobald sie wieder antwortet.
+**Can I expose him to the internet?** Please don't. He belongs in your home network, and in a private network when you're out. The reasons are in
+[SECURITY.md](SECURITY.md).
 
-## Wie weit er ist
+**What if the AI machine is off?** The board and checking things off keep working. New arrivals are sorted as soon as it answers again.
 
-Alfred ist jung: gebaut im Dezember 2026, im Alltag bisher bei einem Menschen. Er macht Fehler, und die KI versteht nicht jeden Satz. Deshalb
-sagt er, was er getan hat, und das meiste lässt sich zurücknehmen.
+## How far along he is
 
-Was noch fehlt oder wackelt:
+Alfred is young: built in December 2026, and so far in daily use by one person. He makes mistakes, and the AI doesn't understand every sentence. That
+is why he says what he has done, and most of it can be undone.
 
-- Er spricht nur Deutsch.
-- Sprachgerät und Einkaufsliste brauchen Handarbeit.
-- Selbst senden kann er nur bei Gmail.
-- Erfundene Tatsachen in einem Antwortentwurf erkennt seine Prüfung nicht sicher. Lies Entwürfe, bevor du sie abschickst.
-- Fehlt ihm eine Fähigkeit, merkt er sich den Wunsch. Das Programm, das solche Wünsche mit Claude baut, ist hier noch nicht dabei. Ohne es geht
-  nichts davon hinaus.
+What is still missing or shaky:
 
-Fehler gefunden oder eine Idee? [So geht es am besten](CONTRIBUTING.md). Eine Sicherheitslücke melde bitte [vertraulich](SECURITY.md).
+- He only speaks German.
+- The voice device and the shopping list need manual work.
+- He can only send on his own with Gmail.
+- His checks don't reliably catch made-up facts in a draft reply. Read drafts before you send them.
+- If he lacks an ability, he notes the wish. The program that builds such wishes with Claude is not included here yet. Without it, none of this
+  leaves your home.
 
-## Lizenz
+Found a bug or have an idea? [Here is how to report it](CONTRIBUTING.md). Please report vulnerabilities [privately](SECURITY.md).
 
-© 2026 NeoTactIQ. Alfred ist freie Software unter der [GNU AGPL, Version 3](LICENSE): Du darfst ihn benutzen, verändern und weitergeben. Gibst
-du ihn weiter oder bietest du ihn anderen übers Netz an, gehört dein veränderter Quelltext dazu, unter derselben Lizenz.
+## License
 
-Passt das nicht zu dem, was du vorhast, etwa in einem eigenen Produkt, gibt es eine
-[kaufmännische Lizenz von NeoTactIQ](https://neotactiq.ai/de/impressum). Auch für Einrichtung und Betreuung in Teams bist du dort richtig.
+© 2026 NeoTactIQ. Alfred is free software under the [GNU AGPL, version 3](LICENSE): you may use, change and share him. If you pass him on or offer
+him to others over a network, your modified source code has to come with it, under the same license.
+
+If that doesn't fit what you have in mind, for example in a product of your own, there is a
+[commercial license from NeoTactIQ](https://neotactiq.ai/de/impressum). That is also the place to ask about setup and support for teams.

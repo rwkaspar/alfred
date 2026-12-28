@@ -1,12 +1,13 @@
-# Mitmachen
+# Contributing
 
-**Fehler melden:** Leg ein Issue an. Am meisten hilft der Satz, den du gesagt oder geschrieben hast, was Alfred daraus gemacht hat und was du
-erwartet hättest. Die Fassung steht in der Einrichtung unter „Sicherung und Updates“.
+[Deutsch](CONTRIBUTING.de.md)
 
-**Bitte keine echten Daten.** Issues sind öffentlich. Ersetz Namen, Adressen, Beträge und Mailtexte durch erfundene. Häng keine ungekürzten
-Protokolle an.
+**Reporting bugs:** open an issue, in English or German. What helps most is the sentence you said or wrote, what Alfred made of it and what you
+expected. The version is shown on the setup page under "Sicherung und Updates".
 
-**Sicherheitslücken** bitte nicht als Issue, sondern so wie in [SECURITY.md](SECURITY.md).
+**No real data, please.** Issues are public. Replace names, addresses, amounts and email texts with made-up ones. Don't attach unedited logs.
 
-**Code:** Pull Requests kann ich vorerst nicht annehmen. Alfred gibt es unter der AGPL und unter einer kaufmännischen Lizenz, und dafür müssen
-alle Rechte an einer Stelle liegen. Eine Vereinbarung für Beiträge kommt, sobald es sich lohnt. Beschreib deine Idee gern in einem Issue.
+**Vulnerabilities:** please don't open an issue, follow [SECURITY.md](SECURITY.md) instead.
+
+**Code:** I can't accept pull requests for now. Alfred is available under the AGPL and under a commercial license, which requires all rights to be
+in one place. An agreement for contributions will come once it's worth it. You're welcome to describe your idea in an issue.
