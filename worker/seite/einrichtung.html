@@ -499,7 +499,8 @@ const inhalt = {
       </form>`);
     }
     // Was noch nicht verbunden ist, steht zur Auswahl
-    const frei = anbieter.kalender.filter((a) => a.art === "google" ? !k.google.length : !k.caldav);
+    // Der Weg über ein Dienstkonto nur, wo es eines gibt. Sonst führte „Google Kalender“ in eine Sackgasse, dafür gibt es die Anmeldung oben
+    const frei = anbieter.kalender.filter((a) => a.art === "google" ? k.dienstkonto && !k.google.length : !k.caldav);
     const a = frei.find((x) => x.id === wahl.kalender) || frei[0];
     if (a) bloecke.push(`
       ${bloecke.length ? `<p class="leise" style="margin:0 0 .7rem">Weitere Kalender verbinden:</p>` : ""}
