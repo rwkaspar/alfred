@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Alfred aufspielen: auf einem eigenen Rechner oder einer VM mit Linux.
-#   curl -fsSL https://github.com/NeoTactIQ/alfred/releases/latest/download/installieren.sh | bash
+#   curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installieren.sh | bash
 # Holt das Paket, prüft Unterschrift und Prüfsumme, legt die Zugangsdatei an, baut und startet Alfred und zeigt die Adresse.
 # Noch einmal aufrufen schadet nicht: Dann bringt es ein vorhandenes Alfred auf den neuesten Stand. Daten und Zugänge bleiben.
 set -euo pipefail
-QUELLE="${ALFRED_QUELLE:-https://github.com/NeoTactIQ/alfred/releases/latest/download}"
+QUELLE="${ALFRED_QUELLE:-https://github.com/rwkaspar/alfred/releases/latest/download}"
 ZIEL="${ALFRED_ZIEL:-$HOME/alfred}"
 SCHLUESSEL='-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAMxtTdJDl9nOlH+vW4EJU9THAc2oAOE8byplx4RzrHY4=

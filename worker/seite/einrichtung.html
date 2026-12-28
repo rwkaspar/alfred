@@ -363,7 +363,7 @@ const inhalt = {
     const u = x.updates, neu = !u.paket ? "" : `
       <p>${u.an ? "Alfred hält sich selbst aktuell." : "Alfred aktualisiert sich nicht von selbst."} <span class="leise">Fassung ${esc(u.fassung)}${u.letztes && !u.letztes.ok ? `. Beim letzten Mal ging es nicht: ${esc(u.letztes.was)}` : ""}.</span></p>
       <div class="knoepfe"><button type="button" class="still" data-updates="${u.an ? "aus" : "an"}">${u.an ? "Nicht mehr von selbst" : "Von selbst aktualisieren"}</button></div>
-      <p class="leise">Alfred ist freie Software (AGPL-3.0): <a href="https://github.com/NeoTactIQ/alfred" target="_blank" rel="noopener noreferrer">Quelltext</a>.</p>`;
+      <p class="leise">Alfred ist freie Software (AGPL-3.0): <a href="https://github.com/rwkaspar/alfred" target="_blank" rel="noopener noreferrer">Quelltext</a>.</p>`;
     if (!x.da) return `<p class="leise">Es gibt noch keine Sicherung. Einschalten: <code>scripts/alfred sichern an</code></p>${neu}`;
     const wann = new Date(x.zeit).toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
     return x.problem ? `<p class="meldung schlecht">${esc(x.problem)}</p>` : `<p class="klar">Zuletzt ${esc(wann)} Uhr, ${Math.max(1, Math.round(x.bytes / 1e6))} MB${x.zweitkopie ? ", mit Kopie auf einem zweiten Rechner" : ". Eine Kopie auf einem zweiten Rechner gibt es noch nicht (<code>SICHERUNG_ZIEL</code>)"}.</p>

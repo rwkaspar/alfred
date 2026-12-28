@@ -13,7 +13,7 @@ Dinge auf einmal, danach schiebt er nach. Er läuft bei dir zu Hause. Alfred ist
 ## Aufspielen
 
 ```bash
-curl -fsSL https://github.com/NeoTactIQ/alfred/releases/latest/download/installieren.sh | bash
+curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installieren.sh | bash
 ```
 
 Das dauert etwa fünf Minuten. Hören und Sprechen lädt Alfred danach im Hintergrund nach. Am Ende steht eine Adresse mit einem Schlüssel. Öffne sie im Browser, auch am Handy im selben WLAN. Der Browser merkt sich den Schlüssel.
@@ -52,7 +52,7 @@ Die Adresse, die dann erscheint, auf dem Handy öffnen, „Installieren“ antip
 
 Deine Mails, Termine und Dokumente liest nur die KI bei dir zu Hause. Hinaus gehen Suchwörter, dein Ort für das Wetter, der Radiosender und für die
 Wegzeit die Adresse eines Termins. Das alles schaltest du mit `ALFRED_INTERNET=aus` ab. Die ganze Liste steht in der
-[Übersicht auf GitHub](https://github.com/NeoTactIQ/alfred#was-hinausgeht).
+[Übersicht auf GitHub](https://github.com/rwkaspar/alfred#was-hinausgeht).
 
 Alfred zahlt nie und löscht nichts in deinen Postfächern, Kalendern und Dokumenten. In Google Tasks räumt er nur seine eigene Liste „Alfred“ auf.
 

@@ -39,7 +39,7 @@ Kleinere Modelle machen spürbar mehr Fehler. Bei zwölf Sätzen zur Einkaufslis
 ## Aufspielen
 
 ```bash
-curl -fsSL https://github.com/NeoTactIQ/alfred/releases/latest/download/installieren.sh | bash
+curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installieren.sh | bash
 ```
 
 Das Skript holt das Paket, prüft die Unterschrift, baut und startet Alfred und zeigt dir eine Adresse. Dort führt dich die Einrichtung durch

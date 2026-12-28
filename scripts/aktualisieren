@@ -62,7 +62,7 @@ if [ "${1:-}" = einsetzen ]; then einsetzen "${2:?neuer Ordner fehlt}" "${3:?Zie
 
 [ ! -e "$hier/.git" ] || { echo "Dieses Alfred kommt aus Git und aktualisiert sich nicht selbst."; exit 0; }
 if [ "${1:-}" = nachts ] && [ "$(wert ALFRED_UPDATES)" != an ]; then echo "Automatische Updates sind aus (ALFRED_UPDATES)."; exit 0; fi
-quelle="${ALFRED_QUELLE:-$(wert ALFRED_QUELLE)}"; quelle="${quelle:-https://github.com/NeoTactIQ/alfred/releases/latest/download}"
+quelle="${ALFRED_QUELLE:-$(wert ALFRED_QUELLE)}"; quelle="${quelle:-https://github.com/rwkaspar/alfred/releases/latest/download}"
 
 (
   flock -n 9 || { echo "Es läuft schon ein Update."; exit 0; }
