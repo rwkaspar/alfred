@@ -1,0 +1,187 @@
+# Alfred, das Paket: Einlesen, Auswerten, Tagesplan und Telegram (worker), Wissensspeicher (db), dazu was Alfred mitbringt
+# (Ohr, Stimme, Suche, Brücke zum Sprachgerät, Einkaufsliste). Nichts hier kennt eine Adresse aus deinem Netz. Was nur du brauchst (weitere
+# Türen, eigene Dienste), kommt in eine eigene Compose-Datei, eingebunden über COMPOSE_FILE in ~/.config/alfred/env.
+# Zugänge trägst du auf der Einrichtungsseite ein: http://127.0.0.1:3098 auf diesem Rechner.
+# Dort hängt auch Alfreds eigener MCP-Server für Agenten (/mcp, mit Token).
+# Quellen sind MCP-Server aus ~/.config/alfred/alfred.json (Vorlage: alfred.beispiel.json).
+# Modelle laufen nicht hier: Wo die KI rechnet, steht in ~/.config/alfred/env (OLLAMA_DENKER, OLLAMA_VEKTOR).
+# Ausnahme: Spracherkennung und Stimme (ohr, stimme), wenn das Profil "sprache" an ist. Sie brauchen zusammen etwa 1,4 GB RAM.
+# Starten immer über scripts/dc, damit die Zugänge aus ~/.config/alfred/env kommen.
+name: alfred
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      POSTGRES_DB: alfred
+      POSTGRES_USER: alfred
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD fehlt in ~/.config/alfred/env}
+      TZ: Europe/Berlin
+    volumes:
+      - pgdaten:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alfred -d alfred"]
+      interval: 10s
+      retries: 5
+
+  worker:
+    # Die Fassungen setzt scripts/dc beim Bauen ein. Ohne scripts/dc heißen sie „unbekannt“, dann prüft Alfred nicht
+    build:
+      context: ./worker
+      args:
+        ALFRED_FASSUNG: ${ALFRED_FASSUNG:-unbekannt}
+        BRUECKE_FASSUNG: ${BRUECKE_FASSUNG:-unbekannt}
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      db: { condition: service_healthy }
+    # Alle Zugänge aus ~/.config/alfred/env stehen dem Worker zur Verfügung.
+    # Welche davon ein MCP-Server bekommt, legt alfred.json fest.
+    # Der Worker liest die Datei auch im Betrieb neu (Ordner /konfig), damit die Einrichtungsseite Zugänge eintragen kann.
+    env_file: ${HOME}/.config/alfred/env
+    environment:
+      TZ: Europe/Berlin
+      ALFRED_ENV: /konfig/env
+      ALFRED_KONFIG: /konfig/alfred.json
+      DATABASE_URL: postgres://alfred:${PG_PASSWORD}@db:5432/alfred
+      # Wo die KI rechnet: ein Ollama, das denkt (OLLAMA_DENKER), und eines für die Vektoren (OLLAMA_VEKTOR, bge-m3). Kein Standard,
+      # weil das Paket nicht wissen kann, wo der Rechner mit der KI steht
+      OLLAMA_DENKER: ${OLLAMA_DENKER:-}
+      OLLAMA_VEKTOR: ${OLLAMA_VEKTOR:-}
+      DENKER_MODELL: ${DENKER_MODELL:-gemma4:26b}
+      DENKER_CTX: ${DENKER_CTX:-32768}
+      DENKER_HALTEN: ${DENKER_HALTEN:-10m}
+      # Im Internet nachsehen und das Wetter abrufen (an/aus). Hinaus gehen nur die Suchwörter und der Ortsname
+      ALFRED_INTERNET: ${ALFRED_INTERNET:-aus}
+      ALFRED_ORT: ${ALFRED_ORT:-}
+      SUCHE_ADRESSE: ${SUCHE_ADRESSE:-suche:8080}
+      DENKER_DENKEN: ${DENKER_DENKEN:-}
+      ALFRED_CHARAKTER: ${ALFRED_CHARAKTER:-butler}
+      GEDAECHTNIS: ${GEDAECHTNIS:-1}
+      GEDAECHTNIS_NACHFRAGEN: ${GEDAECHTNIS_NACHFRAGEN:-}
+      VEKTOR_MODELL: ${VEKTOR_MODELL:-bge-m3}
+      OHR_ADRESSE: ${OHR_ADRESSE:-ohr:10300}
+      STIMME_ADRESSE: ${STIMME_ADRESSE:-stimme:10200}
+      STIMME: ${STIMME:-de_DE-thorsten-high}
+      SPRACHE_SPRACHE: ${SPRACHE_SPRACHE:-de}
+    # Damit die Einrichtung eine KI auf diesem Rechner findet (Ollama außerhalb von Docker)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ${HOME}/.config/alfred:/konfig
+      - npm:/home/node/.npm
+      # Änderungen an der Datenbank spielt Alfred beim Start selbst ein (worker/src/datenbank.ts)
+      - ./db:/db:ro
+      # Gilt, solange es keine eigene ~/.config/alfred/alfred.json gibt
+      - ./alfred.beispiel.json:/vorlage/alfred.json:ro
+    # Einrichtungsseite und MCP-Server: nur auf diesem Rechner. Weitere Türen (etwa ins Tailnet) legst du in einer eigenen Compose-Datei dazu.
+    ports:
+      # Fürs ganze Heimnetz: ALFRED_TUER=0.0.0.0 und dazu ALFRED_SCHLUESSEL (setzt das Aufspielen, scripts/alfred adresse zeigt ihn).
+      - "${ALFRED_TUER:-127.0.0.1}:3098:3098"
+      # Brett-Tür: nur das Fokusbrett, nur mit Schlüssel. Für ein Display im Heimnetz BRETT_TUER=0.0.0.0 in ~/.config/alfred/env setzen.
+      - "${BRETT_TUER:-127.0.0.1}:3099:3099"
+
+  # Alfreds Ohr und Stimme: Spracherkennung (Whisper) und Sprachausgabe (Piper). Fertige Dienste, die mit Alfred mitkommen.
+  # Beide rechnen hier im Haus und haben keine Tür nach außen: Nur der Worker erreicht sie.
+  # Sie laufen nur, wenn in ~/.config/alfred/env COMPOSE_PROFILES auch "sprache" nennt (z. B. COMPOSE_PROFILES=sprache).
+  # Ohne sie bleibt Alfred stumm und taub, alles andere läuft weiter.
+  # Beim ersten Start laden sie ihr Modell bzw. ihre Stimme aus dem Netz in ihr Volume, danach brauchen sie das Netz nicht mehr.
+  ohr:
+    image: rhasspy/wyoming-whisper:3.12.0
+    profiles: ["sprache"]
+    restart: unless-stopped
+    mem_limit: ${OHR_SPEICHER:-1536m}
+    # Modell "auto": Der Dienst nimmt das für die Sprache beste Modell, für Deutsch „Fluid Speech Pro“ (CC BY 4.0).
+    # Das rechnet nur den Ton, der wirklich da ist, und ist auf einem kleinen Rechner viel schneller als Whisper.
+    # Wer lieber Whisper will: OHR_MODELL=small-int8 (oder medium-int8) in ~/.config/alfred/env.
+    # --vad-clip und --vad-filter schneiden Stille weg, sonst erfindet die Erkennung dort gern Sätze.
+    command: --model ${OHR_MODELL:-auto} --language ${SPRACHE_SPRACHE:-de} --vad-clip --vad-filter
+    volumes:
+      - ohr:/data
+
+  stimme:
+    image: rhasspy/wyoming-piper:2.5.5
+    profiles: ["sprache"]
+    restart: unless-stopped
+    # Jede Stimme, die jemand auf der Einrichtungsseite anhört, bleibt geladen: deshalb etwas Luft
+    mem_limit: 768m
+    command: --voice ${STIMME:-de_DE-thorsten-high}
+    volumes:
+      - stimme:/data
+
+  # Alfreds Suchmaschine (SearXNG): Will Alfred im Internet nachsehen, fragt sie mehrere Suchmaschinen und gibt ihm die Treffer.
+  # Hinaus gehen nur die Suchwörter. Sie hat keine Tür nach außen: Nur der Worker erreicht sie.
+  # Läuft nur mit dem Profil "internet" (COMPOSE_PROFILES=…,internet) und braucht in ~/.config/alfred/env ALFRED_INTERNET=an
+  # und SUCHE_SCHLUESSEL (eine lange Zufallsfolge, z. B. aus `openssl rand -hex 32`).
+  suche:
+    image: searxng/searxng:2026.12.6-410179429
+    profiles: ["internet"]
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      SEARXNG_SECRET: ${SUCHE_SCHLUESSEL:-}
+    volumes:
+      - ./suche/settings.yml:/etc/searxng/settings.yml:ro
+
+  # Brücke zu einem Sprachgerät im Haus (ESPHome-Sprachsatellit, z. B. ReSpeaker Lite): Das Gerät hört auf sein Weckwort,
+  # verstanden und beantwortet wird alles von Alfred. Home Assistant braucht es dafür nicht.
+  # Läuft nur mit dem Profil "satellit" (COMPOSE_PROFILES=…,sprache,satellit) und braucht in ~/.config/alfred/env die
+  # Adresse des Geräts (SATELLIT_GERAET=192.168.x.y). Der Schlüssel des Geräts liegt in ~/.config/alfred/respeaker-schluessel.
+  # Die Brücke hängt direkt am Netz des Rechners: So erreicht sie das Gerät, und das Gerät holt Alfreds Antwort als
+  # Tondatei bei ihr ab (Port 3095, nur an der Adresse im Heimnetz, jede Datei mit einer Adresse, die niemand raten kann).
+  satellit:
+    build:
+      context: ./satellit
+      args:
+        BRUECKE_FASSUNG: ${BRUECKE_FASSUNG:-unbekannt}
+    profiles: ["satellit"]
+    restart: unless-stopped
+    mem_limit: 256m
+    network_mode: host
+    environment:
+      TZ: Europe/Berlin
+      SATELLIT_GERAET: ${SATELLIT_GERAET:-}
+      SATELLIT_PORT: ${SATELLIT_PORT:-3095}
+      SATELLIT_TUER: ${SATELLIT_TUER:-}
+      SATELLIT_STILLE: ${SATELLIT_STILLE:-1.0}
+      SATELLIT_UHR_STELLEN: ${SATELLIT_UHR_STELLEN:-}
+      SATELLIT_WECKWORT: ${SATELLIT_WECKWORT:-}
+      SATELLIT_WEITER: ${SATELLIT_WEITER:-1}
+      SATELLIT_SATZWEISE: ${SATELLIT_SATZWEISE:-1}
+      SATELLIT_NACHFRAGE: ${SATELLIT_NACHFRAGE:-6}
+      SATELLIT_MITLESEN: ${SATELLIT_MITLESEN:-}
+      ALFRED_ADRESSE: http://127.0.0.1:3098
+      ALFRED_SCHLUESSEL: ${ALFRED_SCHLUESSEL:-}
+    volumes:
+      - ${HOME}/.config/alfred/respeaker-schluessel:/run/geheim/schluessel:ro
+
+  # Einkaufsliste: KitchenOwl. Gesucht war eine Liste, die leicht zu verwalten und zu teilen ist, die mehrere bearbeiten
+  # und die Alfred lesen und ergänzen kann. Google Keep gibt es für private Konten nicht. KitchenOwl hat Apps für Android
+  # (Play Store, F-Droid) und iPhone, Haushalte mit mehreren Leuten und einen MCP-Server, über den Alfred liest und ergänzt.
+  # Läuft nur mit COMPOSE_PROFILES=…,einkauf und KITCHENOWL_JWT in ~/.config/alfred/env. Erreichbar auf diesem Rechner und, mit
+  # EINKAUF_TUER=<Adresse dieses Rechners im Heimnetz>, für die Telefone zu Hause.
+  einkauf:
+    image: tombursch/kitchenowl:v0.9.1
+    profiles: ["einkauf"]
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      JWT_SECRET_KEY: ${KITCHENOWL_JWT:-}
+      KITCHENOWL_MCP_ENABLED: "true"
+      OPEN_REGISTRATION: ${EINKAUF_ANMELDEN:-false}
+    volumes:
+      - einkauf:/data
+    ports:
+      - "${EINKAUF_TUER:-127.0.0.1}:3093:8080"
+
+volumes:
+  pgdaten:
+  npm:
+  ohr:
+  stimme:
+  einkauf:

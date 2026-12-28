@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Was jede Nacht läuft (scripts/alfred sichern an): erst sichern, dann nachsehen, ob es eine neue Fassung gibt.
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p "$HOME/backups/alfred"
+{ date -Is; scripts/sichern; scripts/aktualisieren nachts; } >> "$HOME/backups/alfred/nachts.log" 2>&1

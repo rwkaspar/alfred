@@ -1,0 +1,210 @@
+{
+  "hinweis": "Alfreds Konfiguration. Kopie nach ~/.config/alfred/alfred.json. Zugänge stehen hier nur als ${NAME} und kommen aus ~/.config/alfred/env (eintragen über die Einrichtungsseite, Port 3098). Ist ein ${NAME} leer, fällt die Angabe weg. Nach Änderungen an dieser Datei: scripts/dc restart worker",
+
+  "mcpServers": {
+    "gmail": {
+      "hinweis": "Googles eigener Gmail-MCP in der Fassung ohne Senden, Antworten und Weiterleiten (v1self). Die Anmeldung ist die aus der Einrichtung (Karte „Aufgabenliste“) mit gmail.readonly und für Antwortentwürfe gmail.drafts.create: Senden sperrt damit Google selbst. Alfred legt den Zugangsschlüssel selbst bei und frischt ihn auf. Im Google-Projekt müssen die Gmail API und die Gmail MCP API an sein.",
+      "url": "https://gmailmcp.googleapis.com/mcp/v1self",
+      "anmeldung": "/konfig/google-konto/tokens.json"
+    },
+    "einkauf": {
+      "hinweis": "Die gemeinsame Einkaufsliste (KitchenOwl, Dienst einkauf, Profil einkauf). Alfred liest und setzt Dinge darauf, über den MCP-Server von KitchenOwl. EINKAUF_TOKEN ist der Dauerschlüssel von Alfreds Konto dort.",
+      "url": "http://einkauf:8080/mcp",
+      "headers": { "Authorization": "Bearer ${EINKAUF_TOKEN}" }
+    },
+    "mail": {
+      "command": "npx",
+      "args": ["-y", "@ni-c/imap-mcp@0.9.0"],
+      "env": { "IMAP_HOST": "${MAIL_SERVER}", "IMAP_PORT": "${MAIL_PORT}", "IMAP_TLS": "${MAIL_TLS}", "IMAP_USER": "${MAIL_USER}", "IMAP_PASSWORD": "${MAIL_PASSWORT}",
+        "IMAP_TRUSTED_AUTHSERV_ID": "${MAIL_PRUEFSTELLE}" }
+    },
+    "mailEntwurf": {
+      "hinweis": "Dasselbe Postfach, aber nur zum Ablegen von Antwortentwürfen (save_draft). Senden kann der Server nicht, alles andere ist abgeschaltet.",
+      "command": "npx",
+      "args": ["-y", "@ni-c/imap-mcp@0.9.0"],
+      "env": { "IMAP_HOST": "${MAIL_SERVER}", "IMAP_PORT": "${MAIL_PORT}", "IMAP_TLS": "${MAIL_TLS}", "IMAP_USER": "${MAIL_USER}", "IMAP_PASSWORD": "${MAIL_PASSWORT}",
+        "IMAP_READ_ONLY": "false", "IMAP_ALLOW_TOOLS": "save_draft" }
+    },
+    "kalender": {
+      "command": "npx",
+      "args": ["-y", "@cocal/google-calendar-mcp@2.8.1"],
+      "env": { "GOOGLE_SERVICE_ACCOUNT_KEY": "/run/geheim/google.json", "ENABLED_TOOLS": "list-events" }
+    },
+    "kalenderKonto": {
+      "hinweis": "Kalender aus deinem eigenen Google-Konto, mit derselben Anmeldung wie die Aufgaben (Einrichtung, Aufgabenliste). Nur lesen.",
+      "command": "npx",
+      "args": ["-y", "@cocal/google-calendar-mcp@2.8.1"],
+      "env": { "GOOGLE_OAUTH_CREDENTIALS": "/konfig/google-tasks/client_secret.json", "GOOGLE_CALENDAR_MCP_TOKEN_PATH": "/konfig/google-kalender/tokens.json", "ENABLED_TOOLS": "list-events,list-calendars" }
+    },
+    "caldav": {
+      "command": "npx",
+      "args": ["-y", "@ni-c/caldav-mcp@0.2.1"],
+      "env": {
+        "CALDAV_URL": "${CALDAV_URL}", "CALDAV_USERNAME": "${CALDAV_USER}", "CALDAV_PASSWORD": "${CALDAV_PASSWORT}",
+        "CALDAV_CALENDARS": "${CALDAV_KALENDER}", "CALDAV_ALLOW_PLAINTEXT": "${CALDAV_OHNE_TLS}",
+        "CALDAV_READ_ONLY": "true", "CALDAV_ALLOW_TOOLS": "list_calendars,list_events", "CALDAV_TIMEZONE": "Europe/Berlin"
+      }
+    },
+    "aufgaben": {
+      "command": "npx",
+      "args": ["-y", "google-tasks-mcp@0.2.0"],
+      "env": { "GTASKS_MCP_CREDENTIALS": "/konfig/google-tasks/client_secret.json", "GTASKS_MCP_TOKEN": "/konfig/google-tasks/token.json" }
+    },
+    "paperless": {
+      "command": "npx",
+      "args": ["-y", "@baruchiro/paperless-mcp@2.3.1"],
+      "env": { "PAPERLESS_URL": "${PAPERLESS_URL}", "PAPERLESS_API_KEY": "${PAPERLESS_TOKEN}" }
+    }
+  },
+
+  "quellen": [
+    {
+      "name": "mail",
+      "hinweis": "Mails über die Google-Anmeldung statt über IMAP. Gilt, sobald die Einrichtung Gmail darüber lesen konnte (GOOGLE_MAIL_BEREIT), dann ruht die IMAP-Quelle. Vor dem ersten Lauf bekommen die über IMAP bekannten Mails Googles Kennung (gmailUmzug).",
+      "art": "eingang",
+      "server": "gmail",
+      "braucht": [
+        "GOOGLE_MAIL_BEREIT"
+      ],
+      "alle_minuten": 15,
+      "erstlauf_tage": 90,
+      "auswerten_tage": 14,
+      "liste": {
+        "tool": "search_threads",
+        "args": {
+          "query": "after:{seit} -in:sent -in:drafts -in:chats",
+          "pageSize": 50
+        },
+        "eintraege": "threads[].messages",
+        "id": "id",
+        "blaettern": {
+          "arg": "pageToken",
+          "naechste": "nextPageToken"
+        },
+        "weglassen": {
+          "labelIds": [
+            "SENT",
+            "DRAFT",
+            "CHAT",
+            "SPAM",
+            "TRASH"
+          ]
+        }
+      },
+      "ausfiltern": {
+        "werbung": {
+          "query": "after:{seit} (category:promotions OR category:social OR category:forums)"
+        }
+      },
+      "lesen": {
+        "tool": "get_message",
+        "args": {
+          "messageId": "{id}"
+        }
+      },
+      "felder": {
+        "titel": "subject",
+        "absender": "sender",
+        "namen": "addressDisplayNames",
+        "datum": "date",
+        "text": "plaintextBody",
+        "link": "viewUrl"
+      }
+    },
+    {
+      "name": "mail",
+      "art": "eingang",
+      "server": "mail",
+      "braucht": ["MAIL_SERVER", "MAIL_USER", "MAIL_PASSWORT"],
+      "ausser_wenn": ["GOOGLE_MAIL_BEREIT"],
+      "alle_minuten": 15,
+      "erstlauf_tage": 90,
+      "auswerten_tage": 14,
+      "liste": {
+        "tool": "list_messages",
+        "args": { "mailbox": "${MAIL_ORDNER}", "since": "{seit}", "limit": 200 },
+        "eintraege": "messages",
+        "id": "uid",
+        "blaettern": { "arg": "offset", "naechste": "next_offset" }
+      },
+      "lesen": { "tool": "get_message", "args": { "uid": "{id}", "mailbox": "${MAIL_ORDNER}" } },
+      "felder": { "titel": "subject", "absender": "from", "datum": "date", "text": "body" },
+      "zusatz": {
+        "wenn": "${MAIL_ANBIETER}",
+        "ist": {
+          "gmail": {
+            "liste": { "args": { "gmail_query": "-in:sent -in:drafts -in:chats" } },
+            "ausfiltern": { "werbung": { "gmail_query": "category:promotions OR category:social OR category:forums" } },
+            "link": "https://mail.google.com/mail/u/0/#search/rfc822msgid%3A{messageId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "kalender",
+      "art": "termine",
+      "server": "kalender",
+      "braucht": ["GOOGLE_KALENDER"],
+      "liste": {
+        "tool": "list-events",
+        "je": "${GOOGLE_KALENDER}",
+        "args": { "calendarId": "{je}", "timeMin": "{von}", "timeMax": "{bis}", "timeZone": "Europe/Berlin" },
+        "eintraege": "events"
+      },
+      "felder": { "titel": "summary", "beginn": "start.dateTime|start.date", "ende": "end.dateTime|end.date", "gaeste": "attendees", "organisator": "organizer", "ort": "location" }
+    },
+    {
+      "name": "kalender-konto",
+      "art": "termine",
+      "server": "kalenderKonto",
+      "braucht": ["GOOGLE_KONTO_KALENDER"],
+      "liste": {
+        "tool": "list-events",
+        "je": "${GOOGLE_KONTO_KALENDER}",
+        "args": { "calendarId": "{je}", "timeMin": "{von}", "timeMax": "{bis}", "timeZone": "Europe/Berlin" },
+        "eintraege": "events"
+      },
+      "felder": { "titel": "summary", "beginn": "start.dateTime|start.date", "ende": "end.dateTime|end.date", "gaeste": "attendees", "organisator": "organizer", "ort": "location" }
+    },
+    {
+      "name": "kalender-caldav",
+      "art": "termine",
+      "server": "caldav",
+      "braucht": ["CALDAV_URL", "CALDAV_USER", "CALDAV_PASSWORT", "CALDAV_KALENDER"],
+      "liste": { "tool": "list_events", "args": { "from": "{von}", "to": "{bis}" }, "eintraege": "events" },
+      "felder": { "titel": "summary", "beginn": "start.value", "ende": "end.value" }
+    },
+    {
+      "name": "aufgaben", "art": "eingang", "server": "aufgaben",
+      "braucht": ["GOOGLE_AUFGABENLISTEN"],
+      "auswerten_tage": 3650, "abgleich": true,
+      "liste": { "tool": "list_tasks", "je": "${GOOGLE_AUFGABENLISTEN}", "args": { "tasklist": "{je}" } },
+      "erledigen": { "tool": "complete_task", "args": { "tasklist": "{je}", "task": "{id}" } },
+      "oeffnen": { "tool": "update_task", "args": { "tasklist": "{je}", "task": "{id}", "status": "needsAction" } },
+      "felder": { "titel": "title", "text": "notes", "datum": "updated", "faellig": "due", "link": "webViewLink" }
+    },
+    {
+      "name": "paperless", "art": "eingang", "server": "paperless",
+      "braucht": ["PAPERLESS_URL", "PAPERLESS_TOKEN"],
+      "alle_minuten": 30, "erstlauf_tage": 365, "auswerten_tage": 30,
+      "liste": { "tool": "query_documents", "eintraege": "results", "blaettern": { "arg": "page", "naechste": "next", "zaehlen": true },
+        "args": { "ordering": "-added", "page_size": 100,
+          "paperless_filters": { "added__date__gte": "{seit}", "fields": "id,title,correspondent,created,added" } } },
+      "lesen": { "tool": "get_document_content", "args": { "id": "{id}" } },
+      "felder": { "titel": "title", "absender": "correspondent.name", "datum": "added", "text": "content" },
+      "link": "${PAPERLESS_URL}/documents/{id}/details"
+    }
+  ],
+
+  "spiegel": {
+    "server": "aufgaben",
+    "braucht": ["GOOGLE_SPIEGELLISTE"],
+    "nicht_aus": ["aufgaben"],
+    "offen": { "tool": "list_tasks", "args": { "tasklist": "${GOOGLE_SPIEGELLISTE}" } },
+    "anlegen": { "tool": "create_task", "args": { "tasklist": "${GOOGLE_SPIEGELLISTE}", "title": "{titel}", "notes": "{notiz}", "due": "{faellig_zeit}" } },
+    "erledigen": { "tool": "complete_task", "args": { "tasklist": "${GOOGLE_SPIEGELLISTE}", "task": "{id}" } },
+    "entfernen": { "tool": "delete_task", "args": { "tasklist": "${GOOGLE_SPIEGELLISTE}", "task": "{id}" } }
+  },
+
+  "zeiten": { "auswerten": ["05:30", "12:00", "17:00"], "tagesplan": "06:00", "rueckblick": "20:00" }
+}

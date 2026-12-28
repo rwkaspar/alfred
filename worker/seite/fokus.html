@@ -1,0 +1,960 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Alfred · Fokus</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23080b12%22/%3E%3Cpath fill=%22%23f2a541%22 transform=%22translate(-47.300 -83.387) scale(0.15488)%22 d=%22M381.4 819.6C377.6 817.2 375.1 812.7 372.1 802.7C361.5 768.1 360.8 722.2 370.5 689.1C375.8 671.1 380.2 667.2 392.6 669.8C420.2 675.5 457.4 694.3 483.2 715.7C487.2 718.9 486.8 718.8 491.1 716.5C496.4 713.7 500.4 713.0 512.0 713.0C523.6 713.0 527.6 713.7 532.9 716.5C537.2 718.8 536.8 718.9 540.8 715.7C566.6 694.3 603.8 675.5 631.4 669.8C643.8 667.2 648.2 671.1 653.5 689.1C663.2 722.2 662.5 768.1 651.9 802.7C646.6 820.1 642.1 823.3 628.5 819.7C601.5 812.6 570.4 796.3 545.2 776.0C541.1 772.7 537.6 770.0 537.4 770.0C537.3 770.0 535.9 770.8 534.5 771.8C528.5 775.9 523.8 777.0 512.0 777.0C500.2 777.0 495.5 775.9 489.5 771.8C488.1 770.8 486.7 770.0 486.6 770.0C486.4 770.0 482.9 772.7 478.8 776.0C456.5 793.9 428.8 809.2 404.2 817.2C391.2 821.4 385.3 822.0 381.4 819.6Z%22/%3E%3C/svg%3E">
+<style>
+  /* Das Brett steht still: keine Übergänge, keine Bewegung, nichts blinkt.
+     Ändern kann sich nur, was man selbst abhakt (dann rückt das Nächste nach), und einmal in der Minute die Zahl bei „Jetzt dran“.
+     Der nächste Termin rückt nach oben, je näher er kommt: morgens eine schmale Zeile unter den dreien, in der
+     letzten Stunde die oberste Karte.
+     Eine Ausnahme, damit sich das Erledigen gut anfühlt: Ist etwas erledigt, springt der Haken,
+     kurz fliegt Konfetti, und Alfred sagt einen Satz dazu, seine Figur daneben freut sich. Mit „Bewegung reduzieren“ im Gerät
+     bleibt nur der Satz. Oben links steht Alfreds Figur. Sie bewegt
+     sich nur, wenn etwas passiert: Sie nickt, wenn etwas nachrückt oder ein Gedanke geparkt ist, schüttelt den Kopf, wenn etwas
+     schiefging, und zuckt mit dem Bart, wenn man das Display weckt. */
+  :root {
+    --nacht: #080b12; --nacht-3: #1a2030; --elfenbein: #f4eee2; --nebel: #a4a8b5; --leise: #6d7280;
+    --sonne: #f2a541; --gruen: #6fcfa6; --rand: rgba(255,255,255,.1); --rand-hell: rgba(255,255,255,.28);
+    --serif: "Alfred Emoji", "Instrument Serif", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --mono: "Alfred Emoji", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--nacht); color: var(--elfenbein); font: clamp(15px, min(1.15vw, 1.95vh), 24px)/1.45 "Alfred Emoji", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%; touch-action: manipulation; overscroll-behavior: none; }
+  @media (max-width: 40rem) { html { font-size: 16px; } }
+  body { margin: 0; min-height: 100vh; }
+  [hidden] { display: none !important; }
+  main { max-width: 88rem; margin: 0 auto; padding: clamp(1.2rem, 2.2vw, 2.4rem) clamp(1.2rem, 3vw, 3.2rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; }
+  .kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .kopf-links { display: flex; align-items: center; gap: clamp(.9rem, 1.4vw, 1.4rem); }
+  .kopf-figur { flex: none; width: clamp(3.6rem, 5.4vw, 5.6rem); height: clamp(3.6rem, 5.4vw, 5.6rem); border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+  h1 { margin: 0; font: 400 clamp(2rem, 3.4vw, 3.6rem)/1.05 var(--serif); }
+  .datum { margin: 0 0 .35rem; font: .8rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--nebel); }
+  .zahl { font: .8rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gruen); }
+  /* Punkte und Tagesbalken: gemessen an einem üblichen Tag der letzten zwei Wochen, ohne Ziel und ohne Limit */
+  .tagesstand { display: grid; justify-items: end; gap: .5rem; }
+  .balken { display: block; width: 16rem; max-width: 60vw; height: .55rem; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .balken > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--gruen); }
+  .tagesstand[data-voll] .balken > span { background: linear-gradient(90deg, var(--gruen), var(--sonne)); }
+  .plus { margin-left: .55rem; font: .78rem var(--mono); letter-spacing: .08em; color: var(--gruen); white-space: nowrap; }
+  /* Die Feier: ein Satz unten in der Mitte, Konfetti am Haken */
+  #lob { position: fixed; left: 50%; bottom: 2.2rem; transform: translateX(-50%); z-index: 8; width: max-content; max-width: min(46rem, 90vw); margin: 0;
+    padding: .9rem 1.6rem 1rem; border-radius: 1.1rem; border: 1px solid rgba(111,207,166,.45); background: #0f1a18; color: var(--elfenbein);
+    font: 400 clamp(1.3rem, 2vw, 2.1rem)/1.25 var(--serif); text-align: center; box-shadow: 0 1rem 3rem rgba(0,0,0,.55); cursor: pointer; }
+  /* Neben dem Satz Alfreds Figur: Sie nickt, die Fliege wackelt, und der Bart bewegt sich, solange er den Satz sagt */
+  #lob:not([hidden]) { display: flex; align-items: center; gap: 1.1rem; text-align: left; }
+  #lob .lob-figur { flex: none; width: 3.6rem; height: 3.6rem; }
+  #lob .lob-punkte { display: block; margin-top: .35rem; font: .76rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gruen); }
+  .konfetti { position: fixed; z-index: 7; width: .5rem; height: .75rem; margin: -.375rem 0 0 -.25rem; border-radius: 2px; pointer-events: none; }
+
+  .raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.4rem; }
+  @media (min-width: 60rem) { .raster { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 3rem; } }
+  h2 { margin: 0 0 .9rem; font: .74rem var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--nebel); }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  .dinge { display: grid; gap: .8rem; }
+  .geschafft { display: grid; gap: .2rem; }
+  .nachschub { margin: .9rem 0 0; font-size: .85rem; }
+  .nachschub q { color: var(--elfenbein); }
+  #geschafft-block { margin-top: 2rem; }
+  .block + .block { margin-top: 2.2rem; }
+
+  /* Eine Zeile = eine Karte mit zwei Knöpfen: der Kreis hakt ab, die Karte selbst heißt „Jetzt dran“ */
+  li.zeile { display: flex; align-items: stretch; border-radius: 1.1rem; border: 1px solid var(--rand); background: rgba(255,255,255,.03); }
+  li.zeile button { margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  button.haken { flex: none; display: flex; align-items: flex-start; padding: 1.15rem .55rem 1.1rem 1.2rem; border-radius: 1.1rem 0 0 1.1rem; }
+  button.ding { flex: 1; min-width: 0; padding: 1.1rem 1.2rem 1.1rem .55rem; border-radius: 0 1.1rem 1.1rem 0; }
+  button.haken[aria-pressed="false"]:hover .kreis { background: rgba(242,165,65,.18); }
+  li.zeile:has(button.ding:not([disabled]):hover) { background: rgba(255,255,255,.06); }
+  li.zeile[data-dran]:has(button.ding:hover) { background: rgba(242,165,65,.1); }
+  li.zeile button[disabled] { cursor: default; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--sonne); outline-offset: 2px; }
+  .kreis { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; border: 2px solid var(--sonne); color: transparent; font: 700 1.3rem/1 system-ui; }
+  .titel { display: block; font: 400 clamp(1.5rem, 2.2vw, 2.4rem)/1.15 var(--serif); overflow-wrap: anywhere; }
+  .titel .nr { margin-right: .45rem; color: var(--sonne); }
+  .schritt { display: block; margin-top: .45rem; color: #d9d4c9; overflow-wrap: anywhere; }
+  .dazu-text { display: block; margin-top: .3rem; font-size: .82rem; color: var(--nebel); }
+  /* Was Alfred schon vorbereitet hat (Vorarbeit) */
+  .vor { display: block; margin-top: .6rem; padding: .1rem 0 .1rem .75rem; border-left: 2px solid var(--gruen); }
+  .vor-kopf { display: block; margin-bottom: .2rem; font: .66rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gruen); }
+  .vor-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; font-size: .92rem; line-height: 1.4; color: #d9d4c9; overflow-wrap: anywhere; }
+  .dazu-text .frist { color: var(--sonne); }
+  /* Tagsüber hereingekommen und nach vorn geholt */
+  .neu { display: block; margin-bottom: .35rem; font: .66rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--sonne); }
+  .dran { display: none; margin-bottom: .45rem; font: .72rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--sonne); }
+  .dran .uhr { letter-spacing: .06em; text-transform: none; color: var(--nebel); }
+  .dran .uhr.ueber { color: var(--elfenbein); }
+
+  /* Der nächste Termin bei den dreien. Fern: eine schmale Zeile. Gleich (15 Minuten vorher) und währenddessen: hervorgehoben */
+  li.termin { align-items: stretch; }
+  .termin .haken { flex: none; display: flex; align-items: flex-start; padding: 1.15rem .55rem 1.1rem 1.2rem; }
+  .termin .ding { flex: 1; min-width: 0; padding: 1.1rem 1.2rem 1.1rem .55rem; }
+  .termin .kreis.uhr { border: 0; background: rgba(255,255,255,.07); color: var(--nebel); }
+  .termin .kreis svg { width: 1.35rem; height: 1.35rem; }
+  .termin .um { margin-right: .5rem; color: var(--sonne); }
+  .termin .neu .bald { letter-spacing: .06em; text-transform: none; font-size: .78rem; color: var(--nebel); }
+  .termin[data-fern] { border-style: dashed; background: none; }
+  .termin[data-fern] .haken { align-items: center; padding: .5rem .55rem .5rem 1.2rem; }
+  .termin[data-fern] .ding { padding: .6rem 1.2rem .6rem .55rem; align-self: center; }
+  .termin[data-fern] .titel { font-size: 1.25rem; }
+  .termin[data-fern] .kreis { height: 2rem; }
+  .termin[data-gleich] { border-color: var(--sonne); background: rgba(242,165,65,.1); }
+  .termin[data-gleich] .neu .bald { color: var(--elfenbein); }
+  .termin[data-gleich] .kreis.uhr { background: var(--sonne); color: var(--nacht); }
+
+  .geschafft li.zeile { border-color: transparent; background: none; border-radius: .7rem; }
+  .geschafft button.haken { align-items: center; padding: .4rem .5rem .4rem .7rem; min-height: 2.75rem; border-radius: .7rem 0 0 .7rem; }
+  .geschafft button.ding { padding: .4rem .7rem .4rem .3rem; border-radius: 0 .7rem .7rem 0; align-self: center; }
+  .geschafft .kreis { width: 1.6rem; height: 1.6rem; border-width: 1.5px; font-size: .9rem; }
+  .geschafft .titel { display: inline; font: 1rem/1.3 "Alfred Emoji", system-ui, sans-serif; }
+
+  /* Die Eisenhower-Matrix: alles, was offen ist, nach Feldern. Die drei stehen mit ihrer Nummer vorn. Nur zum Ansehen. */
+  .matrix { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: .35rem; }
+  .achse { padding-bottom: .15rem; font: .62rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--leise); text-align: center; }
+  .achse.senkrecht { display: flex; align-items: center; justify-content: center; padding: 0 .2rem 0 0; }
+  .achse.senkrecht span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+  .m-feld { min-width: 0; min-height: 8.5rem; padding: .75rem .85rem .8rem; border-radius: .9rem; border: 1px solid var(--rand); background: rgba(255,255,255,.02); }
+  .m-feld[data-feld="1"] { border-color: rgba(242,165,65,.4); background: rgba(242,165,65,.05); }
+  .m-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin: 0 0 .5rem; }
+  .m-tun { font: 400 1.25rem/1.1 var(--serif); }
+  .m-zahl { font: .75rem var(--mono); color: var(--nebel); }
+  .m-feld ul { display: grid; gap: .28rem; }
+  .m-feld li { display: flex; align-items: flex-start; gap: .45rem; min-width: 0; font-size: .82rem; line-height: 1.3; color: var(--nebel); }
+  .m-feld li.vorn { color: var(--elfenbein); }
+  .m-titel { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .m-frist { flex: none; padding-top: .1rem; font-size: .7rem; color: var(--sonne); }
+  .m-nr { flex: none; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-top: -.05rem; border-radius: 50%; background: var(--sonne); color: var(--nacht); font: 400 .9rem/1 var(--serif); }
+  .m-punkt { flex: none; width: .38rem; height: .38rem; margin: .42rem .435rem 0; border-radius: 50%; background: var(--leise); }
+  .m-leer, .m-mehr { margin: .35rem 0 0; font-size: .75rem; color: var(--leise); }
+  .m-achsen { display: none; }
+  /* Schmal (Handy): die vier Felder untereinander, die Achsen stehen dann im Feld */
+  @media (max-width: 40rem) {
+    .matrix { grid-template-columns: minmax(0, 1fr); }
+    .matrix > .achse { display: none; }
+    .m-feld { min-height: 0; }
+    .vor-text { -webkit-line-clamp: 6; }
+    .m-achsen { display: block; margin: -.25rem 0 .55rem; font: .62rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--leise); }
+  }
+
+  [data-stand="erledigt"] .kreis { background: var(--gruen); border-color: var(--gruen); color: var(--nacht); }
+  [data-stand="erledigt"] .titel { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--leise); }
+  [data-stand="erledigt"] .schritt, [data-stand="erledigt"] .dazu-text, [data-stand="erledigt"] .vor { display: none; }
+  [data-stand="morgen"] .titel, [data-stand="weg"] .titel { color: var(--leise); }
+  [data-stand="weg"] .titel { text-decoration: line-through; text-decoration-thickness: 1px; }
+  [data-stand="morgen"] .kreis, [data-stand="weg"] .kreis { border-color: var(--nacht-3); }
+  [data-stand="morgen"] .schritt, [data-stand="weg"] .schritt, [data-stand="morgen"] .vor, [data-stand="weg"] .vor { display: none; }
+  [data-stand="morgen"] .dazu-text, [data-stand="weg"] .dazu-text { color: var(--leise); }
+
+  /* Jetzt dran: Dieses eine Ding steht vorn, alles andere Offene tritt zurück */
+  li.zeile[data-dran] { border-color: var(--sonne); background: rgba(242,165,65,.07); }
+  li.zeile[data-dran] .dran { display: block; }
+  main[data-dran] li.zeile[data-stand="offen"]:not([data-dran]) { opacity: .42; }
+
+  a.original { flex: none; align-self: center; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .9rem 0 .3rem; font-size: .78rem; color: var(--leise); text-underline-offset: 3px; }
+  a.original:hover { color: var(--elfenbein); }
+  .termine { display: grid; gap: .7rem; }
+  .termine li { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: .8rem; align-items: baseline; padding-bottom: .7rem; border-bottom: 1px solid var(--rand); overflow-wrap: anywhere; }
+  .termine .wann { font: .85rem var(--mono); color: var(--sonne); }
+  .ruhig { color: var(--nebel); }
+
+  .still { min-height: 2.75rem; padding: .4rem 1rem; border-radius: 99px; border: 1px solid var(--rand); background: none; color: var(--nebel); font: inherit; cursor: pointer; }
+  .still:hover { color: var(--elfenbein); border-color: var(--rand-hell); }
+  a.still { display: inline-flex; align-items: center; text-decoration: none; }
+  .still[disabled] { cursor: progress; opacity: .6; }
+
+  .parken { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; min-width: 0; }
+  .parken label { font: .74rem var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--nebel); }
+  .parken input { flex: 1; min-width: 14rem; min-height: 2.75rem; padding: .4rem 1rem; border-radius: 99px; border: 1px solid var(--rand); background: rgba(255,255,255,.03); color: var(--elfenbein); font: inherit; }
+  .parken input::placeholder { color: var(--leise); }
+  #geparkt { color: var(--gruen); }
+
+  footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem 1.5rem; padding-top: 1rem; border-top: 1px solid var(--rand); font-size: .8rem; color: var(--leise); }
+  footer .knoepfe { grid-column: 2; justify-self: end; display: flex; gap: .6rem; flex-wrap: wrap; justify-content: flex-end; }
+  .fuss { grid-column: 1 / -1; margin: 0; }
+  @media (max-width: 40rem) { footer { grid-template-columns: minmax(0, 1fr); } footer .knoepfe { grid-column: 1; justify-self: start; justify-content: flex-start; } }
+  #schief { color: #f08a6a; }
+
+  /* Einstellungen: liegen über dem Brett und kommen ohne Tastatur aus, damit sie auch am Display an der Wand gehen.
+     Große Tasten für den Finger, jeder Tipp gilt sofort. */
+  #einstellungen { position: fixed; inset: 0; z-index: 5; overflow-y: auto; overscroll-behavior: contain; background: var(--nacht); }
+  #einstellungen .innen { max-width: 64rem; margin: 0 auto; padding: clamp(1.2rem, 2.2vw, 2.4rem) clamp(1.2rem, 3vw, 3.2rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; }
+  #einstellungen .kopf { align-items: center; }
+  #e-lage { margin: 0 0 1rem; }
+  #e-zeiten { display: grid; gap: .8rem; }
+  .e-zeile { display: flex; align-items: center; justify-content: space-between; gap: .8rem 2rem; flex-wrap: wrap; padding: .9rem 1.2rem; border-radius: 1.1rem; border: 1px solid var(--rand); background: rgba(255,255,255,.03); }
+  .e-name { font: 400 clamp(1.3rem, 1.8vw, 1.9rem)/1.15 var(--serif); }
+  .e-name small { display: block; margin-top: .3rem; font: .82rem/1.4 "Alfred Emoji", system-ui, sans-serif; color: var(--nebel); }
+  button.schalter { display: flex; align-items: center; gap: .9rem; min-height: 3.2rem; margin: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+  .schalter .knauf { flex: none; position: relative; width: 3.6rem; height: 2.1rem; border-radius: 99px; border: 2px solid var(--leise); }
+  .schalter .knauf::after { content: ""; position: absolute; top: .22rem; left: .22rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--leise); }
+  .schalter[aria-pressed="true"] .knauf { border-color: var(--gruen); background: var(--gruen); }
+  .schalter[aria-pressed="true"] .knauf::after { left: auto; right: .22rem; background: var(--nacht); }
+  .stufen { display: flex; align-items: center; gap: .6rem 1.8rem; flex-wrap: wrap; }
+  .stufe { display: flex; align-items: center; gap: .5rem; }
+  .stufe .wort { font: .74rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--nebel); }
+  .stufe output { min-width: 4.6rem; text-align: center; font: 1.25rem var(--mono); }
+  .stufe button { width: 3.2rem; height: 3.2rem; margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--rand-hell); background: none; color: var(--elfenbein); font: 400 1.7rem/1 "Alfred Emoji", system-ui, sans-serif; cursor: pointer; }
+  .stufe button:hover { background: rgba(255,255,255,.08); }
+  .stufe button[disabled] { opacity: .28; cursor: default; background: none; }
+  .e-zeile.aus .stufe output, .e-zeile.aus .stufe .wort { color: var(--leise); }
+  #e-meldung { min-height: 1.5em; margin: 0; color: var(--gruen); }
+  #e-meldung.schief { color: #f08a6a; }
+  .e-fuss { margin: 0; font-size: .85rem; color: var(--leise); }
+  #e-ort { display: block; }
+  .e-wert { display: block; margin-top: .7rem; font: 1.3rem/1.3 "Alfred Emoji", system-ui, sans-serif; overflow-wrap: anywhere; }
+  .e-wert small { display: block; margin-top: .2rem; font-size: .8rem; color: var(--nebel); }
+  .e-suche { display: flex; gap: .7rem; flex-wrap: wrap; margin-top: .8rem; }
+  .e-suche input { flex: 1; min-width: 12rem; min-height: 2.75rem; padding: .4rem 1rem; border-radius: 99px; border: 1px solid var(--rand); background: rgba(255,255,255,.03); color: var(--elfenbein); font: inherit; }
+  .e-suche input::placeholder { color: var(--leise); }
+  .e-treffer { display: grid; gap: .5rem; margin-top: .8rem; }
+  button.treffer { min-height: 3.2rem; padding: .7rem 1.1rem; border-radius: 1rem; border: 1px solid var(--rand); background: rgba(255,255,255,.03); color: var(--elfenbein); font: inherit; text-align: left; cursor: pointer; }
+  button.treffer small { display: block; margin-top: .15rem; font-size: .8rem; color: var(--nebel); }
+  button.treffer:hover { border-color: var(--sonne); }
+
+  /* Der Schieber fürs Erinnern: fünf Stufen, groß genug für den Finger */
+  #e-stupsen { display: block; }
+  /* Jede Stufe steht über der Mitte ihres Wortes. Die Wörter liegen in
+     gleich breiten Spalten, und der Schieber ist so weit eingerückt, dass die Mitte des Griffs auf jeder Stufe die Mitte einer Spalte
+     trifft: links und rechts je eine halbe Spalte weniger einen halben Griff. Der Griff ist selbst gezeichnet, damit seine Breite
+     (--griff) in jedem Browser stimmt. --n setzt die Seite (Zahl der Stufen), --anteil (0 bis 1) wie weit die Bahn gefüllt ist.
+     Ist der Platz für alle Wörter in einer Zeile zu knapp (Handy), steht jedes zweite eine Zeile tiefer, die Mitte bleibt. */
+  .schieber { --griff: 2.6rem; --bahn: .45rem; --voll: calc(var(--griff) / 2 + (100% - var(--griff)) * var(--anteil, 0)); container-type: inline-size; display: grid; gap: .5rem; margin-top: .9rem; }
+  .schieber input[type="range"] { -webkit-appearance: none; appearance: none; width: auto; height: 3.2rem; margin: 0 calc(50% / var(--n) - var(--griff) / 2); background: transparent; cursor: pointer; }
+  .schieber input[type="range"]::-webkit-slider-runnable-track { height: var(--bahn); border-radius: 999px; background: linear-gradient(90deg, var(--sonne) 0 var(--voll), var(--nacht-3) 0); box-shadow: inset 0 0 0 1px var(--rand-hell); }
+  .schieber input[type="range"]::-moz-range-track { height: var(--bahn); border-radius: 999px; background: linear-gradient(90deg, var(--sonne) 0 var(--voll), var(--nacht-3) 0); box-shadow: inset 0 0 0 1px var(--rand-hell); }
+  .schieber input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: var(--griff); height: var(--griff); margin-top: calc((var(--bahn) - var(--griff)) / 2); border: 0; border-radius: 50%; background: var(--sonne); box-shadow: 0 0 0 .3rem rgba(242,165,65,.18); }
+  .schieber input[type="range"]::-moz-range-thumb { width: var(--griff); height: var(--griff); border: 0; border-radius: 50%; background: var(--sonne); box-shadow: 0 0 0 .3rem rgba(242,165,65,.18); }
+  .schieber .marken { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); font: .74rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--nebel); }
+  .schieber .marken span { display: flex; justify-content: center; white-space: nowrap; }
+  .schieber .marken span.an { color: var(--elfenbein); }
+  @container (max-width: 31rem) { .schieber .marken { row-gap: .35rem; } .schieber .marken span:nth-child(even) { grid-row: 2; } }
+
+  /* Am Display an der Wand (Adresse mit ?kiosk): nur Finger, kein Zeiger, keine Links nach draußen, keine Tastatur */
+  html.kiosk { cursor: none; -webkit-user-select: none; user-select: none; }
+  html.kiosk a.original, html.kiosk .parken, html.kiosk .e-suche { display: none; }
+  html.kiosk .fuss { grid-column: 1; grid-row: 1; }
+  html.kiosk li.zeile button, html.kiosk .still, html.kiosk #einstellungen button { cursor: none; }
+  #schlaf { position: fixed; inset: 0; z-index: 9; background: #000; }
+
+  /* Alles anhalten (anhalten.ts): Solange Alfred angehalten ist, steht es oben, mit dem Knopf zum Weitermachen. Ruhig, ohne Bewegung */
+  .halt { display: flex; align-items: center; justify-content: space-between; gap: .6rem 1.4rem; flex-wrap: wrap; padding: .7rem 1.1rem; border-radius: 1.1rem; border: 1px solid rgba(242,165,65,.45); background: rgba(242,165,65,.06); }
+  .halt p { margin: 0; }
+  .halt small { display: block; margin-top: .2rem; font-size: .8rem; color: var(--nebel); }
+  #e-halt .knoepfe { display: flex; gap: .6rem; flex-wrap: wrap; }
+  #e-halt .e-wert { margin-top: 0; }
+</style>
+</head>
+<body>
+<main id="blatt">
+  <div class="kopf">
+    <div class="kopf-links">
+      <span class="kopf-figur" id="kopf-figur" aria-hidden="true"></span>
+      <div>
+        <p class="datum" id="datum">&nbsp;</p>
+        <h1 id="gruss">&nbsp;</h1>
+      </div>
+    </div>
+    <div class="tagesstand" id="tagesstand" hidden>
+      <span class="zahl" id="zahl"></span>
+      <span class="balken" aria-hidden="true"><span id="balken"></span></span>
+    </div>
+  </div>
+
+  <div class="halt" id="halt" role="status" hidden>
+    <p><span id="halt-text"></span><small>{{Er}} meldet sich nicht von selbst und erledigt nichts von selbst. Fragen beantwortet {{er}} weiter, deine Wecker klingeln.</small></p>
+    <button type="button" class="still" data-halt="weiter">Weiter</button>
+  </div>
+
+  <div class="raster">
+    <section aria-label="Die nächsten drei">
+      <h2>Die nächsten drei</h2>
+      <ol class="dinge" id="dinge"></ol>
+      <p class="nachschub ruhig" id="nachschub"></p>
+      <div class="block" id="geschafft-block" hidden>
+        <h2>Heute geschafft</h2>
+        <ol class="geschafft" id="geschafft"></ol>
+      </div>
+    </section>
+    <aside>
+      <div class="block">
+        <h2 id="matrix-titel">Alles Offene</h2>
+        <div class="matrix" id="matrix" role="group" aria-labelledby="matrix-titel"></div>
+      </div>
+      <div class="block">
+        <h2>Termine</h2>
+        <ul class="termine" id="termine"></ul>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    <form class="parken" id="parken" autocomplete="off">
+      <label for="gedanke">Gedanke parken</label>
+      <input id="gedanke" type="text" maxlength="2000" enterkeyhint="send" placeholder="Fällt dir etwas ein? Schreib es hier hin. Alfred sortiert es ein, hier taucht es nicht auf.">
+      <button type="submit" class="still">Parken</button>
+    </form>
+    <div class="knoepfe">
+      <a class="still" id="alle-aufgaben" href="/aufgaben">Alle Aufgaben</a>
+      <button type="button" class="still" id="einstellen">Einstellungen</button>
+      <button type="button" class="still" id="neu">Neu füllen</button>
+    </div>
+    <p class="fuss"><span id="stand"></span> <span id="geparkt" role="status"></span> <span id="schief" role="status"></span></p>
+  </footer>
+</main>
+
+<div id="einstellungen" role="dialog" aria-modal="true" aria-labelledby="e-titel" hidden>
+  <div class="innen">
+    <div class="kopf">
+      <h1 id="e-titel">Einstellungen</h1>
+      <button type="button" class="still" data-e="zu">Zurück zum Brett</button>
+    </div>
+    <section aria-label="Alles anhalten">
+      <h2>Alles anhalten</h2>
+      <div class="e-zeile" id="e-halt"></div>
+    </section>
+    <section aria-label="Display">
+      <h2>Display</h2>
+      <p class="ruhig" id="e-lage"></p>
+      <div id="e-zeiten"></div>
+    </section>
+    <section aria-label="Wetter">
+      <h2>Wetter</h2>
+      <div class="e-zeile" id="e-ort"></div>
+      <form class="e-suche" id="e-ortsuche" autocomplete="off">
+        <input id="e-ortname" type="text" maxlength="80" enterkeyhint="search" aria-label="Ort suchen" placeholder="Ort suchen, zum Beispiel Musterstadt">
+        <button type="submit" class="still">Suchen</button>
+      </form>
+      <div class="e-treffer" id="e-treffer"></div>
+    </section>
+    <section aria-label="Erinnern">
+      <h2>Erinnern</h2>
+      <div class="e-zeile" id="e-stupsen"></div>
+    </section>
+    <p id="e-meldung" role="status"></p>
+    <p class="e-fuss">Jeder Tipp gilt sofort, ein Display an der Wand übernimmt es innerhalb einer Minute. Für den Wohnort geht nur sein Name an den Wetterdienst (Open-Meteo). Zugänge zu Mail, Kalender und Dokumenten richtest du auf Alfreds Einrichtungsseite ein, nicht hier.</p>
+  </div>
+</div>
+<p id="lob" role="status" hidden></p>
+<div id="schlaf" hidden></div>
+
+<!--FIGUR-->
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (z) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[z]));
+const FASSUNG = "__FASSUNG__";               // setzt Alfred beim Ausliefern ein
+const ADRESSE = new URLSearchParams(location.search);
+const KIOSK = ADRESSE.has("kiosk");
+if (KIOSK) { document.documentElement.classList.add("kiosk"); $("#alle-aufgaben").href = "/aufgaben?kiosk"; }
+
+let gezeigt = "";      // was gerade auf der Seite steht: Neu gezeichnet wird nur, wenn sich etwas geändert hat
+let vornGezeigt = null; // die Dinge vorn beim letzten Zeichnen: Kommt eins dazu, nickt die Figur
+const kopf = figur($("#kopf-figur"));
+let brett = null;
+let versatz = 0;       // Alfreds Uhr minus die Uhr dieses Geräts (ms), für „Jetzt dran seit …“
+
+const NICHT_DA = "Alfred antwortet gerade nicht.";
+async function ruf(pfad, daten) {
+  const r = await fetch(pfad, daten === undefined ? { cache: "no-store" }
+    : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(daten) })
+    .catch(() => { throw new Error(NICHT_DA + (daten === undefined ? "" : " Das ist nicht gespeichert.")); });
+  const j = await r.json().catch(() => ({ fehler: "Alfred hat nicht geantwortet." }));
+  if (!r.ok) throw new Error(j.fehler || "Das hat nicht geklappt.");
+  return j;
+}
+
+const HINWEIS = { morgen: "auf morgen verschoben", weg: "gestrichen" };
+function zeile(d, dran, nr) {
+  const fest = d.stand === "morgen" || d.stand === "weg";
+  const link = d.link && /^https?:\/\//.test(d.link) ? `<a class="original" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">Original</a>` : "";
+  const dazu = fest ? HINWEIS[d.stand]
+    : [d.frist ? `<span class="frist">${esc(d.frist)}</span>` : "", d.dauer ? `etwa ${esc(d.dauer)}` : ""].filter(Boolean).join(" · ");
+  return `<li class="zeile" data-stand="${d.stand}" data-id="${d.id}"${dran ? " data-dran" : ""}>
+    <button type="button" class="haken" ${fest ? "disabled" : `aria-pressed="${d.stand === "erledigt"}"`} aria-label="Erledigt: ${esc(d.titel)}"><span class="kreis" aria-hidden="true">✓</span></button>
+    <button type="button" class="ding" ${d.stand === "offen" ? `aria-pressed="${dran}" title="Antippen: jetzt dran"` : "disabled"}>
+      <span class="dran">Jetzt dran <span class="uhr"></span></span>
+      ${d.neu ? `<span class="neu">Neu reingekommen</span>` : ""}
+      <span class="titel">${nr ? `<span class="nr">${nr}</span>` : ""}${esc(d.titel)}</span>${d.stand === "erledigt" && d.punkte ? `<span class="plus">+${Number(d.punkte)}</span>` : ""}
+      ${d.vorbereitet ? `<span class="vor"><span class="vor-kopf">Vorbereitet${d.entwurf ? " · Entwurf im Postfach" : ""}</span><span class="vor-text">${esc(d.vorbereitet)}</span></span>` : ""}
+      ${d.fuer_dich || d.schritt ? `<span class="schritt">→ ${esc(d.fuer_dich || d.schritt)}</span>` : ""}
+      ${dazu ? `<span class="dazu-text">${dazu}</span>` : ""}
+    </button>${link}
+  </li>`;
+}
+
+const UHR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+/** Der nächste Termin als Karte. Mit Kreis zum Abhaken, wenn eine Aufgabe dahinter steht (das Telefonat aus einer Mail). */
+function terminZeile(f) {
+  const link = f.link && /^https?:\/\//.test(f.link) ? `<a class="original" href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Original</a>` : "";
+  const dazu = [f.los ? `<span class="frist">um ${esc(f.los)} los</span>` : "", f.ort ? esc(f.ort) : "", f.auch ? `im Kalender: ${esc(f.auch)}` : ""].filter(Boolean).join(" · ");
+  return `<li class="zeile termin" data-stand="termin" data-id="${f.id == null ? "" : f.id}" data-beginn="${f.beginn}" data-ab="${f.ab}"${f.platz > 2 ? " data-fern" : ""}>
+    ${f.id == null ? `<span class="haken"><span class="kreis uhr">${UHR}</span></span>`
+      : `<button type="button" class="haken" aria-pressed="false" aria-label="Erledigt: ${esc(f.titel)}"><span class="kreis" aria-hidden="true">✓</span></button>`}
+    <div class="ding">
+      <span class="neu">Nächster Termin <span class="bald"></span></span>
+      <span class="titel"><span class="um">${esc(f.um)}</span>${esc(f.titel)}</span>
+      ${dazu ? `<span class="dazu-text">${dazu}</span>` : ""}
+    </div>${link}
+  </li>`;
+}
+const inText = (m) => (m < 60 ? `${m} Min` : `${Math.floor(m / 60)} Std${m % 60 ? ` ${m % 60} Min` : ""}`);
+/** „in 45 Min“ und das Hervorheben rechnet die Seite selbst, geschrieben wird nur, wenn es sich ändert. */
+function terminUhr() {
+  const jetzt = Date.now() + versatz;
+  for (const li of document.querySelectorAll("li.termin")) {
+    const bis = Math.ceil((Number(li.dataset.beginn) - jetzt) / 60000), los = Math.ceil((Number(li.dataset.ab) - jetzt) / 60000);
+    const text = bis > 0 ? `· in ${inText(bis)}` : bis > -1 ? "· jetzt" : `· seit ${-bis} Min`;
+    const feld = li.querySelector(".bald");
+    if (feld.textContent !== text) feld.textContent = text;
+    li.toggleAttribute("data-gleich", los <= 15);
+  }
+}
+
+/** Morgens, mittags, abends: Alfred grüßt nach seiner Uhr, nicht nach der des Geräts. */
+function gruss() {
+  const h = new Date(Date.now() + versatz).getHours();
+  return h < 11 ? "Guten Morgen." : h < 18 ? "Guten Tag." : "Guten Abend.";
+}
+
+const TUN = { 1: "Heute dran", 2: "Einplanen", 3: "Zwischendurch", 4: "Später" };
+const ACHSEN = { 1: "wichtig · dringend", 2: "wichtig · hat Zeit", 3: "weniger wichtig · dringend", 4: "weniger wichtig · hat Zeit" };
+function matrix(b) {
+  const feld = (f) => `<div class="m-feld" data-feld="${f.feld}">
+      <p class="m-kopf"><span class="m-tun">${TUN[f.feld]}</span><span class="m-zahl">${f.anzahl}</span></p>
+      <p class="m-achsen">${ACHSEN[f.feld]}</p>
+      ${f.dinge.length ? `<ul>${f.dinge.map((d) => `<li${d.nr ? ` class="vorn"` : ""}>${d.nr ? `<span class="m-nr" aria-label="Nummer ${d.nr}">${d.nr}</span>` : `<span class="m-punkt" aria-hidden="true"></span>`}<span class="m-titel">${esc(d.titel)}</span>${d.frist ? `<span class="m-frist">${esc(d.frist)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="m-leer">nichts</p>`}
+      ${f.anzahl > f.dinge.length ? `<p class="m-mehr">und ${f.anzahl - f.dinge.length} weitere</p>` : ""}
+    </div>`;
+  const m = b.matrix || [];
+  if (m.length !== 4) return "";
+  return `<span></span><span class="achse">dringend</span><span class="achse">hat Zeit</span>
+    <span class="achse senkrecht"><span>wichtig</span></span>${feld(m[0])}${feld(m[1])}
+    <span class="achse senkrecht"><span>weniger wichtig</span></span>${feld(m[2])}${feld(m[3])}`;
+}
+
+function zeichnen(b) {
+  if (typeof b.uhr === "number") versatz = b.uhr - Date.now();
+  brett = b;
+  const { uhr, fassung, ...inhalt } = b;       // die Uhr läuft bei jeder Antwort weiter: Sie zählt nicht als Änderung
+  const bild = JSON.stringify(inhalt);
+  if (bild === gezeigt) return;
+  gezeigt = bild;
+  const neu = neuErledigt(b.belohnung);
+  // Rückt vorn etwas nach, nickt Alfred oben links (nicht beim ersten Zeichnen und nicht beim Neuladen der Seite)
+  const feste = b.feste || [];
+  const vorn = [...(b.dinge || []).map((d) => d.id), ...feste.filter((f) => !f.platz).map((f) => `${f.um} ${f.titel}`)];
+  if (vornGezeigt && vorn.some((id) => !vornGezeigt.includes(id))) kopf.machen("nicken");
+  vornGezeigt = vorn;
+  // Tastatur: der Fokus bleibt, wo er war
+  const aktiv = document.activeElement && document.activeElement.closest ? document.activeElement.closest("li.zeile") : null;
+  const merk = aktiv ? { id: aktiv.dataset.id, art: document.activeElement.classList.contains("haken") ? "haken" : "ding",
+    liste: aktiv.parentElement.id, platz: [...aktiv.parentElement.children].indexOf(aktiv) } : null;
+  const dran = b.jetzt ? b.jetzt.id : 0;
+  $("#datum").textContent = b.datum;
+  $("#gruss").textContent = gruss();
+  haltZeigen(b.halt);
+  const geschafft = b.geschafft || [];
+  tagesstandZeigen(b.belohnung, geschafft.length);
+  if (dran) $("#blatt").setAttribute("data-dran", ""); else $("#blatt").removeAttribute("data-dran");
+  const reihe = b.dinge.length ? b.dinge.map((d, i) => zeile(d, d.id === dran, i + 1))
+    : [`<li class="ruhig">${geschafft.length ? "Alles erledigt, was offen war." : "Gerade ist nichts offen."}</li>`];
+  // Von hinten einsetzen, dann steht der frühere von zweien oben
+  for (const f of [...feste].reverse()) reihe.splice(Math.min(f.platz, reihe.length), 0, terminZeile(f));
+  $("#dinge").innerHTML = reihe.join("");
+  $("#nachschub").textContent = "";
+  if (b.dinge.length) $("#nachschub").innerHTML = b.naechstes ? `Hakst du eins ab, rückt das Nächste nach: <q>${esc(b.naechstes)}</q>` : "Danach ist nichts mehr offen.";
+  $("#geschafft-block").hidden = !geschafft.length;
+  $("#geschafft").innerHTML = geschafft.map((d) => zeile(d, false)).join("");
+  $("#matrix-titel").textContent = `Alles Offene · ${b.offen || 0}`;
+  $("#matrix").innerHTML = matrix(b);
+  $("#termine").innerHTML = b.termine === null ? `<li class="ruhig" style="display:block;border:0">Kein Kalender verbunden.</li>`
+    : !b.termine.length ? `<li class="ruhig" style="display:block;border:0">${b.termine_tag?.length ? "Für heute stehen keine Termine mehr an." : "Heute steht nichts im Kalender."}</li>`
+    : b.termine.map((t) => {
+        const m = t.match(/^(\d{2}:\d{2}|ganztägig)\s+(.*)$/);
+        return m ? `<li><span class="wann">${esc(m[1])}</span><span>${esc(m[2])}</span></li>` : `<li class="ruhig" style="display:block">${esc(t)}</li>`;
+      }).join("");
+  $("#stand").textContent = `Gefüllt um ${b.um} Uhr. Der Kreis hakt ab, dann rückt das Nächste nach. Ein Tipp auf die Karte heißt „Jetzt dran“. Der nächste Termin rückt nach oben, je näher er kommt. Sonst ändert sich hier nichts.`;
+  uhrStellen();
+  terminUhr();
+  // Ist das Ding in eine andere Liste gewandert (abgehakt: nach unten zu „Geschafft“), bleibt der Fokus an seiner alten Stelle,
+  // beim Ding, das nachgerückt ist. Und die Seite rollt nie mit (sonst springt sie nach jedem Haken ganz nach unten)
+  let wieder = merk && merk.liste ? document.querySelector(`#${merk.liste} > li.zeile[data-id="${Number(merk.id)}"] button.${merk.art}:not([disabled])`) : null;
+  if (!wieder && merk && merk.liste) {
+    const zeilen = document.querySelectorAll(`#${merk.liste} > li.zeile`);
+    const li = zeilen[Math.min(merk.platz, zeilen.length - 1)];
+    wieder = li ? li.querySelector(`button.${merk.art}:not([disabled])`) : null;
+  }
+  if (wieder) wieder.focus({ preventScroll: true });
+  if (neu) feiern(neu);
+}
+
+// ── Belohnung beim Abhaken (belohnung.ts) ──
+const LEISE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let gesehen = null;    // { anzahl, gefeiert: Set } nach dem ersten Laden: Beim Laden selbst wird nicht gefeiert
+/** Was gerade neu erledigt ist, egal wo abgehakt (hier, per Zuruf, in Telegram, in Google Tasks), oder null. Gefeiert wird nur,
+ * wenn mehr erledigt ist als vorher: Wird ein Haken zurückgenommen, feiert das Brett das Ding davor nicht noch einmal. */
+function neuErledigt(bel) {
+  if (!bel) return null;
+  const vorher = gesehen;
+  gesehen = { anzahl: bel.anzahl, gefeiert: vorher ? vorher.gefeiert : new Set() };
+  const z = bel.zuletzt;
+  if (z) { if (!vorher) { gesehen.gefeiert.add(z); return null; } }
+  if (!vorher || !z || gesehen.gefeiert.has(z) || bel.anzahl <= vorher.anzahl) return null;
+  gesehen.gefeiert.add(z);
+  return z;
+}
+
+function tagesstandZeigen(bel, geschafft) {
+  const anzahl = bel ? bel.anzahl : geschafft, punkte = bel ? bel.punkte : 0;
+  $("#tagesstand").hidden = !anzahl;
+  if (!anzahl) return;
+  $("#zahl").textContent = `${anzahl} geschafft${punkte ? ` · ${punkte} Punkte` : ""}`;
+  const ueblich = bel ? bel.ueblich : 0;
+  const anteil = ueblich > 0 ? Math.min(1, punkte / ueblich) : 1;
+  $("#balken").style.width = `${Math.round(anteil * 100)}%`;
+  if (ueblich > 0 && punkte >= ueblich) $("#tagesstand").setAttribute("data-voll", ""); else $("#tagesstand").removeAttribute("data-voll");
+  $("#tagesstand").title = ueblich > 0 ? `Ein üblicher Tag der letzten zwei Wochen: etwa ${ueblich} Punkte` : "";
+}
+
+/** Wo das Konfetti losfliegt: wo der Finger war, sonst am Haken, wenn der zu sehen ist, sonst unten in der Mitte, wo gleich der Satz
+ * erscheint. Einmal flog es am Haken los, der nach dem Abhaken unten in „Geschafft“ stand, auf dem Display außerhalb des Bildes. */
+function startpunkt(kreis, hier) {
+  if (hier) return hier;
+  const r = kreis ? kreis.getBoundingClientRect() : null;
+  if (r && r.width && r.top >= 0 && r.bottom <= innerHeight) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  return { x: innerWidth / 2, y: innerHeight - 90 };
+}
+
+function konfetti({ x, y }) {
+  const farben = ["#f2a541", "#6fcfa6", "#f4eee2", "#8ab4f8", "#f08a6a"];
+  for (let i = 0; i < 40; i++) {
+    const s = document.createElement("span");
+    s.className = "konfetti";
+    s.style.left = `${x}px`; s.style.top = `${y}px`; s.style.background = farben[i % farben.length];
+    document.body.appendChild(s);
+    const w = Math.random() * Math.PI * 2, weit = 60 + Math.random() * 180;
+    const dx = Math.cos(w) * weit, dy = Math.sin(w) * weit * .7 - 40;
+    s.animate([{ transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(${Math.random() * 360 - 180}deg)`, opacity: 1, offset: .55 },
+      { transform: `translate(${dx * 1.15}px, ${dy + 140}px) rotate(${Math.random() * 720 - 360}deg)`, opacity: 0 }],
+      { duration: 1300 + Math.random() * 500, easing: "cubic-bezier(.2,.75,.3,1)" }).onfinish = () => s.remove();
+  }
+}
+
+let lobWeg = 0;
+let hierAbgehakt = null;   // { id, x, y, um }: was auf diesem Brett abgehakt wurde, und wo der Finger war
+function lobZeigen(satz, punkte) {
+  const el = $("#lob");
+  el.innerHTML = `<span class="lob-figur" aria-hidden="true"></span><span>${esc(satz)}${punkte ? `<span class="lob-punkte">+${Number(punkte)} Punkte</span>` : ""}</span>`;
+  el.hidden = false;
+  // Alfred sagt den Satz auch laut: So lange etwa bewegt sich der Bart (gut 14 Zeichen in der Sekunde)
+  const f = figur(el.querySelector(".lob-figur"));
+  f.machen("freuen");
+  setTimeout(() => f.reden(true, Math.min(8000, 900 + String(satz).length * 70)), 700);
+  if (!LEISE) el.animate([{ opacity: 0, transform: "translate(-50%, .7rem)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 320, easing: "ease-out" });
+  clearTimeout(lobWeg);
+  lobWeg = setTimeout(() => { el.hidden = true; }, 9000);
+}
+$("#lob").addEventListener("click", () => { $("#lob").hidden = true; });
+
+/** Die Feier: Der Haken springt, Konfetti fliegt, und Alfreds Satz kommt, sobald das Modell ihn geschrieben hat. Alfred sagt ihn auch
+ * laut, egal wo abgehakt wurde, außer per Zuruf (das prüft Alfred selbst). */
+async function feiern(id) {
+  if (!$("#schlaf").hidden) return;              // das Display schläft: niemand sieht es, das Modell muss nicht schreiben
+  const kreis = document.querySelector(`li.zeile[data-id="${Number(id)}"] .kreis`);
+  const hier = hierAbgehakt && hierAbgehakt.id === Number(id) && Date.now() - hierAbgehakt.um < 60000 ? hierAbgehakt : null;
+  hierAbgehakt = null;
+  if (!LEISE) {
+    if (kreis) kreis.animate([{ transform: "scale(1)" }, { transform: "scale(1.5)" }, { transform: "scale(.9)" }, { transform: "scale(1)" }], { duration: 700, easing: "cubic-bezier(.2,.8,.2,1)" });
+    konfetti(startpunkt(kreis, hier));
+  }
+  try {
+    const r = await ruf("/api/fokus/lob", { id, laut: true });
+    if (r && r.satz) lobZeigen(r.satz, r.punkte);
+  } catch { /* ohne Satz: Haken und Konfetti waren trotzdem da */ }
+}
+
+/** „Jetzt dran“ zeigt, wie lange schon, in ganzen Minuten. Geschrieben wird nur, wenn sich die Zahl ändert. */
+function uhrStellen() {
+  const feld = document.querySelector("li.zeile[data-dran] .uhr");
+  if (!feld || !brett || !brett.jetzt) return;
+  const d = brett.dinge.find((x) => x.id === brett.jetzt.id);
+  const m = Math.max(0, Math.floor((Date.now() + versatz - brett.jetzt.seit) / 60000));
+  const seit = m < 1 ? "gerade begonnen" : m < 60 ? `seit ${m} Min` : `seit ${Math.floor(m / 60)} Std ${m % 60} Min`;
+  const text = `· ${seit}${d && d.dauer ? ` · geschätzt ${d.dauer}` : ""}`;
+  if (feld.textContent !== text) feld.textContent = text;
+  feld.classList.toggle("ueber", !!(d && d.min && m >= d.min));
+}
+
+// Läuft bei Alfred eine neuere Fassung der Seite, lädt sich das Brett neu: aber nie mitten im Tippen und höchstens alle fünf Minuten
+function fassungPruefen(b) {
+  if (FASSUNG.startsWith("__") || !b.fassung || b.fassung === FASSUNG) return;
+  if ($("#gedanke").value || Date.now() - beruehrt < 15000 || !$("#einstellungen").hidden) return;
+  let zuletzt = 0;
+  try { zuletzt = Number(sessionStorage.getItem("neu-geladen")) || 0; } catch { /* kein Speicher: dann eben so */ }
+  if (Date.now() - zuletzt < 300000) return;
+  try { sessionStorage.setItem("neu-geladen", String(Date.now())); } catch { /* s. o. */ }
+  location.reload();
+}
+
+async function laden() {
+  try { const b = await ruf("/api/fokus"); anzeige = b.anzeige || anzeige; zeichnen(b); $("#schief").textContent = ""; fassungPruefen(b); }
+  catch { if (!$("#schief").textContent) $("#schief").textContent = NICHT_DA; }
+}
+
+/** Einen Aufruf abschicken und das Brett danach zeichnen. Meldet, wenn es nicht geklappt hat. */
+async function tun(pfad, daten) {
+  try { zeichnen(await ruf(pfad, daten)); $("#schief").textContent = ""; return true; }
+  catch (f) { $("#schief").textContent = f.message; kopf.machen("schuetteln"); return false; }
+}
+
+let sicherZurueck = 0;
+document.addEventListener("click", async (e) => {
+  if (Date.now() - geweckt < 500) return;       // der Tipp, der das Display geweckt hat, soll nichts auslösen
+  const knopf = e.target.closest("button");
+  if (!knopf || knopf.disabled || knopf.type === "submit") return;
+  if (knopf.id === "einstellen") { einOeffnen(); return; }
+  if (knopf.dataset.halt) { await haltTippen(knopf); return; }
+  if (knopf.dataset.e) { einTipp(knopf); return; }
+  if (knopf.id === "neu") {
+    // Zweimal tippen statt eines Fensters: Das erste Mal fragt nach
+    if (!knopf.dataset.sicher) {
+      knopf.dataset.sicher = "1";
+      knopf.textContent = "Wirklich? Ich wähle die drei neu aus allem, was offen ist.";
+      clearTimeout(sicherZurueck);
+      sicherZurueck = setTimeout(() => { delete knopf.dataset.sicher; knopf.textContent = "Neu füllen"; }, 6000);
+      return;
+    }
+    clearTimeout(sicherZurueck);
+    delete knopf.dataset.sicher;
+    knopf.textContent = "Neu füllen";
+    knopf.disabled = true;
+    await tun("/api/fokus/neu", {});
+    knopf.disabled = false;
+    return;
+  }
+  const li = knopf.closest("li.zeile");
+  if (!li) return;
+  const id = Number(li.dataset.id);
+  if (knopf.classList.contains("haken")) {
+    const erledigt = knopf.getAttribute("aria-pressed") !== "true";
+    // Der Haken sitzt sofort. Klappt das Speichern nicht, geht er wieder weg.
+    const vorher = li.dataset.stand;
+    li.dataset.stand = erledigt ? "erledigt" : "offen";
+    knopf.setAttribute("aria-pressed", String(erledigt));
+    if (erledigt) { const r = knopf.getBoundingClientRect(); hierAbgehakt = { id, x: r.left + r.width / 2, y: r.top + r.height / 2, um: Date.now() }; }
+    if (!(await tun("/api/fokus/haken", { id, erledigt }))) {
+      li.dataset.stand = vorher;
+      knopf.setAttribute("aria-pressed", String(vorher === "erledigt"));
+    }
+    return;
+  }
+  if (knopf.classList.contains("ding")) await tun("/api/fokus/jetzt", { id: li.hasAttribute("data-dran") ? null : id });
+});
+
+$("#parken").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const feld = $("#gedanke");
+  const text = feld.value.trim();
+  if (!text) return;
+  try {
+    await ruf("/api/fokus/notiz", { text });
+    feld.value = "";
+    $("#geparkt").textContent = "Geparkt. Alfred kümmert sich darum.";
+    $("#schief").textContent = "";
+    kopf.machen("nicken");
+  } catch (f) { $("#geparkt").textContent = ""; $("#schief").textContent = f.message; kopf.machen("schuetteln"); }
+});
+$("#gedanke").addEventListener("input", () => { $("#geparkt").textContent = ""; });
+
+// ── Alles anhalten (anhalten.ts) ────────────────────────────────────────────
+// Oben auf dem Brett steht, solange Alfred angehalten ist, bis wann, mit „Weiter“. Anhalten geht in den Einstellungen: bis morgen
+// früh (dann muss niemand daran denken, ihn wieder laufen zu lassen) oder bis jemand „Weiter“ drückt.
+function haltZeigen(h) {
+  const an = !!(h && h.an);
+  $("#halt").hidden = !an;
+  $("#halt-text").textContent = an ? h.text : "";
+  $("#e-halt").innerHTML = an
+    ? `<span class="e-name">${esc(h.text)}<small>{{Er}} meldet sich nicht von selbst und erledigt nichts von selbst. Fragen beantwortet {{er}} weiter, deine Wecker klingeln.</small></span>
+       <div class="knoepfe"><button type="button" class="still" data-halt="weiter">Weiter</button>${h.offen ? "" : `<button type="button" class="still" data-halt="offen">Bis ich Weiter drücke</button>`}</div>`
+    : `<span class="e-name">Alfred läuft<small>Angehalten meldet {{er}} sich nicht von selbst (Erinnerungen, Losgehen, Nachrichten) und erledigt nichts von selbst (Vorarbeit, Entwürfe, Senden). Fragen beantwortet {{er}} weiter, deine Wecker klingeln.</small></span>
+       <div class="knoepfe"><button type="button" class="still" data-halt="morgen">Bis morgen früh anhalten</button><button type="button" class="still" data-halt="offen">Bis ich Weiter drücke</button></div>`;
+}
+async function haltTippen(knopf) {
+  const was = knopf.dataset.halt;
+  knopf.disabled = true;
+  const ok = await tun(was === "weiter" ? "/api/fokus/weiter" : "/api/fokus/anhalten", was === "weiter" ? {} : { offen: was === "offen" });
+  knopf.disabled = false;
+  if (ok) kopf.machen("nicken");   // auch beim Anhalten: Er nimmt es hin, ohne Vorwurf
+  const m = $("#e-meldung");
+  if (!$("#einstellungen").hidden) { m.className = ok ? "" : "schief"; m.textContent = ok ? (was === "weiter" ? "Alfred läuft wieder." : "Angehalten.") : $("#schief").textContent; }
+}
+
+// ── Einstellungen ───────────────────────────────────────────────────────────
+// Auch am Display an der Wand: alles mit dem Finger, nichts zum Tippen. Jeder Tipp gilt sofort, wie der Haken auf dem Brett.
+const RUHE_STUFEN = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+const SCHRITT = 30;    // Minuten je Tipp bei den Uhrzeiten
+let ein = null;        // was im Fenster gerade eingestellt ist: { werktags: { an, von, bis }, wochenende: { … }, ruhe }
+let einWarten = 0, einLauf = 0;
+const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+
+function einLesen(a) {
+  const teil = (zeiten) => {
+    const z = String(zeiten || "").match(/^(\d\d):(\d\d)-(\d\d):(\d\d)$/);
+    return z ? { an: true, von: Number(z[1]) * 60 + Number(z[2]), bis: Number(z[3]) * 60 + Number(z[4]) } : { an: false, von: 480, bis: 1320 };
+  };
+  return { werktags: teil(a.werktags), wochenende: teil(a.wochenende), ruhe: Number(a.ruhe) || 10 };
+}
+const einText = (t) => (t.an ? `${hhmm(t.von)}-${hhmm(t.bis)}` : "");
+/** Die Grenzen eines Feldes: Der Anfang bleibt vor dem Ende, das Ende hinter dem Anfang. */
+const einGrenzen = (t, feld) => (feld === "von" ? [0, t.bis - SCHRITT] : [t.von + SCHRITT, 1440]);
+
+function einLage(l) {
+  $("#e-lage").textContent = l.extraText ? l.extraText : l.wach ? "Gerade ist Display-Zeit: Es bleibt an."
+    : l.naechstes ? `Gerade ist keine Display-Zeit. Es geht ${l.naechstes} Uhr von selbst wieder an.`
+    : "Das Display geht nicht von selbst an. Ein Tipp weckt es.";
+}
+
+function einZeichnen() {
+  const stufe = (teil, feld, wort, wert, min, max, an, was) => `<div class="stufe">${wort ? `<span class="wort">${wort}</span>` : ""}
+    <button type="button" data-e="stufe" data-teil="${teil}" data-feld="${feld}" data-richtung="-1" aria-label="${was}: weniger"${!an || wert <= min ? " disabled" : ""}>−</button>
+    <output>${feld === "ruhe" ? `${wert} Min` : hhmm(wert)}</output>
+    <button type="button" data-e="stufe" data-teil="${teil}" data-feld="${feld}" data-richtung="1" aria-label="${was}: mehr"${!an || wert >= max ? " disabled" : ""}>+</button></div>`;
+  const zeile = (name, titel) => {
+    const t = ein[name];
+    return `<div class="e-zeile${t.an ? "" : " aus"}">
+      <button type="button" class="schalter" data-e="an" data-teil="${name}" aria-pressed="${t.an}"><span class="knauf" aria-hidden="true"></span><span class="e-name">${titel}</span></button>
+      <div class="stufen">${stufe(name, "von", "von", t.von, ...einGrenzen(t, "von"), t.an, `${titel}, von`)}${stufe(name, "bis", "bis", t.bis, ...einGrenzen(t, "bis"), t.an, `${titel}, bis`)}</div>
+    </div>`;
+  };
+  // Tastatur: der Fokus bleibt auf der Taste, die gerade gedrückt wurde
+  const a = document.activeElement;
+  const merk = a && a.dataset && a.dataset.e ? `[data-e="${a.dataset.e}"][data-teil="${a.dataset.teil}"]${a.dataset.feld ? `[data-feld="${a.dataset.feld}"][data-richtung="${a.dataset.richtung}"]` : ""}` : "";
+  $("#e-zeiten").innerHTML = zeile("werktags", "Unter der Woche an") + zeile("wochenende", "Am Wochenende an")
+    + `<div class="e-zeile"><span class="e-name">Schläft wieder nach<small>ohne Berührung, außerhalb dieser Zeiten. Ein Tipp weckt das Display.</small></span>
+      <div class="stufen">${stufe("ruhe", "ruhe", "", ein.ruhe, RUHE_STUFEN[0], RUHE_STUFEN[RUHE_STUFEN.length - 1], true, "Minuten bis zum Schlafen")}</div></div>`;
+  const wieder = merk && document.querySelector(`#e-zeiten ${merk}:not([disabled])`);
+  if (wieder) wieder.focus();
+}
+
+async function einOeffnen() {
+  let l = null;
+  try { l = await ruf("/api/fokus/anzeige"); } catch (f) { $("#schief").textContent = f.message; return; }
+  anzeige = l;
+  ein = einLesen(l);
+  einLage(l);
+  einZeichnen();
+  ortZeigen(l);
+  stupsZeigen(l);
+  haltZeigen(brett && brett.halt);
+  ortTreffer = [];
+  $("#e-treffer").innerHTML = "";
+  $("#e-ortname").value = "";
+  $("#e-meldung").textContent = "";
+  $("#blatt").inert = true;
+  $("#einstellungen").hidden = false;
+  $("#einstellungen").scrollTop = 0;
+  $('#einstellungen [data-e="zu"]').focus();
+}
+
+function einSchliessen() {
+  if (einWarten) einSpeichern();
+  $("#einstellungen").hidden = true;
+  $("#blatt").inert = false;
+  $("#einstellen").focus();
+}
+
+async function einSpeichern() {
+  clearTimeout(einWarten);
+  einWarten = 0;
+  if (!ein) return;
+  const lauf = ++einLauf;
+  const m = $("#e-meldung");
+  try {
+    const l = await ruf("/api/fokus/anzeige", { werktags: einText(ein.werktags), wochenende: einText(ein.wochenende), ruhe: ein.ruhe });
+    if (lauf !== einLauf) return;          // inzwischen wurde weitergetippt: Die spätere Antwort zählt
+    anzeige = l;
+    einLage(l);
+    m.className = ""; m.textContent = "Gespeichert.";
+  } catch (f) {
+    if (lauf !== einLauf) return;
+    m.className = "schief"; m.textContent = f.message;
+  }
+}
+
+function einTipp(knopf) {
+  if (knopf.dataset.e === "zu") { einSchliessen(); return; }
+  if (knopf.dataset.e === "ort") { ortWaehlen(Number(knopf.dataset.nr)); return; }
+  if (!ein) return;
+  const teil = knopf.dataset.teil;
+  if (knopf.dataset.e === "an") ein[teil].an = !ein[teil].an;
+  if (knopf.dataset.e === "stufe") {
+    const hoch = knopf.dataset.richtung === "1";
+    if (teil === "ruhe") {
+      const naechste = hoch ? RUHE_STUFEN.find((s) => s > ein.ruhe) : [...RUHE_STUFEN].reverse().find((s) => s < ein.ruhe);
+      if (naechste) ein.ruhe = naechste;
+    } else {
+      const t = ein[teil], feld = knopf.dataset.feld, [min, max] = einGrenzen(t, feld);
+      // auf die nächste halbe Stunde, auch wenn vorher eine krumme Zeit eingestellt war
+      const neu = hoch ? Math.floor(t[feld] / SCHRITT) * SCHRITT + SCHRITT : Math.ceil(t[feld] / SCHRITT) * SCHRITT - SCHRITT;
+      t[feld] = Math.max(min, Math.min(max, neu));
+    }
+  }
+  einZeichnen();
+  $("#e-meldung").textContent = "";
+  // kurz warten, ob weitergetippt wird: Dann geht nur der letzte Stand zu Alfred
+  clearTimeout(einWarten);
+  einWarten = setTimeout(einSpeichern, 500);
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#einstellungen").hidden) einSchliessen(); });
+
+// Wie aufdringlich Alfred von sich aus erinnert, stellt dieser Schieber ein.
+// Ziehen zeigt gleich, was die Stufe heißt; beim Loslassen gilt sie.
+let stupsStufen = [];
+function stupsText(n) {
+  const s = stupsStufen[n];
+  return s ? `${s.name}<small>${esc(s.text)}</small>` : "";
+}
+function stupsZeigen(l) {
+  const a = l.anstupsen;
+  if (!a) { $("#e-stupsen").innerHTML = ""; return; }
+  stupsStufen = a.stufen || [];
+  $("#e-stupsen").innerHTML = `<span class="e-name">Wie aufdringlich Alfred ist<small>{{Er}} erinnert dich von selbst an das, was auf dem Brett steht, per Telegram und ab „Dranbleiben“ auch laut am Sprachgerät.</small></span>
+    <span class="e-wert" id="e-stufe">${stupsText(a.stufe)}</span>
+    <div class="schieber" style="--n: ${Math.max(1, stupsStufen.length)}; --anteil: ${stupsAnteil(a.stufe)}">
+      <input type="range" id="e-schieber" min="0" max="${stupsStufen.length - 1}" step="1" value="${a.stufe}" aria-label="Wie aufdringlich Alfred ist" aria-valuetext="${esc(stupsStufen[a.stufe]?.name || "")}">
+      <div class="marken" aria-hidden="true">${stupsStufen.map((s, i) => `<span style="grid-column: ${i + 1}"${i === a.stufe ? ' class="an"' : ""}>${esc(s.name)}</span>`).join("")}</div>
+    </div>`;
+}
+/** Wie weit die Bahn bis zum Griff gefüllt ist (0 bis 1). */
+const stupsAnteil = (n) => stupsStufen.length > 1 ? n / (stupsStufen.length - 1) : 0;
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "e-schieber") return;
+  const n = Number(e.target.value);
+  $("#e-stufe").innerHTML = stupsText(n);
+  e.target.setAttribute("aria-valuetext", stupsStufen[n]?.name || "");
+  e.target.parentElement.style.setProperty("--anteil", stupsAnteil(n));
+  document.querySelectorAll("#e-stupsen .marken span").forEach((m, i) => m.classList.toggle("an", i === n));
+});
+document.addEventListener("change", async (e) => {
+  if (e.target.id !== "e-schieber") return;
+  const m = $("#e-meldung");
+  try {
+    const l = await ruf("/api/fokus/anstupsen", { stufe: Number(e.target.value) });
+    m.className = ""; m.textContent = `Gespeichert: ${l.anstupsen.stufen[l.anstupsen.stufe].name}.`;
+  } catch (f) { m.className = "schief"; m.textContent = f.message; }
+});
+
+// Der Wohnort fürs Wetter. Tippen geht nur am Rechner: Am Display an der Wand steht er nur da (keine Tastatur).
+// Gesucht wird beim Wetterdienst, gewählt wird einer der Treffer: So bleibt es bei Orten mit gleichem Namen der richtige.
+let ortTreffer = [];
+const ortGegend = (o) => [o.kreis, o.gegend, o.land].filter((x, i, a) => x && x !== o.name && a.indexOf(x) === i).join(", ");
+function ortZeigen(l) {
+  const o = l.ort;
+  const hinweis = !l.internet ? " Alfred darf gerade nicht ins Internet, deshalb gibt es kein Wetter."
+    : KIOSK ? " Ändern geht am Rechner: das Brett im Browser öffnen, dann Einstellungen." : "";
+  $("#e-ort").innerHTML = `<span class="e-name">Wohnort<small>Für das Wetter im Morgengespräch, und wenn du nach dem Wetter fragst, ohne einen Ort zu nennen.${esc(hinweis)}</small></span>
+    <span class="e-wert">${o ? `${esc(o.name)}<small>${esc(ortGegend(o))}</small>` : `<span class="ruhig">noch keiner</span>`}</span>`;
+  $("#e-ortsuche").hidden = KIOSK || !l.internet;
+}
+$("#e-ortsuche").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#e-ortname").value.trim(), m = $("#e-meldung");
+  if (!name) return;
+  m.className = ""; m.textContent = "Ich suche …";
+  try {
+    ortTreffer = (await ruf("/api/fokus/ort/suchen", { name })).treffer || [];
+    $("#e-treffer").innerHTML = ortTreffer.map((o, i) => `<button type="button" class="treffer" data-e="ort" data-nr="${i}">${esc(o.name)}<small>${esc(ortGegend(o))}</small></button>`).join("");
+    m.textContent = !ortTreffer.length ? `Einen Ort namens „${name}“ finde ich nicht.`
+      : ortTreffer.length === 1 ? "Ist er das? Antippen, dann gilt er." : "Welcher ist es? Antippen, dann gilt er.";
+  } catch (f) { m.className = "schief"; m.textContent = f.message; }
+});
+async function ortWaehlen(nr) {
+  const o = ortTreffer[nr], m = $("#e-meldung");
+  if (!o) return;
+  try {
+    const r = await ruf("/api/fokus/ort", { ort: o });
+    ortZeigen({ ort: r.ort, internet: true });
+    ortTreffer = [];
+    $("#e-treffer").innerHTML = "";
+    $("#e-ortname").value = "";
+    m.className = ""; m.textContent = "Gespeichert.";
+  } catch (f) { m.className = "schief"; m.textContent = f.message; }
+}
+
+// ── Schlafen und Wecken (für das Display an der Wand, Adresse mit ?kiosk) ───
+// Wann das Display an ist, steht in Alfreds Einstellungen (Zeiten unter der Woche und am Wochenende, siehe oben).
+// Außerhalb dieser Zeiten wird die Seite nach ein paar Minuten ohne Berührung schwarz.
+// Das Licht des Displays schaltet der Raspberry selbst aus (siehe kiosk/). Der erste Tipp weckt nur: Er hakt nichts ab.
+let anzeige = null;    // { werktags: "08:00-22:00", wochenende: "", ruhe: 10 }, kommt mit dem Brett
+let beruehrt = Date.now(), geweckt = 0;
+function wach() {
+  if (!anzeige) return true;
+  // Per Zuruf für eine Weile anders („Lass den Bildschirm bis Montag aus“)
+  const x = anzeige.extra;
+  if (x && (x.bis === null || Date.now() < x.bis)) return x.an;
+  const jetzt = new Date(), tag = jetzt.getDay();
+  const z = String(tag === 0 || tag === 6 ? anzeige.wochenende : anzeige.werktags).match(/^(\d\d):(\d\d)-(\d\d):(\d\d)$/);
+  if (!z) return false;
+  const m = jetzt.getHours() * 60 + jetzt.getMinutes();
+  return m >= Number(z[1]) * 60 + Number(z[2]) && m < Number(z[3]) * 60 + Number(z[4]);
+}
+function schlafPruefen() {
+  if (!KIOSK || !anzeige) return;
+  // etwas früher als der Raspberry das Licht ausmacht, damit die Seite schon schläft, wenn es so weit ist
+  const soll = !wach() && Date.now() - beruehrt >= anzeige.ruhe * 60000 - 20000;
+  if (soll && !$("#einstellungen").hidden) einSchliessen();
+  if (soll === $("#schlaf").hidden) $("#schlaf").hidden = !soll;
+}
+$("#schlaf").addEventListener("click", () => { beruehrt = geweckt = Date.now(); $("#schlaf").hidden = true; setTimeout(() => kopf.machen("zucken"), 300); });
+for (const art of ["pointerdown", "keydown"]) document.addEventListener(art, () => { beruehrt = Date.now(); }, true);
+if (KIOSK) document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// Ob sich etwas geändert hat (abgehakt per Zuruf, in Telegram, neue Vorarbeit), fragt das Brett alle 5 Sekunden mit einer kleinen
+// Abfrage. Neu geladen und gezeichnet wird nur dann. Einmal je Minute lädt es ohnehin (Uhrzeit, neuer Tag)
+let letzterStand = "";
+async function standPruefen() {
+  try {
+    const s = (await ruf("/api/fokus/stand")).stand;
+    if (s === letzterStand) return;
+    const erst = !letzterStand;
+    letzterStand = s;
+    if (!erst) laden();
+  } catch { /* Ist Alfred nicht da, meldet das laden() */ }
+}
+// Spricht Alfred am Sprachgerät, redet die Figur oben mit. Das Brett sagt Alfred, was es weiß, und bekommt erst
+// eine Antwort, wenn es sich ändert. Das Gerät meldet „fertig“, sobald der Ton aus der Leitung ist: Ein Rest steckt dann noch im
+// Lautsprecher, so lange bewegt sich der Bart weiter
+let sprichtGerade = false;
+async function sprechenVerfolgen() {
+  for (;;) {
+    try {
+      const jetzt = !!(await ruf("/api/fokus/spricht", { war: sprichtGerade })).spricht;
+      if (jetzt !== sprichtGerade) kopf.reden(true, jetzt ? 0 : 600);
+      sprichtGerade = jetzt;
+    } catch {
+      if (sprichtGerade) kopf.reden(false);
+      sprichtGerade = false;
+      await new Promise((weiter) => setTimeout(weiter, 15000));
+    }
+  }
+}
+laden();
+standPruefen();
+sprechenVerfolgen();
+setInterval(() => { if (!document.hidden) laden(); }, 60000);
+setInterval(() => { if (!document.hidden) standPruefen(); }, 5000);
+setInterval(() => {
+  uhrStellen();
+  terminUhr();
+  schlafPruefen();
+  const g = gruss();
+  if (brett && $("#gruss").textContent !== g) $("#gruss").textContent = g;
+}, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) laden(); });
+</script>
+</body>
+</html>

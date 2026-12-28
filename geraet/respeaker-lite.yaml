@@ -1,0 +1,87 @@
+# Die Software für Alfreds Sprachgerät: ReSpeaker Lite mit XIAO ESP32-S3.
+# Gebaut und aufgespielt wird mit scripts/geraet, ohne Home Assistant. Zugänge stehen nicht hier, sondern in
+# ~/.config/alfred/geraet-zugaenge.yaml (Muster: geraet/zugaenge.beispiel.yaml).
+
+substitutions:
+  # Name im Netz und Anzeigename. scripts/geraet setzt beide aus ~/.config/alfred/env (GERAET_NAME, GERAET_ANZEIGENAME).
+  name: alfred-sprachgeraet
+  friendly_name: Alfred
+  # Stand der Vorlage von formatBCE. Der Name respeaker_lite_ref muss so bleiben, die Pakete lesen ihn.
+  respeaker_lite_ref: 2026.12.4
+  # Vorrang des ersten WLANs (scripts/geraet schreibt ihn in wlan.yaml), das zweite hat 0
+  wlan_vorrang: "10"
+
+packages:
+  respeaker-satellite: github://formatBCE/Respeaker-ESPHome-integration/config/common/respeaker-satellite-base.yaml@${respeaker_lite_ref}
+  # Das WLAN des Geräts. scripts/geraet schreibt diese Datei aus den Zugängen.
+  wlan: !include wlan.yaml
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+# Mit diesem Schlüssel spricht die Brücke (Dienst satellit) das Gerät an.
+api:
+  encryption:
+    key: !secret api_key
+
+# Neue Software darf nur mit diesem Passwort auf das Gerät.
+ota:
+  - platform: esphome
+    id: ota_esphome
+    password: !secret ota_password
+
+# Das Weckwort „Hey Alfred“. Die Brücke stellt es bei jedem Anmelden ein (SATELLIT_WECKWORT=hey_alfred).
+micro_wake_word:
+  models:
+    - model: https://raw.githubusercontent.com/TaterTotterson/Tater-Wake-Words/b5e4093fb5373b4538472d58cdcfcc67ba801519/microWakeWordsV8/hey_alfred.esphome.json
+      id: hey_alfred
+
+# Wie gut das Gerät das WLAN empfängt (bei schwachem Funk stocken Antworten mitten im Wort). Die Brücke schreibt es zu jeder
+# Antwort ins Protokoll, mit dem schwächsten Wert seit der vorigen.
+sensor:
+  - platform: wifi_signal
+    name: WLAN Signal
+    id: wlan_signal
+    update_interval: 10s
+
+# Zurück ins bevorzugte WLAN. Nach einem Aussetzer nimmt das Gerät
+# das WLAN, das es gerade findet, und merkt sich einen Sender, mit dem es nicht klappte, bis zum nächsten Start als schlecht.
+# Zurück wechselt ESPHome von selbst nicht (es sucht nach dem Verbinden nur einen besseren Sender im selben WLAN). Steckt das
+# Gerät im zweiten WLAN, startet es deshalb nach 15 Minuten neu, sobald es gerade nichts tut (kein Gespräch, kein Abspielen,
+# kein Klingeln), und sucht frisch. Klappt es nicht, wartet es doppelt so lange wie vorher, höchstens 4 Stunden. Die Wartezeit
+# übersteht den Neustart. Der Neustart dauert ein paar Sekunden, die Brücke stellt danach die Timer wieder ein.
+globals:
+  - id: wlan_warten
+    type: int
+    restore_value: yes
+    initial_value: "15"
+  - id: wlan_minuten
+    type: int
+    restore_value: no
+    initial_value: "0"
+
+interval:
+  - interval: 1min
+    then:
+      - lambda: |-
+          auto *w = wifi::global_wifi_component;
+          const auto gewaehlt = w->get_sta();
+          char puffer[wifi::SSID_BUFFER_SIZE];
+          const char *verbunden = w->is_connected() ? w->wifi_ssid_to(puffer) : nullptr;
+          // Nur sicher im zweiten WLAN: verbunden, und das gewählte WLAN ist genau das, mit dem es verbunden ist
+          bool im_zweiten = verbunden != nullptr && gewaehlt.get_ssid().size() > 0 && gewaehlt.get_ssid() == verbunden &&
+                            gewaehlt.get_priority() < ${wlan_vorrang};
+          if (!im_zweiten) {
+            id(wlan_minuten) = 0;
+            if (verbunden != nullptr && gewaehlt.get_priority() >= ${wlan_vorrang} && id(wlan_warten) != 15) id(wlan_warten) = 15;
+            return;
+          }
+          id(wlan_minuten) += 1;
+          if (id(wlan_minuten) < id(wlan_warten)) return;
+          auto spielt = id(external_media_player).state;
+          if (id(voice_assistant_phase) != ${voice_assist_idle_phase_id} || id(timer_ringing).state ||
+              spielt == media_player::MEDIA_PLAYER_STATE_PLAYING || spielt == media_player::MEDIA_PLAYER_STATE_ANNOUNCING) return;
+          ESP_LOGW("wlan", "Seit %d Minuten im zweiten WLAN, starte neu und suche das bevorzugte", id(wlan_minuten));
+          id(wlan_warten) = std::min(id(wlan_warten) * 2, 240);
+          id(restart_button).press();

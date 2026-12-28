@@ -1,0 +1,32 @@
+# Alfreds eigene Suchmaschine (SearXNG): Sie fragt mehrere Suchmaschinen im Internet und gibt die Treffer an Alfred zurück.
+# Nur Alfreds Worker erreicht sie, sie hat keine Tür nach außen. Nach draußen geht nur die Suchfrage.
+# Der Schlüssel (server.secret_key) kommt aus SUCHE_SCHLUESSEL in ~/.config/alfred/env, nicht aus dieser Datei.
+use_default_settings:
+  engines:
+    # Brauchen eine Kontaktadresse oder laden nicht; für Alfreds Fragen ohnehin ohne Nutzen
+    remove:
+      - openstreetmap
+      - torch
+      - wikidata
+
+general:
+  instance_name: "Alfred-Suche"
+  enable_metrics: false
+
+search:
+  safe_search: 1
+  default_lang: "de-DE"
+  # Alfred holt die Treffer als JSON ab
+  formats:
+    - html
+    - json
+
+server:
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+outgoing:
+  # Alfred antwortet im Gespräch: lieber weniger Treffer als lange warten
+  request_timeout: 2.5
+  max_request_timeout: 4.0

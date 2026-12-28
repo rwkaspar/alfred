@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Einen Schritt von Hand ausführen, z. B.: scripts/alfred stand
+#   scripts/alfred brett     zeigt die Adresse des Fokusbretts für ein Display im Heimnetz (mit Schlüssel)
+#   scripts/alfred adresse   zeigt die Adresse von Alfreds Seite im Heimnetz (mit Schlüssel, falls es einen gibt)
+#   scripts/alfred app       macht Alfred übers Tailnet mit https erreichbar, für die App auf dem Handy
+#   scripts/alfred sichern an|aus   die nächtliche Sicherung ein- oder ausschalten (scripts/sichern)
+set -euo pipefail
+
+if [ "${1:-}" = "brett" ]; then
+  zugaenge="$HOME/.config/alfred/env"
+  schluessel="$(sed -n 's/^BRETT_SCHLUESSEL=//p' "$zugaenge" | tail -1)"
+  [ -n "$schluessel" ] || { echo "Es gibt noch keinen Schlüssel. Starte den Worker einmal neu: scripts/dc up -d worker" >&2; exit 1; }
+  if [ "$(sed -n 's/^BRETT_TUER=//p' "$zugaenge" | tail -1)" != "0.0.0.0" ]; then
+    echo "Hinweis: Die Brett-Tür steht nur auf diesem Rechner offen. Fürs Heimnetz BRETT_TUER=0.0.0.0 in $zugaenge setzen, dann: scripts/dc up -d worker" >&2
+  fi
+  hier="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+  echo "http://${hier:-ADRESSE-DIESES-RECHNERS}:3099/fokus?schluessel=$schluessel"
+  exit 0
+fi
+
+hier="$(cd "$(dirname "$0")/.." && pwd)"
+zugaenge="$HOME/.config/alfred/env"
+wert() { sed -n "s/^$1=//p" "$zugaenge" | tail -1 | sed "s/^'\(.*\)'$/\1/"; }
+setzen() { # NAME WERT: in den Zugängen ersetzen oder anhängen, die Datei bleibt nur für dich lesbar
+  local neu; neu="$(mktemp "$zugaenge.XXXXXX")"
+  { grep -v "^$1=" "$zugaenge" || true; echo "$1=$2"; } > "$neu"; chmod 600 "$neu"; chown --reference="$zugaenge" "$neu" 2>/dev/null || true; mv "$neu" "$zugaenge"
+}
+
+if [ "${1:-}" = "adresse" ]; then
+  schluessel="$(wert ALFRED_SCHLUESSEL)"
+  if [ "$(wert ALFRED_TUER)" = "0.0.0.0" ]; then ip="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"; else ip=127.0.0.1; fi
+  echo "http://${ip:-ADRESSE-DIESES-RECHNERS}:3098/${schluessel:+?schluessel=$schluessel}"
+  exit 0
+fi
+
+if [ "${1:-}" = "app" ]; then
+  command -v tailscale >/dev/null || { echo "Dafür braucht es Tailscale auf diesem Rechner: https://tailscale.com/download" >&2; exit 1; }
+  name="$(tailscale status --json 2>/dev/null | sed -n 's/^ *"DNSName": "\(.*\)\.",*$/\1/p' | head -1)"
+  [ -n "$name" ] || { echo "Tailscale ist hier noch nicht angemeldet. Erst: sudo tailscale up" >&2; exit 1; }
+  sudo="$([ "$(id -u)" = 0 ] || echo sudo)"
+  # „serve“ gilt nur im eigenen Tailnet. Ins offene Internet ginge es mit „funnel“, das benutzt Alfred nie
+  $sudo tailscale serve --bg --https=443 http://127.0.0.1:3098 >/dev/null || { echo "Das ging nicht. Schalte auf https://login.tailscale.com/admin/dns „HTTPS Certificates“ ein und versuch es noch einmal." >&2; exit 1; }
+  setzen ALFRED_APP_ADRESSE "https://$name"
+  echo "Öffne auf dem Handy (mit Tailscale an): https://$name/chat$([ -n "$(wert ALFRED_SCHLUESSEL)" ] && echo "?schluessel=$(wert ALFRED_SCHLUESSEL)")"
+  exit 0
+fi
+
+if [ "${1:-}" = "sichern" ]; then
+  # Jede Nacht um 3:20 Uhr scripts/nachts (sichern, dann nach einer neuen Fassung sehen). Mit cron, wo es das gibt, sonst mit systemd
+  sudo="$([ "$(id -u)" = 0 ] || echo sudo)"; dienst=/etc/systemd/system/alfred-nachts
+  ohne() { crontab -l 2>/dev/null | grep -vE "$hier/scripts/(sichern|nachts)" || true; }
+  case "${2:-}" in
+    an) if command -v crontab >/dev/null; then
+          { ohne; echo "20 3 * * * $hier/scripts/nachts # Alfred: Sicherung und Updates"; } | sed '/^$/d' | crontab -
+        elif command -v systemctl >/dev/null; then
+          printf '[Unit]\nDescription=Alfred: Sicherung und Updates\n[Service]\nType=oneshot\nUser=%s\nEnvironment=HOME=%s\nExecStart=%s\n' "$(id -un)" "$HOME" "$hier/scripts/nachts" | $sudo tee "$dienst.service" >/dev/null
+          printf '[Unit]\nDescription=Alfred jede Nacht\n[Timer]\nOnCalendar=*-*-* 03:20\nPersistent=true\n[Install]\nWantedBy=timers.target\n' | $sudo tee "$dienst.timer" >/dev/null
+          $sudo systemctl daemon-reload; $sudo systemctl enable --now alfred-nachts.timer >/dev/null 2>&1
+        else echo "Hier gibt es weder cron noch systemd. Lass $hier/scripts/nachts selbst jede Nacht laufen." >&2; exit 1; fi
+        "$hier/scripts/sichern"; echo "Ab jetzt jede Nacht um 3:20 Uhr." ;;
+    aus) if command -v crontab >/dev/null; then ohne | sed '/^$/d' | crontab -; fi
+        if [ -f "$dienst.timer" ]; then $sudo systemctl disable --now alfred-nachts.timer >/dev/null 2>&1 || true; $sudo rm -f "$dienst.timer" "$dienst.service"; fi
+        rm -f "$HOME/.config/alfred/sicherung.json"; echo "Die nächtliche Sicherung ist aus. Was da ist, bleibt." ;;
+    *) exec "$hier/scripts/sichern" ;;
+  esac
+  exit 0
+fi
+
+exec "$(dirname "$0")/dc" exec worker node --experimental-strip-types src/haupt.ts "$@"

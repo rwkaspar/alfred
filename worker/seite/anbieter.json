@@ -1,0 +1,105 @@
+{
+  "hinweis": "Anbieter, die die Einrichtungsseite zur Auswahl stellt. Ein neuer Anbieter ist ein Eintrag in dieser Datei, kein Code. mail: 'server' leer = die Seite fragt danach; 'ordner': 'alle' = der Ordner mit allen Mails statt des Posteingangs. kalender: art 'google' (Freigabe für das Dienstkonto) oder 'caldav'; 'url' leer = die Seite fragt danach.",
+  "mail": [
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "server": "imap.gmail.com",
+      "pruefstelle": "mx.google.com",
+      "ordner": "alle",
+      "leerzeichen_raus": true,
+      "muster": "^[A-Za-z]{16}$",
+      "adresse": "du@gmail.com",
+      "passwort": "App-Passwort (16 Buchstaben)",
+      "passwort_beispiel": "abcd efgh ijkl mnop",
+      "schritte": [
+        "Öffne https://myaccount.google.com/apppasswords. Dafür muss in deinem Google-Konto die Bestätigung in zwei Schritten an sein.",
+        "Trag als Namen „Alfred“ ein und klick auf „Erstellen“. Google zeigt dir 16 Buchstaben.",
+        "Trag hier deine Gmail-Adresse und die 16 Buchstaben ein."
+      ],
+      "abgelehnt": "Dein normales Google-Passwort geht hier nicht, es muss das App-Passwort mit 16 Buchstaben sein."
+    },
+    {
+      "id": "gmx",
+      "name": "GMX",
+      "server": "imap.gmx.net",
+      "adresse": "du@gmx.de",
+      "passwort": "Passwort",
+      "schritte": [
+        "Öffne bei GMX die Einstellungen deines Postfachs und erlaube unter „POP3/IMAP Abruf“ den Abruf über IMAP.",
+        "Trag hier deine GMX-Adresse und dein Passwort ein."
+      ],
+      "abgelehnt": "Ist der Abruf über IMAP in den GMX-Einstellungen erlaubt?"
+    },
+    {
+      "id": "webde",
+      "name": "WEB.DE",
+      "server": "imap.web.de",
+      "adresse": "du@web.de",
+      "passwort": "Passwort",
+      "schritte": [
+        "Öffne bei WEB.DE die Einstellungen deines Postfachs und erlaube unter „POP3/IMAP Abruf“ den Abruf über IMAP.",
+        "Trag hier deine WEB.DE-Adresse und dein Passwort ein."
+      ],
+      "abgelehnt": "Ist der Abruf über IMAP in den WEB.DE-Einstellungen erlaubt?"
+    },
+    {
+      "id": "anderer",
+      "name": "Anderes Postfach",
+      "server": "",
+      "adresse": "du@beispiel.de",
+      "passwort": "Passwort",
+      "schritte": [
+        "Such bei deinem Anbieter nach „IMAP“. Dort steht der Name des IMAP-Servers, zum Beispiel imap.anbieter.de. Manche Anbieter wollen, dass du IMAP erst einschaltest.",
+        "Trag hier den IMAP-Server, deine Adresse und dein Passwort ein."
+      ],
+      "abgelehnt": "Manche Anbieter verlangen dafür ein eigenes App-Passwort."
+    }
+  ],
+  "kalender": [
+    {
+      "id": "google",
+      "name": "Google Kalender",
+      "art": "google"
+    },
+    {
+      "id": "icloud",
+      "name": "iCloud",
+      "art": "caldav",
+      "url": "https://caldav.icloud.com",
+      "nutzer": "Apple-Account (Mail-Adresse)",
+      "passwort": "Anwendungsspezifisches Passwort",
+      "schritte": [
+        "Öffne https://account.apple.com und leg unter „Anmeldung und Sicherheit“ ein anwendungsspezifisches Passwort für „Alfred“ an.",
+        "Trag hier die Mail-Adresse deines Apple-Accounts und dieses Passwort ein. Danach wählst du aus, welche Kalender Alfred lesen darf."
+      ],
+      "abgelehnt": "Dein normales Apple-Passwort geht hier nicht, es muss ein anwendungsspezifisches Passwort sein."
+    },
+    {
+      "id": "nextcloud",
+      "name": "Nextcloud",
+      "art": "caldav",
+      "url": "",
+      "url_beispiel": "https://cloud.beispiel.de/remote.php/dav",
+      "nutzer": "Benutzername",
+      "passwort": "App-Passwort",
+      "schritte": [
+        "Öffne in deiner Nextcloud „Einstellungen“ → „Sicherheit“ und leg ein App-Passwort für „Alfred“ an.",
+        "Trag hier die Adresse deiner Nextcloud mit /remote.php/dav am Ende, deinen Benutzernamen und das App-Passwort ein. Danach wählst du aus, welche Kalender Alfred lesen darf."
+      ]
+    },
+    {
+      "id": "caldav",
+      "name": "Anderer Kalender",
+      "art": "caldav",
+      "url": "",
+      "url_beispiel": "https://dav.beispiel.de",
+      "nutzer": "Benutzername",
+      "passwort": "Passwort",
+      "schritte": [
+        "Such bei deinem Anbieter nach „CalDAV“. Dort steht die Adresse, über die Programme den Kalender lesen.",
+        "Trag hier diese Adresse, deinen Benutzernamen und dein Passwort ein. Danach wählst du aus, welche Kalender Alfred lesen darf."
+      ]
+    }
+  ]
+}

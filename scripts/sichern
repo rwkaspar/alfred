@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Nächtliche Sicherung von Alfreds Daten: Gedächtnis, Aufgaben, Einträge, Gespräch, Einstellungen, dazu die Einkaufsliste und eigene Volumes
+# (SICHERUNG_VOLUMES).
+#   scripts/sichern             sichern, danach die Sicherung lesen (pg_restore --list), damit sie nicht still kaputt ist
+#   scripts/sichern pruefen     die neueste Sicherung in eine Wegwerf-Datenbank zurückspielen und mit der echten vergleichen
+#   scripts/sichern zurueck <Datei.dump>   zeigt, wie man zurückspielt (macht es nie von selbst)
+# Einstellungen in ~/.config/alfred/env, alle freiwillig:
+#   SICHERUNG_ORDNER=…          wo sie auf diesem Rechner liegt (sonst ~/backups/alfred)
+#   SICHERUNG_BEHALTEN=7        wie viele Tage hier bleiben
+#   SICHERUNG_VOLUMES=…         weitere Docker-Volumes, mit Leerzeichen getrennt
+#   SICHERUNG_ZIEL=rechner:/ordner       dazu eine Kopie auf einem zweiten Rechner (ssh mit Schlüssel)
+#   SICHERUNG_ZIEL_BEHALTEN=30  wie viele Tage dort bleiben
+# Zugänge (env, Google-Anmeldung, Schlüssel) sind NICHT dabei: Die Kopie liegt im Klartext auf dem zweiten Rechner.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+ENVDATEI="$HOME/.config/alfred/env"
+wert() { { grep -E "^$1=" "$ENVDATEI" || true; } | tail -1 | cut -d= -f2-; }
+ORDNER="$(wert SICHERUNG_ORDNER)"; ORDNER="${ORDNER:-$HOME/backups/alfred}"
+HIER="$(wert SICHERUNG_BEHALTEN)"; HIER="${HIER:-7}"
+ZIEL="$(wert SICHERUNG_ZIEL)"
+DORT="$(wert SICHERUNG_ZIEL_BEHALTEN)"; DORT="${DORT:-30}"
+STANDDATEI="$HOME/.config/alfred/sicherung.json"
+stempel="$(date +%F)"
+mkdir -p "$ORDNER"; chmod 700 "$ORDNER"
+
+# Alfred liest diese Datei und sagt Bescheid, wenn die Sicherung ausfällt (worker/src/sicherung.ts). Nie Inhalte, nur Zeit und Größe
+stand() { # ok(true|false) grund groesse zweitkopie(true|false)
+  printf '{"zeit":"%s","ok":%s,"grund":"%s","bytes":%s,"zweitkopie":%s}\n' "$(date -Is)" "$1" "$2" "$3" "$4" > "$STANDDATEI.neu"
+  chmod 644 "$STANDDATEI.neu"; mv "$STANDDATEI.neu" "$STANDDATEI"
+}
+
+sichern() {
+  local schritt="Datenbank" datei="$ORDNER/alfred-$stempel.dump" beiwerk="$ORDNER/alfred-$stempel-beiwerk.tar.gz" zweit=false
+  trap 'stand false "$schritt" 0 false; echo "$(date -Is) FEHLER bei: $schritt" >&2' ERR
+  scripts/dc exec -T db pg_dump -U alfred -Fc alfred > "$datei.neu"
+  scripts/dc exec -T db pg_restore --list < "$datei.neu" > /dev/null
+  mv "$datei.neu" "$datei"
+  schritt="Beiwerk"
+  # Einkaufsliste (KitchenOwl, SQLite) und was in SICHERUNG_VOLUMES steht, liegen in eigenen Volumes. Fehlen sie, fehlt nur ihr Teil.
+  # alfred.json enthält
+  # keine Zugänge (dort stehen nur ${NAMEN})
+  local mounts=() v
+  for v in alfred_einkauf $(wert SICHERUNG_VOLUMES); do docker volume inspect "$v" >/dev/null 2>&1 && mounts+=(-v "$v:/sichern/${v#alfred_}:ro"); done
+  [ -f "$HOME/.config/alfred/alfred.json" ] && mounts+=(-v "$HOME/.config/alfred/alfred.json:/sichern/alfred.json:ro")
+  if [ ${#mounts[@]} -gt 0 ]; then
+    docker run --rm "${mounts[@]}" --entrypoint tar pgvector/pgvector:pg17 -C /sichern -cz . > "$beiwerk.neu"
+    mv "$beiwerk.neu" "$beiwerk"
+  fi
+  if [ -n "$ZIEL" ]; then
+    schritt="zweiter Rechner"
+    local rechner="${ZIEL%%:*}" dort="${ZIEL#*:}" f
+    ssh -o BatchMode=yes -o ConnectTimeout=20 "$rechner" "umask 077; mkdir -p '$dort' && chmod 700 '$dort'"
+    for f in "$datei" "$beiwerk"; do
+      [ -f "$f" ] || continue
+      ssh -o BatchMode=yes -o ConnectTimeout=20 "$rechner" "umask 077; cat > '$dort/$(basename "$f").neu' && mv '$dort/$(basename "$f").neu' '$dort/$(basename "$f")'" < "$f"
+      # Ist dort wirklich dasselbe angekommen?
+      [ "$(sha256sum < "$f" | cut -d' ' -f1)" = "$(ssh -o BatchMode=yes "$rechner" "sha256sum < '$dort/$(basename "$f")'" | cut -d' ' -f1)" ]
+    done
+    # Nur Alfreds eigene Dateien, nur die ältesten über der Grenze
+    ssh -o BatchMode=yes "$rechner" "cd '$dort' && for m in 'alfred-????-??-??.dump' 'alfred-????-??-??-beiwerk.tar.gz'; do ls -1 \$m 2>/dev/null | sort -r | tail -n +$((DORT + 1)) | xargs -r rm -f --; done"
+    zweit=true
+  fi
+  schritt="Aufräumen"
+  local m
+  for m in 'alfred-????-??-??.dump' 'alfred-????-??-??-beiwerk.tar.gz'; do
+    (cd "$ORDNER" && { ls -1 $m 2>/dev/null || true; } | sort -r | tail -n +$((HIER + 1)) | xargs -r rm -f --)
+  done
+  trap - ERR
+  stand true "" "$(stat -c %s "$datei")" "$zweit"
+  echo "$(date -Is) gesichert: $(du -h "$datei" | cut -f1) Datenbank, $([ -f "$beiwerk" ] && du -h "$beiwerk" | cut -f1 || echo 0) Beiwerk, zweiter Rechner: $([ "$zweit" = true ] && echo ja || echo nein)"
+}
+
+pruefen() {
+  local datei; datei="$(ls -1 "$ORDNER"/alfred-????-??-??.dump 2>/dev/null | sort | tail -1)"
+  [ -n "$datei" ] || { echo "Es gibt noch keine Sicherung." >&2; exit 1; }
+  local n="alfred-sicherung-probe"
+  docker rm -f "$n" >/dev/null 2>&1 || true
+  docker run -d --rm --name "$n" --network none -e POSTGRES_USER=alfred -e POSTGRES_PASSWORD=probe -e POSTGRES_DB=alfred pgvector/pgvector:pg17 >/dev/null
+  trap 'docker rm -f alfred-sicherung-probe >/dev/null 2>&1 || true' EXIT
+  for _ in $(seq 60); do docker exec "$n" psql -h 127.0.0.1 -U alfred -d alfred -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+  docker exec -i "$n" pg_restore -U alfred -d alfred --no-owner --exit-on-error < "$datei"
+  # Nur Zahlen, nie Inhalte
+  local zaehlen="SELECT string_agg(format('%s=%s', t, n), E'\n' ORDER BY t) FROM (SELECT c.relname t, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) c FROM %I', c.relname), false, true, '')))[1]::text n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='public' AND c.relkind='r') x"
+  echo "Tabelle: jetzt / in der Sicherung ($(basename "$datei"))"
+  join -t= -a1 -a2 -e fehlt -o 0,1.2,2.2 <(scripts/dc exec -T db psql -U alfred -d alfred -qAt -c "$zaehlen" | sort -t= -k1,1) <(docker exec "$n" psql -U alfred -d alfred -qAt -c "$zaehlen" | sort -t= -k1,1) | awk -F= '{printf "  %-20s %8s / %s\n", $1, $2, $3}'
+}
+
+case "${1:-}" in
+  "") sichern ;;
+  pruefen) pruefen ;;
+  zurueck)
+    [ -f "${2:-}" ] || { echo "Welche Datei? Zum Beispiel: scripts/sichern zurueck $ORDNER/alfred-$stempel.dump" >&2; exit 1; }
+    cat <<TEXT
+Zurückspielen ersetzt alles, was Alfred seitdem gelernt hat. So geht es:
+  scripts/dc stop worker
+  scripts/sichern                     # erst den jetzigen Stand sichern
+  scripts/dc exec -T db pg_restore -U alfred -d alfred --clean --if-exists --no-owner < "$2"
+  scripts/dc up -d worker
+TEXT
+    ;;
+  *) echo "Unbekannt: $1. Möglich: scripts/sichern | scripts/sichern pruefen | scripts/sichern zurueck <Datei>" >&2; exit 1 ;;
+esac

@@ -1,0 +1,39 @@
+{
+  "hinweis": "Vorführung für Firmen: ein erfundener Zulieferer. Alles hier ist ausgedacht. {{+3}} ist der dritte Tag von heute an, auf den nächsten Arbeitstag geschoben.",
+  "mails": [
+    { "id": "f1", "vor_tagen": 0, "absender": "Nordwerk Fahrzeugtechnik, Einkauf <einkauf@nordwerk.example>", "titel": "Reklamation Halterung H-204, Charge 2611-B: 8D-Bericht erforderlich",
+      "text": "Guten Tag Kim Sommer,\n\nbei der Wareneingangsprüfung der Charge 2611-B (Halterung H-204, 1.200 Stück) haben wir an 14 von 80 geprüften Teilen eine Abweichung der Bohrung festgestellt. Gemessen wurden 8,31 bis 8,36 mm, laut Zeichnung sind 8,2 mm +0,1/-0 zulässig.\n\nWir haben die Charge gesperrt. Bitte senden Sie uns die Sofortmaßnahmen (D1 bis D3) bis {{+1}} und den vollständigen 8D-Bericht bis {{+8}}. Bis dahin brauchen wir außerdem 400 geprüfte Ersatzteile, sonst steht unsere Linie.\n\nMit freundlichen Grüßen\nM. Albers\nLieferantenqualität" },
+    { "id": "f2", "vor_tagen": 1, "absender": "TÜV-Beispiel Zertifizierung <audit@zert-beispiel.example>", "titel": "Überwachungsaudit ISO 9001: fehlende Unterlagen",
+      "text": "Sehr geehrte Damen und Herren,\n\nfür das Überwachungsaudit am {{+20}} fehlen uns noch: die Managementbewertung des laufenden Jahres, die Liste der Prüfmittel mit Kalibrierstatus und der Nachweis zur Wirksamkeit der Maßnahme M-17 aus dem letzten Audit.\n\nBitte laden Sie die Unterlagen bis {{+6}} hoch.\n\nMit freundlichen Grüßen\nZertifizierungsstelle" },
+    { "id": "f3", "vor_tagen": 2, "absender": "Stahlhandel Muster GmbH <vertrieb@stahl-muster.example>", "titel": "Preisanpassung Feinblech S355 zum Quartalswechsel",
+      "text": "Sehr geehrte Damen und Herren,\n\naufgrund gestiegener Energiekosten passen wir den Preis für Feinblech S355 (3 mm) zum nächsten Quartal um 6,4 Prozent an. Bestellungen zum bisherigen Preis nehmen wir bis {{+4}} entgegen. Ihr Jahresbedarf laut Rahmenvertrag liegt bei 48 Tonnen, davon sind noch 11 Tonnen offen.\n\nMit freundlichen Grüßen\nJ. Brandt" },
+    { "id": "f4", "vor_tagen": 0, "absender": "Jule Petersen <j.petersen@metallbau-beispiel.example>", "titel": "Urlaubsvertretung Messraum",
+      "text": "Hallo Kim,\n\nich bin ab {{+5}} zwei Wochen weg. Wer übernimmt in der Zeit den Messraum? Ich würde die Person gern vorher noch einweisen, am besten bis {{+3}}.\n\nViele Grüße\nJule" },
+    { "id": "f5", "vor_tagen": 3, "absender": "Kalibrierlabor Beispiel <service@kalibrier-beispiel.example>", "titel": "Erinnerung: Kalibrierung Drehmomentschlüssel DS-07 abgelaufen",
+      "text": "Guten Tag,\n\ndie Kalibrierung Ihres Drehmomentschlüssels DS-07 ist seit drei Tagen abgelaufen. Bitte senden Sie das Gerät ein oder vereinbaren Sie einen Termin vor Ort. Freie Termine haben wir am {{+7}} vormittags und am {{+9}} nachmittags. Eine kurze Antwort genügt.\n\nIhr Kalibrierlabor" },
+    { "id": "f6", "vor_tagen": 5, "absender": "Südtechnik AG, Entwicklung <l.haas@suedtechnik.example>", "titel": "Anfrage: Halter aus Edelstahl, 5.000 Stück im Jahr",
+      "text": "Guten Tag Kim Sommer,\n\nwir suchen einen Lieferanten für einen Halter aus Edelstahl 1.4301, Jahresmenge 5.000 Stück. Zeichnung im Anhang. Können Sie uns bis {{+10}} ein Angebot mit Preisstaffel und Werkzeugkosten schicken? Erstmuster bräuchten wir im Februar.\n\nBeste Grüße\nL. Haas" },
+    { "id": "f7", "vor_tagen": 1, "absender": "Paketdienst <noreply@paket.example>", "titel": "Ihre Sendung wurde zugestellt",
+      "text": "Ihre Sendung 0034 0000 7711 wurde heute um 9:12 Uhr am Wareneingang zugestellt. Vielen Dank, dass Sie mit uns versenden." },
+    { "id": "f8", "vor_tagen": 2, "absender": "Fachmesse Beispiel <news@messe-beispiel.example>", "titel": "Nur noch wenige Tage: Frühbucherrabatt für Aussteller",
+      "text": "Sichern Sie sich jetzt 20 Prozent Rabatt auf Ihre Standfläche! Jetzt buchen und Aufmerksamkeit gewinnen. Vom Newsletter abmelden." },
+    { "id": "f9", "vor_tagen": 4, "absender": "Berufsgenossenschaft Beispiel <praevention@bg-beispiel.example>", "titel": "Unterweisung Pressen: Nachweis einreichen",
+      "text": "Sehr geehrte Damen und Herren,\n\nnach der Begehung im Herbst fehlt noch der Nachweis der jährlichen Unterweisung an den Pressen P1 bis P4. Bitte reichen Sie die unterschriebene Teilnehmerliste bis {{+12}} ein.\n\nMit freundlichen Grüßen" }
+  ],
+  "dokumente": [
+    { "id": "d1", "vor_tagen": 40, "absender": "Qualitätswesen", "titel": "Prüfvorschrift PV-117 Halterung H-204",
+      "text": "Prüfvorschrift PV-117, Ausgabe 4. Teil: Halterung H-204, Werkstoff S355, Dicke 3 mm.\n\n1. Bohrung: Durchmesser 8,2 mm, Toleranz +0,1/-0. Prüfmittel: Grenzlehrdorn GL-12. Umfang: 5 Teile je Stunde, dazu das erste und das letzte Teil jeder Schicht.\n2. Biegewinkel: 90 Grad, Toleranz plus/minus 0,5 Grad. Prüfmittel: Winkelmesser WM-3. Umfang: 3 Teile je Stunde.\n3. Verschraubung: Anziehdrehmoment 22 Nm, Toleranz plus/minus 2 Nm. Prüfmittel: Drehmomentschlüssel DS-07.\n4. Oberfläche: Zink-Nickel, Schichtdicke 8 bis 12 Mikrometer.\n\nBei Abweichung: Fertigung anhalten, Teile seit der letzten guten Prüfung sperren, Qualitätswesen informieren. Der Stempel der Bohrung wird nach 40.000 Hüben gewechselt." },
+    { "id": "d2", "vor_tagen": 200, "absender": "Nordwerk Fahrzeugtechnik", "titel": "Qualitätssicherungsvereinbarung Nordwerk",
+      "text": "Qualitätssicherungsvereinbarung zwischen Nordwerk Fahrzeugtechnik und Metallbau Beispiel GmbH.\n\n§ 4 Reklamationen: Der Lieferant bestätigt eine Reklamation innerhalb eines Arbeitstages und nennt Sofortmaßnahmen (D1 bis D3) innerhalb von zwei Arbeitstagen. Der vollständige 8D-Bericht folgt innerhalb von zehn Arbeitstagen.\n§ 5 Kosten: Je berechtigter Reklamation wird eine Pauschale von 250 Euro berechnet. Sortierkosten trägt der Lieferant.\n§ 7 Aufbewahrung: Prüfaufzeichnungen sind 15 Jahre aufzubewahren.\n§ 9 Änderungen: Änderungen an Werkstoff, Verfahren oder Fertigungsort sind mindestens drei Monate vorher anzuzeigen." },
+    { "id": "d3", "vor_tagen": 9, "absender": "Fertigung", "titel": "Schichtprotokoll Presse P2",
+      "text": "Schichtprotokoll Presse P2, Teil H-204, Charge 2611-B. Stempel Bohrung: 43.800 Hübe seit dem letzten Wechsel. Erstes Teil Bohrung 8,27 mm in Ordnung. Letztes Teil Bohrung 8,33 mm, Vermerk: grenzwertig, bitte prüfen. Stempelwechsel für die nächste Schicht vorgemerkt. Menge: 1.200 Stück." },
+    { "id": "d4", "vor_tagen": 300, "absender": "Stahlhandel Muster GmbH", "titel": "Rahmenvertrag Feinblech S355",
+      "text": "Rahmenvertrag über die Lieferung von Feinblech S355, Dicke 3 mm. Jahresmenge 48 Tonnen, Abruf in Losen ab 3 Tonnen, Lieferzeit 10 Arbeitstage. Preisanpassungen sind nur zum Quartalswechsel und mit einer Frist von vier Wochen in Textform möglich. Überschreitet eine Anpassung 5 Prozent, kann der Käufer den Vertrag mit einer Frist von zwei Wochen kündigen." }
+  ],
+  "termine": [
+    { "id": "t1", "in_tagen": 0, "von": "10:00", "bis": "10:30", "titel": "Fertigungsrunde", "ort": "Halle 2" },
+    { "id": "t2", "in_tagen": 0, "von": "14:00", "bis": "15:00", "titel": "Lieferantengespräch Stahlhandel Muster", "ort": "Besprechung 1" },
+    { "id": "t3", "in_tagen": 1, "von": "09:00", "bis": "10:00", "titel": "Telefonat mit Nordwerk zur Reklamation", "ort": "" },
+    { "id": "t4", "in_tagen": 20, "von": "09:00", "bis": "16:00", "titel": "Überwachungsaudit ISO 9001", "ort": "Schulungsraum" }
+  ]
+}

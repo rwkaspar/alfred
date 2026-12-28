@@ -1,0 +1,27 @@
+{
+  "hinweis": "Vorführung für zu Hause. Alles hier ist ausgedacht. {{+3}} ist der dritte Tag von heute an, auf den nächsten Arbeitstag geschoben.",
+  "mails": [
+    { "id": "z1", "vor_tagen": 1, "absender": "Stadtwerke Musterstadt <service@stadtwerke-musterstadt.example>", "titel": "Ihre Jahresabrechnung Strom",
+      "text": "Guten Tag Kim Sommer,\n\nanbei Ihre Jahresabrechnung für Strom. Es ergibt sich eine Nachzahlung von 184,30 Euro. Bitte überweisen Sie den Betrag bis {{+7}}. Ihr neuer Abschlag beträgt 92 Euro im Monat.\n\nIhre Stadtwerke Musterstadt" },
+    { "id": "z2", "vor_tagen": 0, "absender": "Grundschule Am Beispielpark <sekretariat@gs-beispielpark.example>", "titel": "Anmeldung Ferienbetreuung",
+      "text": "Liebe Eltern,\n\ndie Anmeldung für die Ferienbetreuung im Februar muss bis {{+2}} im Sekretariat abgegeben werden. Das Formular hängt an. Später eingehende Anmeldungen können wir nicht berücksichtigen.\n\nIhr Schulteam" },
+    { "id": "z3", "vor_tagen": 2, "absender": "Paketdienst <noreply@paket.example>", "titel": "Ihre Sendung wurde zugestellt", "text": "Ihre Sendung wurde heute um 11:42 Uhr zugestellt. Empfangen von: Nachbar." },
+    { "id": "z4", "vor_tagen": 6, "absender": "Petra Beispiel <petra@kunde-beispiel.example>", "titel": "Re: Angebot Workshop",
+      "text": "Hallo Kim,\n\ndanke für das Angebot, das passt für uns. Welcher Termin geht bei dir, der {{+28}} oder der {{+29}}? Wir müssten den Raum bald buchen, eine kurze Antwort diese Woche wäre super.\n\nViele Grüße\nPetra" },
+    { "id": "z5", "vor_tagen": 4, "absender": "Zahnarztpraxis Dr. Muster <praxis@zahnarzt-muster.example>", "titel": "Zeit für Ihre Kontrolle",
+      "text": "Guten Tag Kim Sommer,\n\nIhre letzte Kontrolle ist ein halbes Jahr her. Vereinbaren Sie gern einen Termin, telefonisch oder über unsere Internetseite.\n\nIhr Praxisteam" },
+    { "id": "z6", "vor_tagen": 1, "absender": "Mobilfunk Beispiel <info@mobilfunk.example>", "titel": "Ihre Rechnung ist da", "text": "Ihre Rechnung über 14,99 Euro ist da. Der Betrag wird automatisch abgebucht. Sie müssen nichts tun." },
+    { "id": "z7", "vor_tagen": 0, "absender": "Bücherei Musterstadt <info@buecherei-muster.example>", "titel": "Rückgabe in drei Tagen", "text": "Guten Tag,\n\nfolgende Medien sind am {{+3}} fällig: „Der kleine Fuchs“, „Brot backen für Anfänger“. Verlängern können Sie online.\n\nIhre Bücherei" }
+  ],
+  "dokumente": [
+    { "id": "y1", "vor_tagen": 3, "absender": "Finanzamt Musterstadt", "titel": "Erinnerung Umsatzsteuer-Voranmeldung",
+      "text": "Die Umsatzsteuer-Voranmeldung für den letzten Monat ist bis {{+1}} elektronisch zu übermitteln. Bei verspäteter Abgabe kann ein Verspätungszuschlag festgesetzt werden." },
+    { "id": "y2", "vor_tagen": 150, "absender": "Haustechnik Muster", "titel": "Wartung Heizung, Protokoll",
+      "text": "Wartungsprotokoll Gastherme. Anlagendruck 1,6 bar, soll zwischen 1,2 und 2,0 bar liegen. Filter gereinigt. Nächste Wartung in 12 Monaten. Bei Störung F22: Wasser nachfüllen, bis der Druck wieder über 1,2 bar steht." }
+  ],
+  "termine": [
+    { "id": "u1", "in_tagen": 0, "von": "09:30", "bis": "10:15", "titel": "Team-Runde", "ort": "" },
+    { "id": "u2", "in_tagen": 0, "von": "16:15", "bis": "16:45", "titel": "Kinder vom Turnen abholen", "ort": "Turnhalle Musterstadt" },
+    { "id": "u3", "in_tagen": 2, "von": "18:00", "bis": "20:00", "titel": "Elternabend", "ort": "Grundschule Am Beispielpark" }
+  ]
+}

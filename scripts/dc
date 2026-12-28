@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# docker compose mit Alfreds Zugängen. Beispiel: scripts/dc up -d --build
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Gleichlauf: Welche Fassung gebaut wird, kommt aus Git. Alfred vergleicht beim Laufen die Fassung der Brücke mit der, die zu
+# ihm gehört, und sagt auf der Einrichtungsseite Bescheid, wenn sie nicht zusammenpassen. Die Brücke zählt nur mit ihrem eigenen Ordner:
+# Ein neuer Worker allein macht sie nicht „veraltet“. Ungespeicherte Änderungen bekommen ein „+“.
+fassung() {
+  # Im Paket gibt es kein Git, dafür die Datei FASSUNG
+  if [ -f FASSUNG ] && [ ! -e .git ]; then sed -n "s/^$([ "$1" = satellit ] && echo bruecke || echo alfred)=//p" FASSUNG; return; fi
+  local h
+  h=$(git log -1 --format=%h -- "$@" 2>/dev/null || true)
+  if [ -z "$h" ]; then echo unbekannt; return; fi
+  if [ -n "$(git status --porcelain -- "$@" 2>/dev/null)" ]; then h="$h+"; fi
+  echo "$h"
+}
+export ALFRED_FASSUNG="${ALFRED_FASSUNG:-$(fassung .)}"
+export BRUECKE_FASSUNG="${BRUECKE_FASSUNG:-$(fassung satellit)}"
+exec docker compose --env-file "$HOME/.config/alfred/env" "$@"

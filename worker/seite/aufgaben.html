@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Alfred · Alle Aufgaben</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23080b12%22/%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2212%22 fill=%22%23f2a541%22/%3E%3C/svg%3E">
+<style>
+  /* Alle Aufgaben, die Alfred erkannt hat: prüfen und ändern, am PC, am Handy und am Display.
+     Gleiche Farben wie das Brett. Jede Taste ist groß genug für den Finger, Haken und Schalter gelten sofort. */
+  :root {
+    --nacht: #080b12; --elfenbein: #f4eee2; --nebel: #a4a8b5; --leise: #6d7280;
+    --sonne: #f2a541; --gruen: #6fcfa6; --rot: #f08a6a; --rand: rgba(255,255,255,.1); --rand-hell: rgba(255,255,255,.28);
+    --serif: "Alfred Emoji", "Instrument Serif", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --mono: "Alfred Emoji", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--nacht); color: var(--elfenbein); font: clamp(15px, 1.05vw, 19px)/1.45 "Alfred Emoji", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%; touch-action: manipulation; color-scheme: dark; }
+  @media (max-width: 40rem) { html { font-size: 16px; } }
+  body { margin: 0; min-height: 100vh; }
+  [hidden] { display: none !important; }
+  main { max-width: 62rem; margin: 0 auto; padding: clamp(1rem, 2.2vw, 2.4rem) clamp(.9rem, 3vw, 3rem) 4rem; display: grid; gap: 1.2rem; }
+  .kopf { display: flex; align-items: center; justify-content: space-between; gap: .8rem 1.2rem; flex-wrap: wrap; }
+  h1 { margin: 0; font: 400 clamp(1.9rem, 3.2vw, 3rem)/1.05 var(--serif); }
+  .datum { margin: 0 0 .3rem; font: .76rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--nebel); }
+  h2 { margin: 1.4rem 0 .6rem; font: .72rem var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--nebel); }
+  h2 .n { color: var(--leise); }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .55rem; }
+  .ruhig { color: var(--nebel); }
+  .hinweis { margin: 0; font-size: .88rem; color: var(--nebel); }
+
+  .still { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .4rem 1rem; border-radius: 99px;
+    border: 1px solid var(--rand); background: none; color: var(--nebel); font: inherit; text-decoration: none; cursor: pointer; }
+  .still:hover { color: var(--elfenbein); border-color: var(--rand-hell); }
+  .still.haupt { border-color: var(--sonne); color: var(--elfenbein); }
+  .still.haupt:hover { background: rgba(242,165,65,.14); }
+  .still[disabled] { opacity: .5; cursor: progress; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--sonne); outline-offset: 2px; }
+
+  /* Die Stapel */
+  .reiter { display: flex; gap: .45rem; flex-wrap: wrap; }
+  .reiter button { min-height: 2.75rem; padding: .35rem 1rem; border-radius: 99px; border: 1px solid var(--rand); background: none; color: var(--nebel); font: inherit; cursor: pointer; }
+  .reiter button[aria-pressed="true"] { border-color: var(--sonne); color: var(--elfenbein); background: rgba(242,165,65,.1); }
+  .reiter .n { margin-left: .35rem; font: .78rem var(--mono); color: var(--leise); }
+  .leiste { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .leiste input[type="search"] { flex: 1; min-width: 12rem; }
+  input[type="text"], input[type="search"], input[type="date"] { min-height: 2.75rem; padding: .4rem 1rem; border-radius: .9rem; border: 1px solid var(--rand);
+    background: rgba(255,255,255,.03); color: var(--elfenbein); font: inherit; width: 100%; }
+  input::placeholder { color: var(--leise); }
+
+  /* Eine Aufgabe = eine Karte. Der Kreis hakt ab, der Rest klappt auf */
+  li.karte { border-radius: 1rem; border: 1px solid var(--rand); background: rgba(255,255,255,.03); }
+  li.karte[data-auf] { border-color: var(--rand-hell); background: rgba(255,255,255,.05); }
+  .zeile { display: flex; align-items: stretch; }
+  .zeile button { margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  button.haken { flex: none; display: flex; align-items: center; padding: .7rem .4rem .7rem .9rem; }
+  .kreis { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid var(--sonne); color: transparent; font: 700 1.05rem/1 system-ui; }
+  button.haken:hover .kreis { background: rgba(242,165,65,.18); }
+  li.karte[data-stand="erledigt"] .kreis { background: var(--gruen); border-color: var(--gruen); color: var(--nacht); }
+  button.auf { flex: 1; min-width: 0; padding: .75rem 1rem .75rem .6rem; }
+  li.karte:not(:has(.haken)) button.auf { padding-left: 1rem; }
+  .titel { display: block; font-size: 1.02rem; overflow-wrap: anywhere; }
+  li.karte[data-stand="erledigt"] .titel, li.karte[data-stand="verworfen"] .titel { color: var(--nebel); text-decoration: line-through; text-decoration-color: var(--leise); }
+  .chips { display: flex; flex-wrap: wrap; gap: .3rem .45rem; margin-top: .3rem; font-size: .78rem; }
+  .chip { color: var(--nebel); }
+  .chip + .chip::before { content: "·"; margin-right: .45rem; color: var(--leise); }
+  .chip.eilt { color: var(--sonne); }
+  .chip.brett { color: var(--gruen); }
+
+  .mehr { padding: 0 1rem 1rem; display: grid; gap: .8rem; }
+  .mehr p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+  .wort { display: block; margin-bottom: .25rem; font: .66rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--leise); }
+  .felder { display: grid; gap: .7rem; }
+  .reihe { display: flex; gap: .6rem 1.2rem; flex-wrap: wrap; align-items: flex-end; }
+  .reihe label { flex: 1; min-width: 10rem; }
+  .tasten { display: flex; gap: .5rem; flex-wrap: wrap; }
+  button.schalter { display: inline-flex; align-items: center; gap: .7rem; min-height: 2.75rem; margin: 0; padding: 0 .4rem 0 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .schalter .knauf { flex: none; position: relative; width: 3.1rem; height: 1.8rem; border-radius: 99px; border: 2px solid var(--leise); }
+  .schalter .knauf::after { content: ""; position: absolute; top: .19rem; left: .19rem; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--leise); }
+  .schalter[aria-pressed="true"] .knauf { border-color: var(--sonne); background: var(--sonne); }
+  .schalter[aria-pressed="true"] .knauf::after { left: auto; right: .19rem; background: var(--nacht); }
+
+  /* Stufen zum Antippen (Wichtigkeit, Vorlauf): eine ist gewählt */
+  .stufen { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .stufen button { min-height: 2.75rem; margin: 0; padding: 0 .95rem; border-radius: 99px; border: 1px solid var(--rand-hell); background: none; color: var(--nebel); font: inherit; font-size: .92rem; cursor: pointer; }
+  .stufen button[aria-pressed="true"] { border-color: var(--sonne); background: var(--sonne); color: var(--nacht); font-weight: 600; }
+  .dring { font-size: .92rem; }
+
+  .neu { display: grid; gap: .8rem; padding: 1rem; border-radius: 1rem; border: 1px solid var(--sonne); background: rgba(242,165,65,.05); }
+  .leer { margin: .4rem 0 0; color: var(--leise); }
+  #meldung { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 2rem); margin: 0; padding: .6rem 1.1rem;
+    border-radius: 99px; background: #1a2030; border: 1px solid var(--rand-hell); color: var(--gruen); font-size: .9rem; }
+  #meldung.schief { color: var(--rot); }
+  #meldung:empty { display: none; }
+
+  /* Am Display an der Wand (?kiosk): keine Tastatur, also keine Textfelder; Haken, Schalter, Frist und Tasten gehen */
+  html.kiosk { -webkit-user-select: none; user-select: none; }
+  html.kiosk .tippen { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kopf">
+    <div>
+      <p class="datum" id="datum">&nbsp;</p>
+      <h1>Alle Aufgaben</h1>
+    </div>
+    <div class="tasten">
+      <button type="button" class="still haupt tippen" id="neu-auf">+ Neue Aufgabe</button>
+      <a class="still" id="zum-brett" href="/fokus">Zum Brett</a>
+    </div>
+  </div>
+
+  <form class="neu tippen" id="neu" autocomplete="off" hidden>
+    <label><span class="wort">Was ist zu tun?</span><input type="text" id="neu-titel" maxlength="200" enterkeyhint="done" placeholder="Zum Beispiel: Reifenwechsel ausmachen"></label>
+    <div class="reihe">
+      <label><span class="wort">Frist (wenn es eine gibt)</span><input type="date" id="neu-frist"></label>
+    </div>
+    <div><span class="wort">Wie wichtig?</span><div class="stufen" id="neu-stufe" role="group" aria-label="Wie wichtig?">
+      <button type="button" data-wert="3" aria-pressed="false">Hoch</button><button type="button" data-wert="2" aria-pressed="true">Mittel</button><button type="button" data-wert="1" aria-pressed="false">Niedrig</button>
+    </div></div>
+    <div class="tasten">
+      <button type="submit" class="still haupt">Eintragen</button>
+      <button type="button" class="still" id="neu-zu">Abbrechen</button>
+    </div>
+    <p class="hinweis">Steht sofort auf der Liste. Alfred arbeitet sie vor wie alles, was du {{ihm}} sagst.</p>
+  </form>
+
+  <div class="reiter" role="group" aria-label="Stapel" id="reiter"></div>
+  <div class="leiste tippen">
+    <input type="search" id="suche" placeholder="Suchen in Titel, Absender, Betreff" aria-label="Suchen" enterkeyhint="search">
+  </div>
+  <p class="hinweis" id="erklaerung"></p>
+  <div id="liste" aria-live="polite"></div>
+</main>
+<p id="meldung" role="status"></p>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (z) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[z]));
+const KIOSK = new URLSearchParams(location.search).has("kiosk");
+if (KIOSK) { document.documentElement.classList.add("kiosk"); $("#zum-brett").href = "/fokus?kiosk"; }
+
+const STAPEL = [
+  ["offen", "Offen", "Was gerade ansteht, nach Alfreds Rangfolge. Antippen zum Ändern, der Kreis hakt ab."],
+  ["abgelegt", "Abgelegt", "Was Alfred gelesen, aber nicht auf die Liste genommen hat. Gehört etwas doch drauf, hol es mit „Auf die Liste“ zurück. Alfred merkt sich das für ähnliche Fälle."],
+  ["erledigt", "Erledigt", "Was du zuletzt geschafft hast."],
+  ["gestrichen", "Gestrichen", "Was du als unwichtig gestrichen hast. Verklickt? „Zurückholen“."],
+];
+const FELDER = [[1, "Wichtig und dringend"], [2, "Wichtig, hat Zeit"], [3, "Dringend, weniger wichtig"], [4, "Kann warten"]];
+const WICHTIGKEIT = [[3, "Hoch"], [2, "Mittel"], [1, "Niedrig"]];
+// Wie das Datum gemeint ist (auswerten.ts „bis“, „am“, „erst“). Früher hieß jedes Datum hier „Frist“. Der früheste Tag ist
+// für das, was vorher nicht geht (jedes Jahr im Januar)
+const DATUM_IST = [[0, "Frist"], [1, "Geplanter Tag"], [2, "Frühester Tag"]];
+const VORLAUF = [[1, "1 Tag"], [3, "3 Tage"], [7, "1 Woche"], [14, "2 Wochen"], [30, "1 Monat"]];
+// Wie oft sich eine Aufgabe wiederholt, in der Reihenfolge von WIEDERHOLUNGEN in wiederholung.ts
+const NACHHAKEN = [[0, "Einmal"], [1, "Bis erledigt"]];
+const WIEDERHOLEN = [[0, "Nie"], [1, "Täglich"], [2, "Wöchentlich"], [3, "Alle 2 Wochen"], [4, "Monatlich"], [5, "Alle 3 Monate"], [6, "Jährlich"]];
+const kurz = (t) => t ? `${Number(t.slice(8, 10))}.${Number(t.slice(5, 7))}.` : "";
+const WOCHENTAG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Berlin" });
+
+let daten = null;
+let stapel = STAPEL.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : "offen";
+let stand = "";
+const auf = new Set();          // aufgeklappte Karten
+let meldungZeit = 0;
+
+function melden(text, schief = false) {
+  const m = $("#meldung");
+  m.textContent = text;
+  m.classList.toggle("schief", schief);
+  clearTimeout(meldungZeit);
+  if (text) meldungZeit = setTimeout(() => { m.textContent = ""; }, schief ? 8000 : 3000);
+}
+
+async function ruf(pfad, daten) {
+  const r = await fetch(pfad, daten === undefined ? { cache: "no-store" }
+    : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(daten) })
+    .catch(() => { throw new Error("Alfred antwortet gerade nicht." + (daten === undefined ? "" : " Das ist nicht gespeichert.")); });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.fehler || "Das hat nicht geklappt.");
+  return j;
+}
+
+function schalter(feld, an, id) {
+  return `<button type="button" class="schalter" data-schalter="${feld}" data-id="${id}" aria-pressed="${an}"><span class="knauf" aria-hidden="true"></span>${feld === "dringend" ? "Jemand wartet darauf" : "Wichtig"}</button>`;
+}
+// Eine Reihe Stufen, von denen eine gewählt ist
+function stufen(feld, wahl, gewaehlt, id, name) {
+  return `<div class="stufen" role="group" aria-label="${name}">${wahl.map(([w, text]) =>
+    `<button type="button" data-stufe="${feld}" data-wert="${w}" data-id="${id}" aria-pressed="${w === gewaehlt}">${text}</button>`).join("")}</div>`;
+}
+function taste(was, text, id, haupt = false) {
+  return `<button type="button" class="still${haupt ? " haupt" : ""}" data-tun="${was}" data-id="${id}">${text}</button>`;
+}
+
+function karte(d) {
+  const offen = d.stand === "offen";
+  const istAuf = auf.has(d.id);
+  const eilt = /überfällig|heute/.test(d.frist);
+  const chips = [
+    d.brett ? `<span class="chip brett">auf dem Brett, Nr. ${d.brett}</span>` : "",
+    offen && d.wichtigkeit === 3 ? `<span class="chip">sehr wichtig</span>` : "",
+    offen && d.dringlichkeit === 3 && !eilt && d.faellig ? `<span class="chip eilt">jetzt anfangen</span>` : "",
+    d.verschoben_auf ? `<span class="chip">verschoben auf ${kurz(d.verschoben_auf)}</span>` : "",
+    d.frist ? `<span class="chip${eilt && offen ? " eilt" : ""}">${esc(d.frist)}</span>` : "",
+    d.art === "termin" ? `<span class="chip">Termin</span>` : "",
+    d.fuer ? `<span class="chip">für ${esc(d.fuer)}</span>` : "",
+    d.dauer && offen ? `<span class="chip">etwa ${esc(d.dauer)}</span>` : "",
+    d.herkunft ? `<span class="chip">${esc(d.herkunft)}</span>` : "",
+    d.stand === "abgelegt" ? `<span class="chip">${d.aussortiert ? "erst auf der Liste, dann aussortiert" : "gleich abgelegt"} am ${kurz(d.erstellt)}</span>` : "",
+    d.stand === "erledigt" && d.erledigt_am ? `<span class="chip">erledigt am ${kurz(d.erledigt_am)}</span>` : "",
+    d.stand === "verworfen" ? `<span class="chip">gestrichen am ${kurz(d.geaendert)}</span>` : "",
+  ].filter(Boolean).join("");
+  const haken = offen || d.stand === "erledigt"
+    ? `<button type="button" class="haken" data-tun="${offen ? "erledigt" : "offen"}" data-id="${d.id}" aria-label="${offen ? "Erledigt" : "Wieder offen"}: ${esc(d.titel)}"><span class="kreis" aria-hidden="true">✓</span></button>` : "";
+  let mehr = "";
+  if (istAuf) {
+    const woher = [d.absender, d.betreff].filter(Boolean).map(esc).join(" · ");
+    const felder = offen ? `<div class="felder">
+        <label class="tippen"><span class="wort">Titel</span><input type="text" data-feld="titel" data-id="${d.id}" maxlength="200" enterkeyhint="done" value="${esc(d.titel)}"></label>
+        <div class="reihe">
+          <label><span class="wort">${["Frist", "Geplant für", "Frühestens am"][d.am] ?? "Frist"}</span><input type="date" data-feld="faellig" data-id="${d.id}" value="${esc(d.faellig || "")}"></label>
+          ${d.faellig ? taste("ohne-frist", d.am ? "Ohne Datum" : "Ohne Frist", d.id) : ""}
+        </div>
+        ${d.faellig && d.art !== "termin" ? `<div><span class="wort">Das Datum ist</span>${stufen("zum_datum", DATUM_IST, d.am, d.id, "Das Datum ist")}</div>` : ""}
+        ${d.wiederholen >= 0 ? `<div><span class="wort">Wiederholen${d.wiederholen ? ": Ist sie erledigt, kommt die nächste" : ""}</span>${stufen("wiederholung", WIEDERHOLEN, d.wiederholen, d.id, "Wiederholen")}</div>` : ""}
+        <div class="reihe">
+          <label><span class="wort">Uhrzeit</span><input type="time" data-feld="um" data-id="${d.id}" value="${esc(d.um || "")}"></label>
+          ${d.um ? taste("ohne-uhrzeit", "Ohne Uhrzeit", d.id) : ""}
+        </div>
+        ${d.um && d.art !== "termin" ? `<div><span class="wort">Erinnern${d.nachhaken ? ": Alfred fragt nach, bis du abgehakt hast" : ""}</span>${stufen("nachhaken", NACHHAKEN, d.nachhaken ? 1 : 0, d.id, "Erinnern")}</div>` : ""}
+        <div><span class="wort">Wie wichtig?</span>${stufen("wichtigkeit", WICHTIGKEIT, d.wichtigkeit, d.id, "Wie wichtig?")}</div>
+        ${d.dring ? `<p class="dring"><span class="wort">Wie eilig, rechnet Alfred</span>${esc(d.dring)}</p>` : ""}
+        ${d.faellig && d.art !== "termin" && !d.am ? `<div><span class="wort">Vorlauf: so lange vor der Frist anfangen${d.geschaetzt ? "" : " (geschätzt aus der Dauer)"}</span>${stufen("vorlauf_tage", VORLAUF, d.vorlauf, d.id, "Vorlauf")}</div>` : ""}
+        <div class="reihe">${schalter("dringend", d.dringend, d.id)}</div>
+        <label class="tippen"><span class="wort">Nächster Schritt</span><input type="text" data-feld="schritt" data-id="${d.id}" maxlength="300" enterkeyhint="done" value="${esc(d.schritt)}" placeholder="Was als Erstes zu tun ist"></label>
+      </div>` : (d.schritt ? `<p><span class="wort">Nächster Schritt</span>${esc(d.schritt)}</p>` : "");
+    const tasten = [
+      offen ? (d.verschoben_auf ? taste("heute", "Doch heute", d.id) : taste("morgen", "Auf morgen", d.id)) : "",
+      offen ? taste("streichen", "Streichen", d.id) : "",
+      offen && d.fuer ? taste("meins", "Ist meine Sache", d.id, true) : "",
+      d.stand === "abgelegt" ? taste("offen", "Auf die Liste", d.id, true) : "",
+      d.stand === "erledigt" ? taste("offen", "Wieder öffnen", d.id) : "",
+      d.stand === "verworfen" ? taste("offen", "Zurückholen", d.id, true) : "",
+      d.link ? `<a class="still tippen" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">Original</a>` : "",
+    ].join("");
+    mehr = `<div class="mehr">
+      ${d.warum ? `<p><span class="wort">Warum, meint Alfred</span>${esc(d.warum)}</p>` : ""}
+      ${woher ? `<p class="ruhig"><span class="wort">Woher</span>${woher}</p>` : ""}
+      ${d.dazu?.length ? `<p class="ruhig"><span class="wort">Gehört dazu</span>${d.dazu.map((x) => `${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.titel)}</a>` : esc(x.titel)}${x.was ? ` (${esc(x.was)})` : ""}`).join("<br>")}</p>` : ""}
+      ${felder}
+      <div class="tasten">${tasten}</div>
+    </div>`;
+  }
+  return `<li class="karte" data-id="${d.id}" data-stand="${d.stand}"${istAuf ? " data-auf" : ""}>
+    <div class="zeile">${haken}<button type="button" class="auf" data-auf="${d.id}" aria-expanded="${istAuf}">
+      <span class="titel">${esc(d.titel)}</span>${chips ? `<span class="chips">${chips}</span>` : ""}
+    </button></div>${mehr}</li>`;
+}
+
+function passt(d, such) {
+  if (!such) return true;
+  return [d.titel, d.absender, d.betreff, d.schritt, d.warum].some((t) => String(t || "").toLowerCase().includes(such));
+}
+
+function zeichnen() {
+  if (!daten) return;
+  $("#datum").textContent = WOCHENTAG.format(new Date(`${daten.tag}T12:00:00Z`));
+  $("#reiter").innerHTML = STAPEL.map(([k, name]) =>
+    `<button type="button" data-stapel="${k}" aria-pressed="${k === stapel}">${name}<span class="n">${daten.zahlen[k] ?? 0}</span></button>`).join("");
+  $("#erklaerung").textContent = STAPEL.find(([k]) => k === stapel)[2];
+  const such = $("#suche").value.trim().toLowerCase();
+  const liste = daten[stapel].filter((d) => passt(d, such));
+  let html = "";
+  if (stapel === "offen") {
+    for (const [f, name] of FELDER) {
+      const im = liste.filter((d) => d.feld === f);
+      if (im.length) html += `<h2>${name} <span class="n">${im.length}</span></h2><ul>${im.map(karte).join("")}</ul>`;
+    }
+    const spaeter = liste.filter((d) => d.spaeter);
+    if (spaeter.length) html += `<h2>Später <span class="n">${spaeter.length}</span></h2><ul>${spaeter.map(karte).join("")}</ul>`;
+  } else if (liste.length) html = `<ul style="margin-top:1rem">${liste.map(karte).join("")}</ul>`;
+  const gesamt = daten.zahlen[stapel] ?? 0;
+  if (!liste.length) html = `<p class="leer">${such ? "Dazu passt hier nichts." : "Hier liegt nichts."}</p>`;
+  else if (stapel !== "offen" && gesamt > daten[stapel].length && !such) html += `<p class="leer">Die neuesten ${daten[stapel].length} von ${gesamt}.</p>`;
+
+  // Wer gerade in einem Feld schreibt, bleibt dort, auch wenn die Liste neu gezeichnet wird
+  const fokus = document.activeElement;
+  const merk = fokus && fokus.dataset && fokus.dataset.id ? { id: fokus.dataset.id, feld: fokus.dataset.feld, schalter: fokus.dataset.schalter, stufe: fokus.dataset.stufe, wert: fokus.dataset.wert, tun: fokus.dataset.tun, auf: fokus.dataset.auf } : null;
+  $("#liste").innerHTML = html;
+  if (merk) {
+    const sel = merk.feld ? `[data-feld="${merk.feld}"][data-id="${merk.id}"]` : merk.schalter ? `[data-schalter="${merk.schalter}"][data-id="${merk.id}"]`
+      : merk.stufe ? `[data-stufe="${merk.stufe}"][data-wert="${merk.wert}"][data-id="${merk.id}"]`
+      : merk.tun ? `[data-tun="${merk.tun}"][data-id="${merk.id}"]` : merk.auf ? `[data-auf="${merk.auf}"]` : "";
+    const wieder = sel && document.querySelector(`#liste ${sel}`);
+    if (wieder) wieder.focus({ preventScroll: true });
+  }
+}
+
+async function laden() {
+  try {
+    daten = await ruf("/api/liste");
+    stand = (await ruf("/api/liste/stand")).stand;
+    zeichnen();
+  } catch (e) { melden(e.message, true); }
+}
+
+async function senden(pfad, inhalt, gut) {
+  try {
+    const neu = await ruf(pfad, inhalt);
+    daten = neu;
+    stand = (await ruf("/api/liste/stand").catch(() => ({ stand }))).stand;
+    zeichnen();
+    if (gut) melden(gut);
+    return neu;
+  } catch (e) { melden(e.message, true); return null; }
+}
+
+const GUT = { erledigt: "Abgehakt.", offen: "Steht wieder auf der Liste.", morgen: "Auf morgen verschoben.", heute: "Steht wieder für heute an.", streichen: "Gestrichen." };
+
+$("#liste").addEventListener("click", async (e) => {
+  const knopf = e.target.closest("button");
+  if (!knopf) return;
+  const id = Number(knopf.dataset.id || knopf.dataset.auf);
+  if (knopf.dataset.auf) {
+    auf.has(id) ? auf.delete(id) : auf.add(id);
+    return zeichnen();
+  }
+  if (knopf.dataset.schalter) {
+    const feld = knopf.dataset.schalter;
+    return senden("/api/liste/aendern", { id, [feld]: knopf.getAttribute("aria-pressed") !== "true" }, "Gespeichert.");
+  }
+  if (knopf.dataset.stufe) {
+    if (knopf.getAttribute("aria-pressed") === "true") return;
+    // Aus Stufe, Vorlauf und aus „Das Datum ist“ lernt Alfred (korrektur)
+    return senden("/api/liste/aendern", { id, [knopf.dataset.stufe]: Number(knopf.dataset.wert) },
+      ["wiederholung", "nachhaken"].includes(knopf.dataset.stufe) ? "Gespeichert." : "Gespeichert. Alfred merkt es sich für ähnliche Fälle.");
+  }
+  const was = knopf.dataset.tun;
+  if (was === "ohne-frist") return senden("/api/liste/aendern", { id, faellig: null }, "Frist entfernt.");
+  if (was === "ohne-uhrzeit") return senden("/api/liste/aendern", { id, um: "" }, "Uhrzeit entfernt.");
+  if (!was) return;
+  knopf.disabled = true;
+  // Was aus der Ablage zurückkommt, steht danach offen und aufgeklappt da, damit gleich wichtig und dringend gesetzt werden können
+  const vorher = stapel;
+  const r = await senden("/api/liste/stand", { id, was }, GUT[was]);
+  if (r && was === "offen" && vorher !== "offen") { auf.add(id); melden(GUT.offen + " Du findest sie unter „Offen“."); }
+  if (r && (was === "erledigt" || was === "streichen")) auf.delete(id);
+});
+
+$("#liste").addEventListener("change", (e) => {
+  const feld = e.target.dataset && e.target.dataset.feld;
+  if (!feld) return;
+  const id = Number(e.target.dataset.id);
+  const wert = e.target.value;
+  if (feld === "titel" && !wert.trim()) { melden("Der Titel darf nicht leer sein.", true); return zeichnen(); }
+  senden("/api/liste/aendern", { id, [feld]: feld === "faellig" ? (wert || null) : wert }, "Gespeichert.");
+});
+$("#liste").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches("input[type=text]")) e.target.blur();
+});
+
+$("#reiter").addEventListener("click", (e) => {
+  const k = e.target.closest("button")?.dataset.stapel;
+  if (!k) return;
+  stapel = k;
+  history.replaceState(null, "", `${location.pathname}${location.search}#${k}`);
+  zeichnen();
+});
+$("#suche").addEventListener("input", zeichnen);
+
+// Selbst eintragen
+const neuForm = $("#neu");
+$("#neu-auf").addEventListener("click", () => { neuForm.hidden = false; $("#neu-titel").focus(); });
+$("#neu-zu").addEventListener("click", () => { neuForm.hidden = true; neuForm.reset(); });
+$("#neu-stufe").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  for (const x of $("#neu-stufe").querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+});
+neuForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const titel = $("#neu-titel").value.trim();
+  if (!titel) { melden("Was ist zu tun? Schreib es oben hinein.", true); return; }
+  const r = await senden("/api/liste/neu", {
+    titel, faellig: $("#neu-frist").value || null,
+    wichtigkeit: Number($("#neu-stufe button[aria-pressed=true]")?.dataset.wert || 2),
+  }, "Eingetragen.");
+  if (!r) return;
+  neuForm.reset(); neuForm.hidden = true;
+  for (const x of $("#neu-stufe").querySelectorAll("button")) x.setAttribute("aria-pressed", String(x.dataset.wert === "2"));
+  stapel = "offen"; auf.add(r.neu); zeichnen();
+  document.querySelector(`li.karte[data-id="${r.neu}"]`)?.scrollIntoView({ block: "center" });
+});
+
+// Ändert sich etwas anderswo (Brett, Telegram, Sprachgerät), zieht die Seite nach. Nicht, solange jemand hier schreibt
+async function nachsehen() {
+  if (document.hidden) return;
+  const tippt = document.activeElement && document.activeElement.matches("input[type=text], input[type=date], input[type=search]");
+  try {
+    const s = (await ruf("/api/liste/stand")).stand;
+    if (s !== stand && !tippt) await laden();
+  } catch { /* beim nächsten Mal */ }
+}
+setInterval(nachsehen, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) nachsehen(); });
+
+// Am Display an der Wand geht es nach zwei Minuten ohne Berührung zurück zum Brett
+if (KIOSK) {
+  let ruhe = 0;
+  const warten = () => { clearTimeout(ruhe); ruhe = setTimeout(() => location.assign("/fokus?kiosk"), 120000); };
+  for (const art of ["pointerdown", "keydown", "scroll"]) addEventListener(art, warten, { passive: true });
+  warten();
+}
+
+laden();
+</script>
+</body>
+</html>

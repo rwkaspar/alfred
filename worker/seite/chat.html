@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#080b12">
+<title>Alfred</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/bild/app-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23080b12%22/%3E%3Cpath fill=%22%23f2a541%22 transform=%22translate(-47.300 -83.387) scale(0.15488)%22 d=%22M381.4 819.6C377.6 817.2 375.1 812.7 372.1 802.7C361.5 768.1 360.8 722.2 370.5 689.1C375.8 671.1 380.2 667.2 392.6 669.8C420.2 675.5 457.4 694.3 483.2 715.7C487.2 718.9 486.8 718.8 491.1 716.5C496.4 713.7 500.4 713.0 512.0 713.0C523.6 713.0 527.6 713.7 532.9 716.5C537.2 718.8 536.8 718.9 540.8 715.7C566.6 694.3 603.8 675.5 631.4 669.8C643.8 667.2 648.2 671.1 653.5 689.1C663.2 722.2 662.5 768.1 651.9 802.7C646.6 820.1 642.1 823.3 628.5 819.7C601.5 812.6 570.4 796.3 545.2 776.0C541.1 772.7 537.6 770.0 537.4 770.0C537.3 770.0 535.9 770.8 534.5 771.8C528.5 775.9 523.8 777.0 512.0 777.0C500.2 777.0 495.5 775.9 489.5 771.8C488.1 770.8 486.7 770.0 486.6 770.0C486.4 770.0 482.9 772.7 478.8 776.0C456.5 793.9 428.8 809.2 404.2 817.2C391.2 821.4 385.3 822.0 381.4 819.6Z%22/%3E%3C/svg%3E">
+<style>
+  /* Alfreds eigene Chat-Seite: dasselbe Gespräch wie in Telegram, aber ohne fremden Dienst dazwischen. */
+  :root {
+    --nacht: #080b12; --nacht-2: #0f131d; --nacht-3: #1a2030; --elfenbein: #f4eee2; --nebel: #a4a8b5; --leise: #6d7280;
+    --sonne: #f2a541; --gruen: #6fcfa6; --rand: rgba(255,255,255,.1);
+    --serif: "Alfred Emoji", "Instrument Serif", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  html { background: var(--nacht); color: var(--elfenbein); font: 16px/1.45 "Alfred Emoji", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; height: 100dvh; max-width: 46rem; margin: 0 auto; }
+  [hidden] { display: none !important; }
+  a { color: inherit; }
+
+  header { flex: none; display: flex; align-items: center; gap: .8rem; padding: .7rem 1rem; padding-top: max(.7rem, env(safe-area-inset-top)); border-bottom: 1px solid var(--rand); }
+  header .figur-platz { width: 2.6rem; height: 2.6rem; flex: none; }
+  header .wer { flex: 1; min-width: 0; line-height: 1.2; }
+  header .wer b { display: block; font: 400 1.5rem/1.1 var(--serif); }
+  header .wer span { font-size: .78rem; color: var(--nebel); }
+  header nav { display: flex; gap: .4rem; }
+  header nav a { text-decoration: none; font-size: .8rem; color: var(--nebel); border: 1px solid var(--rand); border-radius: 999px; padding: .35rem .75rem; }
+  header nav a:hover { color: var(--elfenbein); }
+
+  #verlauf { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+  #verlauf > :first-child { margin-top: auto; }   /* wenige Nachrichten stehen unten, wie in jedem Chat */
+  .tag { align-self: center; font-size: .72rem; color: var(--nebel); background: rgba(255,255,255,.06); border-radius: 999px; padding: .15rem .7rem; margin: .5rem 0 .2rem; }
+  .n { max-width: 86%; display: flex; flex-direction: column; gap: .3rem; }
+  .n.du { align-self: flex-end; align-items: flex-end; }
+  .n.alfred { align-self: flex-start; align-items: flex-start; }
+  .blase { padding: .6rem .85rem; border-radius: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .du .blase { background: var(--sonne); color: var(--nacht); border-bottom-right-radius: .35rem; }
+  .alfred .blase { background: var(--nacht-3); border-bottom-left-radius: .35rem; }
+  .alfred .blase a { color: var(--sonne); }
+  .um { display: flex; align-items: center; gap: .3rem; font-size: .68rem; color: var(--leise); padding: 0 .4rem; }
+  .bild { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.22em; }
+  .laut { font: inherit; font-size: .9rem; line-height: 1; color: var(--nebel); background: none; border: 0; border-radius: .5rem; padding: .35rem .45rem; margin: -.2rem 0; cursor: pointer; }
+  .laut:hover { color: var(--elfenbein); background: rgba(255,255,255,.08); }
+  .laut:disabled { opacity: .5; cursor: progress; }
+  .tasten { display: grid; gap: .35rem; width: 100%; min-width: min(19rem, 100%); }
+  .tasten div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .35rem; }
+  .tasten button { font: inherit; font-size: .88rem; color: var(--elfenbein); background: rgba(255,255,255,.08); border: 0; border-radius: .6rem; padding: .6rem .4rem; min-height: 2.6rem; cursor: pointer; }
+  .tasten button:hover { background: rgba(255,255,255,.16); }
+  .tasten button:disabled { opacity: .5; cursor: default; }
+  .schreibt .blase { display: flex; gap: .3rem; padding: .85rem .9rem; }
+  .schreibt i { width: .4rem; height: .4rem; border-radius: 50%; background: var(--nebel); animation: punkt 1.2s infinite ease-in-out; }
+  .schreibt i:nth-child(2) { animation-delay: .18s; } .schreibt i:nth-child(3) { animation-delay: .36s; }
+  @keyframes punkt { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .schreibt i { animation: none; opacity: .6; } }
+  .leer { margin: auto; text-align: center; color: var(--nebel); max-width: 22rem; padding: 2rem 1rem; }
+  .leer .figur-platz { display: block; width: 6rem; height: 6rem; margin: 0 auto 1rem; }
+  .leer b { display: block; font: 400 1.9rem/1.15 var(--serif); color: var(--elfenbein); margin-bottom: .5rem; }
+
+  #meldung { flex: none; margin: 0 1rem; padding: .5rem .8rem; border-radius: .7rem; font-size: .85rem; background: rgba(255,255,255,.08); color: var(--elfenbein); }
+  #meldung.schief { background: rgba(207,95,57,.22); }
+  form { flex: none; padding: .6rem 1rem; padding-bottom: max(.8rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--rand); display: grid; gap: .5rem; }
+  .kurz { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; }
+  .kurz button { flex: none; font: inherit; font-size: .8rem; color: var(--nebel); background: none; border: 1px solid var(--rand); border-radius: 999px; padding: .3rem .8rem; cursor: pointer; }
+  .kurz button:hover { color: var(--elfenbein); }
+  .zeile { display: flex; align-items: flex-end; gap: .5rem; }
+  textarea { flex: 1; min-width: 0; resize: none; font: inherit; color: var(--elfenbein); background: rgba(255,255,255,.06); border: 1px solid var(--rand); border-radius: 1.3rem; padding: .65rem 1rem; max-height: 9rem; outline: none; }
+  textarea:focus { border-color: var(--sonne); }
+  textarea::placeholder { color: var(--leise); }
+  #senden { flex: none; width: 2.9rem; height: 2.9rem; border-radius: 50%; border: 0; background: var(--sonne); color: var(--nacht); font-size: 1.25rem; line-height: 1; cursor: pointer; }
+  #senden:disabled { opacity: .45; cursor: default; }
+  #mikro { flex: none; min-width: 2.9rem; height: 2.9rem; padding: 0 .7rem; border-radius: 1.45rem; border: 1px solid var(--rand); background: none; color: var(--elfenbein); font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+  #mikro.laeuft { background: #cf5f39; border-color: #cf5f39; color: #fff; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  #mikro:disabled { opacity: .45; cursor: progress; }
+  #reden { flex: none; width: 2.9rem; height: 2.9rem; border-radius: 50%; border: 1px solid var(--sonne); background: none; color: var(--sonne); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+
+  /* Der Gesprächsmodus: Alfred groß, darunter, was gerade los ist. Bleibt offen, bis man ihn beendet oder nichts mehr sagt */
+  #gespraech { position: fixed; inset: 0; z-index: 5; background: radial-gradient(120% 70% at 50% 30%, #131a2a 0%, var(--nacht) 70%); display: flex; flex-direction: column; align-items: center; padding: max(1.2rem, env(safe-area-inset-top)) 1.4rem max(1.4rem, env(safe-area-inset-bottom)); text-align: center; }
+  #gespraech .figur-platz { width: min(46vw, 13rem); height: min(46vw, 13rem); margin-top: 9vh; border-radius: 50%; transition: box-shadow .12s linear; cursor: pointer; }
+  #gespraech.hoert .figur-platz { box-shadow: 0 0 0 calc(.2rem + var(--pegel, 0) * 1.6rem) rgba(111,207,166,.2), 0 0 0 .15rem var(--gruen); }
+  #gespraech.denkt .figur-platz { box-shadow: 0 0 0 .15rem rgba(242,165,65,.45); }
+  #gespraech.spricht .figur-platz { box-shadow: 0 0 0 .2rem var(--sonne); }
+  #g-lage { font: 400 1.6rem/1.2 var(--serif); margin: 2rem 0 .4rem; }
+  #g-du { color: var(--nebel); min-height: 1.5em; margin: 0; }
+  #g-alfred { flex: 1; min-height: 0; overflow-y: auto; font-size: 1.12rem; line-height: 1.5; margin: 1rem 0; max-width: 34rem; }
+  #g-tipp { color: var(--leise); font-size: .88rem; margin: 0 0 1rem; visibility: hidden; }
+  #gespraech.spricht #g-tipp, #gespraech.denkt #g-tipp { visibility: visible; }
+  #g-ende { font: inherit; color: var(--elfenbein); background: #cf5f39; border: 0; border-radius: 999px; padding: .85rem 2rem; cursor: pointer; }
+  #app-hinweis { flex: none; display: flex; align-items: center; gap: .6rem; margin: .5rem 1rem 0; padding: .55rem .6rem .55rem .9rem; border-radius: .8rem; background: rgba(242,165,65,.13); font-size: .88rem; }
+  #app-hinweis span { flex: 1; }
+  #app-hinweis button { flex: none; font: inherit; font-size: .85rem; border: 0; border-radius: 999px; padding: .45rem .9rem; cursor: pointer; background: var(--sonne); color: var(--nacht); }
+  #app-hinweis button.leise { background: none; color: var(--nebel); padding: .45rem .5rem; }
+</style>
+</head>
+<body>
+<header>
+  <span class="figur-platz" id="figur" aria-hidden="true"></span>
+  <div class="wer"><b>Alfred</b><span id="lage">bei dir zu Hause</span></div>
+  <nav><a href="/fokus">Brett</a><a href="/aufgaben">Aufgaben</a><a href="/">Einrichtung</a></nav>
+</header>
+
+<div id="app-hinweis" hidden><span></span><button type="button" id="app-ja"></button><button type="button" id="app-nein" class="leise">Später</button></div>
+<div id="verlauf" aria-live="polite"></div>
+<div id="meldung" role="status" hidden></div>
+
+<form id="schreiben" autocomplete="off">
+  <div class="kurz" aria-label="Kurzbefehle">
+    <button type="button" data-kurz="/heute">Was ist heute dran?</button>
+    <button type="button" data-kurz="/offen">Alles Offene</button>
+    <button type="button" data-kurz="/hilfe">Was kannst du?</button>
+  </div>
+  <div class="zeile">
+    <textarea id="text" rows="1" maxlength="2000" placeholder="Nachricht an Alfred" aria-label="Nachricht an Alfred"></textarea>
+    <button type="button" id="mikro" aria-label="Sprechen statt tippen" hidden></button>
+    <button type="button" id="reden" aria-label="Mit Alfred reden" title="Mit Alfred reden" hidden></button>
+    <button id="senden" aria-label="Senden" disabled>➤</button>
+  </div>
+</form>
+
+<div id="gespraech" role="dialog" aria-label="Gespräch mit Alfred" hidden>
+  <span class="figur-platz" id="g-figur" aria-hidden="true"></span>
+  <p id="g-lage" aria-live="polite"></p>
+  <p id="g-du"></p>
+  <div id="g-alfred"></div>
+  <p id="g-tipp">Tipp auf mich, wenn du mir ins Wort fallen willst.</p>
+  <button type="button" id="g-ende">Gespräch beenden</button>
+</div>
+
+<!--FIGUR-->
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (z) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[z]));
+// Alfreds Figur oben: Sie bewegt den Bart, solange er schreibt oder vorliest, nickt, wenn er etwas annimmt, und schüttelt den Kopf,
+// wenn es nicht geklappt hat
+const kopf = figur($("#figur"));
+const redenStellen = () => kopf.reden(schreibt || !!ton);
+// Eigene Zeichen statt Emoji: Die sehen auf jedem Gerät gleich aus, auch ohne Emoji-Schrift
+const MIKRO = `<svg class="bild" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>`;
+const LAUT = `<svg class="bild" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>`;
+const GESPROCHEN = "🎤 ";   // so beginnt im Verlauf, was gesprochen wurde
+
+/** Alfreds Nachrichten kommen mit ein paar Auszeichnungen wie in Telegram (fett, kursiv, Link). Alles andere bleibt Text. */
+function alfredText(roh) {
+  const teile = String(roh).split(/(<\/?(?:b|i|u|code)>|<a href="[^"]*">|<\/a>)/);
+  return teile.map((t, i) => {
+    if (i % 2 === 0) return esc(t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
+    const link = t.match(/^<a href="([^"]*)">$/);
+    if (!link) return t;
+    const ziel = link[1].replace(/&amp;/g, "&");
+    return /^https?:\/\//.test(ziel) ? `<a href="${esc(ziel)}" target="_blank" rel="noopener noreferrer">` : "<a>";
+  }).join("");
+}
+
+const tagName = (d) => {
+  const heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const tag = new Date(d); tag.setHours(0, 0, 0, 0);
+  const tage = Math.round((heute - tag) / 86400000);
+  return tage === 0 ? "Heute" : tage === 1 ? "Gestern" : tag.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+};
+const uhr = (d) => new Date(d).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+
+let gezeigt = "";
+let kann = { hoeren: false, sprechen: false };   // ob Alfred gerade hören und sprechen kann
+function zeichnen(v) {
+  const bild = JSON.stringify(v);
+  if (bild === gezeigt) return;
+  gezeigt = bild;
+  kann = v.sprache || kann;
+  mikroZeigen();
+  const kasten = $("#verlauf");
+  const unten = kasten.scrollHeight - kasten.scrollTop - kasten.clientHeight < 80;
+  if (!v.nachrichten.length && !v.schreibt) {
+    kasten.innerHTML = `<div class="leer"><span class="figur-platz" aria-hidden="true"></span><b>Guten Tag.</b>Schreib mir, was dir einfällt, zum Beispiel „Morgen Oma anrufen“. Ich mache eine Aufgabe daraus und sortiere sie ein.</div>`;
+    figur(kasten.querySelector(".figur-platz")).machen("nicken");
+    return;
+  }
+  let tag = "", html = "";
+  for (const n of v.nachrichten) {
+    const t = tagName(n.zeit);
+    if (t !== tag) { tag = t; html += `<p class="tag">${esc(t)}</p>`; }
+    const tasten = n.tasten.length ? `<div class="tasten">${n.tasten.map((reihe) => `<div>${reihe.map((x) => `<button type="button" data-taste="${esc(x.callback_data)}">${esc(x.text)}</button>`).join("")}</div>`).join("")}</div>` : "";
+    html += `<div class="n ${n.von}"><div class="blase">${n.von === "alfred" ? alfredText(n.text) : n.text.startsWith(GESPROCHEN) ? `${MIKRO} ${esc(n.text.slice(GESPROCHEN.length))}` : esc(n.text)}</div>${tasten}<span class="um">${uhr(n.zeit)}${n.kanal === "telegram" ? " · Telegram" : ""}${n.von === "alfred" && kann.sprechen ? `<button type="button" class="laut" data-laut="${n.id}" aria-label="Vorlesen" title="Vorlesen">${LAUT}</button>` : ""}</span></div>`;
+  }
+  const vonAlfred = v.nachrichten.filter((n) => n.von === "alfred").length;
+  if (zeichnen.vonAlfred !== undefined && vonAlfred > zeichnen.vonAlfred && !v.schreibt) kopf.machen("zucken");
+  zeichnen.vonAlfred = vonAlfred;
+  if (v.schreibt) html += `<div class="n alfred schreibt" aria-label="Alfred schreibt"><div class="blase"><i></i><i></i><i></i></div></div>`;
+  kasten.innerHTML = html;
+  if (unten) kasten.scrollTop = kasten.scrollHeight;
+}
+
+function melden(text, schief) {
+  const m = $("#meldung");
+  m.textContent = text; m.className = schief ? "schief" : ""; m.hidden = !text;
+  clearTimeout(melden.weg);
+  if (text && !schief) melden.weg = setTimeout(() => { m.hidden = true; }, 3500);
+}
+
+async function ruf(pfad, daten) {
+  let r;
+  try {
+    r = await fetch(pfad, daten === undefined ? { cache: "no-store" }
+      : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(daten) });
+  } catch { throw new Error("Alfred antwortet gerade nicht."); }
+  const a = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(a.fehler || "Das hat nicht geklappt.");
+  return a;
+}
+
+let wartet = 0;       // bis wann schnell nachgefragt wird (ms), nach dem Senden
+let schreibt = false;
+async function laden() {
+  try {
+    const v = await ruf("/api/chat");
+    schreibt = v.schreibt;
+    redenStellen();
+    zeichnen(v);
+    if ($("#meldung").className === "schief") melden("");
+  } catch (f) { melden(f.message, true); }
+}
+async function takt() {
+  if (!document.hidden) await laden();
+  setTimeout(takt, schreibt || Date.now() < wartet ? 1500 : 4000);
+}
+
+const feld = $("#text");
+const hoehe = () => { feld.style.height = "auto"; feld.style.height = Math.min(feld.scrollHeight + 2, 144) + "px"; $("#senden").disabled = !feld.value.trim(); };
+feld.addEventListener("input", hoehe);
+feld.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#schreiben").requestSubmit(); }
+});
+
+async function schicken(text) {
+  $("#senden").disabled = true;
+  try {
+    const v = await ruf("/api/chat", { text });
+    schreibt = v.schreibt; wartet = Date.now() + 20000;
+    kopf.machen("nicken"); redenStellen();
+    feld.value = ""; hoehe();
+    zeichnen(v);
+    $("#verlauf").scrollTop = $("#verlauf").scrollHeight;
+    melden("");
+  } catch (f) { melden(f.message, true); kopf.machen("schuetteln"); hoehe(); }
+}
+$("#schreiben").addEventListener("submit", (e) => { e.preventDefault(); const t = feld.value.trim(); if (t) schicken(t); });
+
+// ── Vorlesen ────────────────────────────────────────────────────────────────
+let ton = null;   // was gerade vorgelesen wird: { audio, id }
+function tonAus() {
+  if (!ton) return;
+  ton.audio.pause();
+  URL.revokeObjectURL(ton.audio.src);
+  ton = null;
+  redenStellen();
+}
+async function vorlesen(knopf) {
+  const id = knopf.dataset.laut;
+  const lief = ton && ton.id === id;
+  tonAus();
+  if (lief) return;                      // zweiter Tipp auf dieselbe Nachricht: still
+  knopf.disabled = true;
+  try {
+    const r = await fetch("/api/chat/stimme?id=" + encodeURIComponent(id), { cache: "no-store" }).catch(() => { throw new Error("Alfred antwortet gerade nicht."); });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || "Vorlesen geht gerade nicht.");
+    const audio = new Audio(URL.createObjectURL(await r.blob()));
+    ton = { audio, id };
+    audio.onended = audio.onerror = () => { if (ton && ton.audio === audio) tonAus(); };
+    await audio.play();
+    redenStellen();
+    melden("");
+  } catch (f) { tonAus(); melden(f.message, true); kopf.machen("schuetteln"); }
+  const wieder = document.querySelector(`[data-laut="${Number(id)}"]`);   // die Seite kann inzwischen neu gezeichnet sein
+  if (wieder) wieder.disabled = false;
+}
+
+// ── Sprechen statt tippen ───────────────────────────────────────────────────
+// Der Browser gibt das Mikrofon nur auf einer sicheren Adresse frei (https oder dieser Rechner selbst). Sonst bleibt die Taste weg.
+const mikro = $("#mikro");
+mikro.innerHTML = MIKRO;
+let aufnahme = null;   // { strom, ctx, quelle, knoten, teile, start, uhr }
+function mikroZeigen() {
+  const geht = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  mikro.hidden = !(kann.hoeren && geht);
+  $("#reden").hidden = !(kann.hoeren && kann.sprechen && geht);
+}
+/** Stücke vom Mikrofon zusammensetzen, auf 16 000 Werte je Sekunde bringen, als WAV. Unter 0,4 Sekunden: null. */
+function alsWav(teile, rate) {
+  const laenge = teile.reduce((n, t) => n + t.length, 0);
+  if (laenge < rate * 0.4) return null;
+  const alles = new Float32Array(laenge);
+  let ort = 0;
+  for (const t of teile) { alles.set(t, ort); ort += t.length; }
+  const faktor = rate / 16000, n = Math.floor(laenge / faktor);
+  const d = new DataView(new ArrayBuffer(44 + n * 2));
+  const wort = (o, s) => { for (let i = 0; i < s.length; i++) d.setUint8(o + i, s.charCodeAt(i)); };
+  wort(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); wort(8, "WAVE"); wort(12, "fmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true);
+  d.setUint16(22, 1, true); d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true);
+  wort(36, "data"); d.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const von = Math.floor(i * faktor), bis = Math.max(von + 1, Math.min(laenge, Math.floor((i + 1) * faktor)));
+    let summe = 0;
+    for (let j = von; j < bis; j++) summe += alles[j];
+    d.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, summe / (bis - von))) * 32767), true);
+  }
+  return d.buffer;
+}
+async function aufnahmeStart() {
+  let strom;
+  try { strom = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  catch { melden("Ohne Zugriff auf das Mikrofon kann ich nicht zuhören.", true); return; }
+  tonAus();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const quelle = ctx.createMediaStreamSource(strom);
+  const knoten = ctx.createScriptProcessor(4096, 1, 1);
+  const teile = [];
+  knoten.onaudioprocess = (e) => { teile.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  quelle.connect(knoten);
+  knoten.connect(ctx.destination);
+  aufnahme = { strom, ctx, quelle, knoten, teile, start: Date.now() };
+  const zeigen = () => {
+    const s = Math.floor((Date.now() - aufnahme.start) / 1000);
+    mikro.textContent = `■ ${s} s`;
+    if (s >= 60) aufnahmeEnde();          // länger als eine Minute hört Alfred am Stück nicht zu
+  };
+  aufnahme.uhr = setInterval(zeigen, 250);
+  mikro.classList.add("laeuft");
+  mikro.setAttribute("aria-label", "Aufnahme beenden und senden");
+  zeigen();
+  melden("Ich höre zu. Tipp noch einmal, wenn du fertig bist.");
+}
+async function aufnahmeEnde() {
+  const a = aufnahme;
+  if (!a) return;
+  aufnahme = null;
+  clearInterval(a.uhr);
+  a.knoten.disconnect(); a.quelle.disconnect();
+  a.strom.getTracks().forEach((t) => t.stop());
+  const rate = a.ctx.sampleRate;
+  a.ctx.close();
+  mikro.classList.remove("laeuft");
+  mikro.innerHTML = MIKRO;
+  mikro.setAttribute("aria-label", "Sprechen statt tippen");
+  const ton = alsWav(a.teile, rate);
+  if (!ton) { melden("Das war zu kurz.", true); return; }
+  mikro.disabled = true;
+  melden("Ich höre es mir an …");
+  try {
+    const r = await fetch("/api/chat/sprache", { method: "POST", headers: { "content-type": "audio/wav" }, body: ton })
+      .catch(() => { throw new Error("Alfred antwortet gerade nicht. Das ist nicht angekommen."); });
+    const v = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(v.fehler || "Das hat nicht geklappt.");
+    schreibt = v.schreibt; wartet = Date.now() + 20000;
+    zeichnen(v);
+    $("#verlauf").scrollTop = $("#verlauf").scrollHeight;
+    melden("");
+  } catch (f) { melden(f.message, true); }
+  mikro.disabled = false;
+}
+mikro.addEventListener("click", () => { if (aufnahme) aufnahmeEnde(); else aufnahmeStart(); });
+
+// ── Mit Alfred reden ──────────────
+// Einmal antippen, dann frei reden: Die Seite merkt an der Lautstärke, wann ein Satz zu Ende ist, schickt ihn hin und spielt die Antwort
+// Satz für Satz ab, sobald der erste da ist. Danach hört sie wieder zu. Solange Alfred spricht, hört sie nicht zu, sonst hörte er sich
+// selbst. Ein Tipp auf die Figur fällt ihm ins Wort. Sagt niemand mehr etwas, endet das Gespräch von selbst.
+const REDEN = `<svg class="bild" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6.5v11M12 3.5v17M16 7v10M20 10v4"/></svg>`;
+$("#reden").innerHTML = REDEN;
+const STILL_MS = 900, WARTEN_MS = 20000, LAENGSTENS_MS = 45000, VORLAUF_MS = 350;
+let g = null;
+const gKopf = figur($("#g-figur"));
+/** Ist das Stück lauter als der Raum? `ruhe` lernt langsam, wie laut es dort ist, wenn niemand spricht. */
+function lauter(pegel, ruhe) { return pegel > Math.max(0.012, ruhe * 3); }
+function gLage(was, text) {
+  if (!g) return;
+  g.lage = was;
+  $("#gespraech").className = was;
+  $("#g-lage").textContent = text;
+  gKopf.reden(was === "spricht");
+}
+function gHoeren() {
+  if (!g) return;
+  Object.assign(g, { teile: [], vorlauf: [], angefangen: 0, zuletztLaut: 0, seit: performance.now() });
+  gLage("hoert", "Ich höre zu …");
+}
+async function gStart() {
+  if (g) return;
+  let strom;
+  try { strom = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch { melden("Ohne Zugriff auf das Mikrofon kann ich nicht zuhören.", true); return; }
+  ruf("/api/chat/wach", {}).catch(() => {});      // Alfred liest schon, während du den ersten Satz sprichst
+  if (aufnahme) await aufnahmeEnde();
+  tonAus();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume().catch(() => {});
+  const quelle = ctx.createMediaStreamSource(strom), knoten = ctx.createScriptProcessor(2048, 1, 1);
+  g = { strom, ctx, quelle, knoten, ruhe: 0.004, reihe: Promise.resolve(), spielt: null, ab: null, runde: 0 };
+  knoten.onaudioprocess = (e) => gStueck(new Float32Array(e.inputBuffer.getChannelData(0)));
+  quelle.connect(knoten); knoten.connect(ctx.destination);
+  $("#g-du").textContent = ""; $("#g-alfred").textContent = "";
+  $("#gespraech").hidden = false;
+  try { g.wach = await navigator.wakeLock.request("screen"); } catch { /* dann geht der Bildschirm irgendwann aus */ }
+  gHoeren();
+}
+function gStueck(stueck) {
+  if (!g || g.lage !== "hoert") return;
+  let q = 0;
+  for (const x of stueck) q += x * x;
+  const pegel = Math.sqrt(q / stueck.length), jetzt = performance.now(), dauer = stueck.length / g.ctx.sampleRate * 1000;
+  $("#gespraech").style.setProperty("--pegel", Math.min(1, pegel * 8).toFixed(2));
+  const laut = lauter(pegel, g.ruhe);
+  if (!laut) g.ruhe = g.ruhe * 0.97 + pegel * 0.03;
+  if (!g.angefangen) {
+    // Ein bisschen Ton von davor behalten, sonst fehlt der Anfang des ersten Worts
+    g.vorlauf.push(stueck);
+    while (g.vorlauf.length > Math.ceil(VORLAUF_MS / dauer)) g.vorlauf.shift();
+    g.lautSeit = laut ? (g.lautSeit || jetzt) : 0;
+    if (g.lautSeit && jetzt - g.lautSeit >= 120) { g.angefangen = jetzt; g.zuletztLaut = jetzt; g.teile = g.vorlauf; g.vorlauf = []; }
+    else if (jetzt - g.seit > WARTEN_MS) gEnde();
+    return;
+  }
+  g.teile.push(stueck);
+  if (laut) g.zuletztLaut = jetzt;
+  if (jetzt - g.zuletztLaut > STILL_MS || jetzt - g.angefangen > LAENGSTENS_MS) gSchicken();
+}
+async function gSchicken() {
+  const teile = g.teile, gespraech = g, runde = ++g.runde;
+  const noch = () => g === gespraech && g.runde === runde;
+  const wav = alsWav(teile, g.ctx.sampleRate);
+  g.lautSeit = 0;
+  if (!wav) return gHoeren();
+  gLage("denkt", "Einen Moment …");
+  g.ab = new AbortController();
+  let gesagt = false, verstanden = "";
+  try {
+    const r = await fetch("/api/chat/gespraech", { method: "POST", headers: { "content-type": "audio/wav" }, body: wav, signal: g.ab.signal });
+    if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).fehler || "Das hat nicht geklappt.");
+    const lesen = r.body.getReader(), text = new TextDecoder();
+    let rest = "";
+    const zeile = (z) => {
+      if (!z.trim() || !noch()) return;
+      const e = JSON.parse(z);
+      if (e.fehler) throw new Error(e.fehler);
+      if (e.verstanden !== undefined) { verstanden = e.verstanden; if (verstanden) { $("#g-du").textContent = `„${verstanden}“`; $("#g-alfred").textContent = ""; } }
+      if (e.satz) {
+        gesagt = true;
+        const klang = gespraech.ctx.decodeAudioData(Uint8Array.from(atob(e.ton), (c) => c.charCodeAt(0)).buffer);
+        gespraech.reihe = gespraech.reihe.then(async () => {
+          const puffer = await klang;
+          if (!noch()) return;
+          gLage("spricht", "Ich antworte …");
+          $("#g-alfred").textContent += ($("#g-alfred").textContent ? " " : "") + e.satz;
+          await new Promise((fertig) => {
+            const q = gespraech.ctx.createBufferSource();
+            q.buffer = puffer; q.connect(gespraech.ctx.destination); q.onended = fertig; gespraech.spielt = q; q.start();
+          });
+        }).catch(() => {});
+      }
+    };
+    for (;;) {
+      const { done, value } = await lesen.read();
+      if (value) rest += text.decode(value, { stream: true });
+      for (let i = rest.indexOf("\n"); i >= 0; i = rest.indexOf("\n")) { zeile(rest.slice(0, i)); rest = rest.slice(i + 1); }
+      if (done) break;
+    }
+    zeile(rest);
+    await gespraech.reihe;
+    if (!noch()) return;
+    if (!gesagt && !verstanden) $("#g-du").textContent = "Das habe ich nicht verstanden.";
+  } catch (f) {
+    if (!noch() || f.name === "AbortError") return;
+    $("#g-alfred").textContent = f instanceof TypeError ? "Ich erreiche Alfred gerade nicht." : f.message;
+    gKopf.machen("schuetteln");
+  }
+  laden();
+  gHoeren();
+}
+/** Alfred ins Wort fallen: Er hört auf zu sprechen und hört wieder zu. */
+function gUnterbrechen() {
+  if (!g || g.lage === "hoert") return;
+  g.runde++;
+  if (g.ab) g.ab.abort();
+  if (g.spielt) { try { g.spielt.stop(); } catch { /* war schon zu Ende */ } }
+  g.reihe = Promise.resolve();
+  gHoeren();
+}
+function gEnde() {
+  if (!g) return;
+  const a = g;
+  g = null;
+  if (a.ab) a.ab.abort();
+  if (a.spielt) { try { a.spielt.stop(); } catch { /* war schon zu Ende */ } }
+  a.knoten.disconnect(); a.quelle.disconnect();
+  a.strom.getTracks().forEach((t) => t.stop());
+  a.ctx.close();
+  if (a.wach) a.wach.release().catch(() => {});
+  $("#gespraech").hidden = true;
+  gKopf.reden(false);
+  laden();
+}
+$("#reden").addEventListener("click", gStart);
+$("#g-ende").addEventListener("click", gEnde);
+$("#g-figur").addEventListener("click", gUnterbrechen);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") gEnde(); });
+
+// ── Als App auf dem Handy, mit Mitteilungen ─────────────────────────────────
+// Nur über eine sichere Adresse (https). Die Seite bietet erst das Installieren an, dann die Mitteilungen, je einmal. „Später“ fragt nach
+// einer Woche wieder.
+const appHinweis = $("#app-hinweis");
+const spaeter = (was) => Number(localStorage.getItem("alfred-" + was) || 0) > Date.now();
+let installieren = null;
+function appFragen(was, text, ja, tun) {
+  if (spaeter(was)) return;
+  appHinweis.firstElementChild.textContent = text;
+  $("#app-ja").textContent = ja;
+  appHinweis.hidden = false;
+  $("#app-ja").onclick = async () => { appHinweis.hidden = true; await tun(); };
+  $("#app-nein").onclick = () => { localStorage.setItem("alfred-" + was, Date.now() + 7 * 86400000); appHinweis.hidden = true; };
+}
+const alsBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const alsApp = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+async function mitteilungenAn(helfer) {
+  if ((await Notification.requestPermission()) !== "granted") { melden("Ohne deine Erlaubnis kann ich mich nicht melden. Du kannst sie in den Einstellungen des Handys nachholen.", true); return; }
+  try {
+    const { schluessel } = await ruf("/api/app");
+    const abo = await helfer.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: alsBytes(schluessel) });
+    await ruf("/api/app/anmelden", { abo: abo.toJSON(), name: /Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Browser" });
+    await ruf("/api/app/probe", {});
+    melden("Ich melde mich ab jetzt hier bei dir.");
+  } catch (f) { melden(f.message || "Das hat nicht geklappt.", true); }
+}
+async function appEinrichten() {
+  if (!window.isSecureContext || !("serviceWorker" in navigator)) return;
+  const helfer = await navigator.serviceWorker.register("/sw.js").catch(() => null);
+  if (!helfer) return;
+  await navigator.serviceWorker.ready;
+  if (!("PushManager" in window) || !("Notification" in window)) return;
+  const abo = await helfer.pushManager.getSubscription();
+  if (abo) {
+    // Kennt Alfred dieses Handy noch? Nach einer Neueinrichtung nicht: still wieder anmelden
+    if (Notification.permission === "granted") await ruf("/api/app/anmelden", { abo: abo.toJSON(), name: /Android/.test(navigator.userAgent) ? "Android" : "Browser" }).catch(() => {});
+    return;
+  }
+  const handy = matchMedia("(pointer: coarse)").matches;
+  if (alsApp() || !handy) { if (Notification.permission !== "denied") appFragen("mitteilungen", "Soll ich mich hier melden, wenn etwas ansteht?", "Ja, gern", () => mitteilungenAn(helfer)); }
+}
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installieren = e;
+  appFragen("installieren", "Leg mich als App auf deinen Startbildschirm.", "Installieren", async () => { installieren.prompt(); await installieren.userChoice; });
+});
+window.addEventListener("appinstalled", () => { appHinweis.hidden = true; });
+appEinrichten();
+// „Sprechen“ aus dem Menü des App-Zeichens: Das Mikrofon geht erst nach einem Tipp an, deshalb steht der Knopf groß da
+if (new URLSearchParams(location.search).has("sprechen")) appFragen("sprechen", "Bereit, wenn du es bist.", "Reden", gStart);
+
+document.addEventListener("click", async (e) => {
+  const kurz = e.target.closest("[data-kurz]");
+  if (kurz) { schicken(kurz.dataset.kurz); return; }
+  const laut = e.target.closest("[data-laut]");
+  if (laut) { if (!laut.disabled) vorlesen(laut); return; }
+  const taste = e.target.closest("[data-taste]");
+  if (!taste || taste.disabled) return;
+  taste.closest(".tasten").querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  try {
+    const v = await ruf("/api/chat/taste", { daten: taste.dataset.taste });
+    melden(v.quittung);
+    kopf.machen("nicken");
+    zeichnen(v);
+  } catch (f) { melden(f.message, true); kopf.machen("schuetteln"); gezeigt = ""; laden(); }
+});
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) laden(); });
+takt();
+</script>
+</body>
+</html>

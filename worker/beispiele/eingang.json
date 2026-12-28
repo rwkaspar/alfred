@@ -1,0 +1,18 @@
+[
+  { "id": "b1", "vor_tagen": 1, "absender": "Stadtwerke Musterstadt <service@stadtwerke-musterstadt.example>", "titel": "Ihre Jahresabrechnung Strom 2026",
+    "text": "Sehr geehrter Herr Mustermann,\n\nanbei erhalten Sie Ihre Jahresabrechnung für Strom. Es ergibt sich eine Nachzahlung von 184,30 Euro. Bitte überweisen Sie den Betrag bis zum 14.12.2026 auf das unten genannte Konto. Ihr neuer Abschlag beträgt ab Januar 92 Euro im Monat.\n\nMit freundlichen Grüßen\nIhre Stadtwerke Musterstadt" },
+  { "id": "b2", "vor_tagen": 0, "absender": "Grundschule Am Beispielpark <sekretariat@gs-beispielpark.example>", "titel": "Elternbrief: Weihnachtsbasteln und Anmeldung Betreuung",
+    "text": "Liebe Eltern,\n\nam Donnerstag, 10.12.2026, findet um 15 Uhr unser Weihnachtsbasteln in der Aula statt. Bitte geben Sie Ihrem Kind eine Schere und Kleber mit.\n\nAußerdem: Die Anmeldung für die Ferienbetreuung im Februar muss bis Freitag, 11.12.2026, im Sekretariat abgegeben werden. Das Formular hängt an.\n\nHerzliche Grüße\nIhr Schulteam" },
+  { "id": "b3", "vor_tagen": 2, "absender": "Paketdienst <noreply@paket.example>", "titel": "Ihre Sendung wurde zugestellt",
+    "text": "Guten Tag,\n\nIhre Sendung 0034 0000 1234 wurde heute um 11:42 Uhr zugestellt. Empfangen von: Nachbar.\n\nVielen Dank, dass Sie mit uns versenden." },
+  { "id": "b4", "vor_tagen": 3, "absender": "Finanzamt Musterstadt", "titel": "Erinnerung an die Abgabe der Umsatzsteuer-Voranmeldung",
+    "text": "Sehr geehrter Herr Mustermann,\n\ndie Umsatzsteuer-Voranmeldung für November 2026 ist bis zum 10.12.2026 elektronisch zu übermitteln. Bei verspäteter Abgabe kann ein Verspätungszuschlag festgesetzt werden.\n\nIhr Finanzamt" },
+  { "id": "b5", "vor_tagen": 6, "absender": "Petra Beispiel <petra@kunde-beispiel.example>", "titel": "Re: Angebot Workshop Januar",
+    "text": "Hallo Herr Mustermann,\n\nvielen Dank für das Angebot. Wir würden den Workshop gern am 19. oder 20. Januar machen. Können Sie mir kurz sagen, welcher Tag bei Ihnen geht? Ich muss den Raum bis Ende der Woche buchen.\n\nViele Grüße\nPetra Beispiel" },
+  { "id": "b6", "vor_tagen": 1, "absender": "Mobilfunk Beispiel <info@mobilfunk.example>", "titel": "Ihre Rechnung für Dezember ist da",
+    "text": "Guten Tag,\n\nIhre Mobilfunkrechnung über 19,99 Euro steht im Kundenportal bereit. Der Betrag wird am 18.12.2026 von Ihrem Konto abgebucht. Sie müssen nichts weiter tun." },
+  { "id": "b7", "vor_tagen": 4, "absender": "Zahnarztpraxis Dr. Muster <praxis@zahnarzt-muster.example>", "titel": "Zeit für Ihre Kontrolle",
+    "text": "Lieber Herr Mustermann,\n\nIhre letzte Kontrolle liegt mehr als ein Jahr zurück. Bitte vereinbaren Sie einen Termin, telefonisch oder über unsere Webseite.\n\nIhr Praxisteam" },
+  { "id": "b8", "vor_tagen": 0, "absender": "Sportverein Musterstadt <vorstand@sv-musterstadt.example>", "titel": "Einladung zur Jahreshauptversammlung",
+    "text": "Liebe Mitglieder,\n\nwir laden herzlich zur Jahreshauptversammlung am 22.01.2027 um 19:30 Uhr im Vereinsheim ein. Tagesordnung: Bericht des Vorstands, Kassenbericht, Wahlen. Anträge bitte bis 08.01.2027 schriftlich an den Vorstand." }
+]

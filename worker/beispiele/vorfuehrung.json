@@ -1,0 +1,17 @@
+{
+  "hinweis": "Konfiguration für eine Vorführung mit erfundenen Daten. BEISPIEL ist firma oder zuhause.",
+  "mcpServers": { "beispiel": { "command": "node", "args": ["--experimental-strip-types", "--no-warnings", "/app/beispiele/mcp-vorfuehrung.ts", "${BEISPIEL}"] } },
+  "quellen": [
+    { "name": "mail", "art": "eingang", "server": "beispiel", "erstlauf_tage": 30, "auswerten_tage": 30,
+      "liste": { "tool": "mails", "args": { "seit": "{seit}" }, "eintraege": "eintraege", "id": "id" },
+      "lesen": { "tool": "lesen", "args": { "id": "{id}" } },
+      "felder": { "titel": "titel", "absender": "absender", "datum": "datum", "text": "text" } },
+    { "name": "paperless", "art": "eingang", "server": "beispiel", "erstlauf_tage": 400, "auswerten_tage": 7,
+      "liste": { "tool": "dokumente", "args": { "seit": "{seit}" }, "eintraege": "eintraege", "id": "id" },
+      "lesen": { "tool": "lesen", "args": { "id": "{id}" } },
+      "felder": { "titel": "titel", "absender": "absender", "datum": "datum", "text": "text" } },
+    { "name": "kalender", "art": "termine", "server": "beispiel",
+      "liste": { "tool": "termine", "args": { "von": "{von}", "bis": "{bis}" }, "eintraege": "termine" },
+      "felder": { "titel": "titel", "beginn": "beginn", "ende": "ende", "ort": "ort" } }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "hinweis": "Testkonfiguration mit dem Beispiel-Server. Benutzen: ALFRED_KONFIG=/app/beispiele/alfred.test.json",
+  "mcpServers": { "beispiel": { "command": "node", "args": ["/app/beispiele/mcp-beispiel.ts"] } },
+  "quellen": [
+    {
+      "name": "beispiel", "art": "eingang", "server": "beispiel", "erstlauf_tage": 30,
+      "liste": { "tool": "liste", "args": { "seit": "{seit}" }, "eintraege": "eingaenge", "id": "id", "blaettern": { "arg": "ab", "naechste": "weiter" } },
+      "ausfiltern": { "werbung": { "nur_werbung": true } },
+      "lesen": { "tool": "lesen", "args": { "id": "{id}" } },
+      "felder": { "titel": "betreff", "absender": "von", "datum": "am", "text": "inhalt" },
+      "link": "https://beispiel.example/eingang/{id}"
+    }
+  ]
+}

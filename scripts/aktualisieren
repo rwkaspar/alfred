@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Hält ein aufgespieltes Alfred aktuell: nachsehen, Unterschrift prüfen, sichern, bauen, umschalten, prüfen. Geht etwas schief, läuft
+# danach wieder die alte Fassung. Was dabei herauskam, liest Alfred aus ~/.config/alfred/aktualisiert.json und sagt es in einem Satz.
+#   scripts/aktualisieren           jetzt nachsehen und aktualisieren
+#   scripts/aktualisieren nachts    dasselbe, aber nur mit ALFRED_UPDATES=an (ruft scripts/nachts auf)
+#   scripts/aktualisieren einsetzen <neuer Ordner> <Ziel>    für scripts/installieren.sh
+# Die Datenbank wird nie zurückgedreht: Änderungen dort kommen nur dazu, die alte Fassung kommt damit zurecht.
+set -euo pipefail
+hier="$(cd "$(dirname "$0")/.." && pwd)"
+zugaenge="$HOME/.config/alfred/env"
+wert() { { grep -E "^$1=" "$zugaenge" 2>/dev/null || true; } | tail -1 | cut -d= -f2- | sed "s/^'\(.*\)'$/\1/"; }
+aus_json() { sed -n "s/.*\"$1\":\"\{0,1\}\([^\",}]*\).*/\1/p" "$2"; }
+satz() { sed -n 's/.*"was":"\([^"]*\)".*/\1/p' "$1"; }
+fassung_in() { sed -n "s/^$2=//p" "$1/FASSUNG" 2>/dev/null || true; }
+bericht() { # ok fassung satz
+  local d="$HOME/.config/alfred/aktualisiert.json"
+  printf '{"zeit":"%s","ok":%s,"fassung":"%s","was":"%s"}\n' "$(date -Is)" "$1" "$2" "${3//[\"\\]/}" > "$d.neu"; chmod 644 "$d.neu"; mv "$d.neu" "$d"
+}
+
+laeuft() { # Ordner, Fassung: antwortet Alfred, und ist es wirklich die neue?
+  local i
+  for i in $(seq 90); do
+    if curl -fsS -m 3 http://127.0.0.1:3098/gesund >/dev/null 2>&1 && [ "$("$1/scripts/dc" exec -T worker printenv ALFRED_FASSUNG 2>/dev/null | tr -d '\r')" = "$2" ]; then
+      sleep 5; curl -fsS -m 3 http://127.0.0.1:3098/gesund >/dev/null 2>&1 && return 0      # nicht nur kurz da und dann abgestürzt
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+einsetzen() { # neuer Ordner, Ziel
+  local neu="$1" ziel="$2" fassung vorher
+  fassung="$(fassung_in "$neu" alfred)"; vorher="$ziel.vorher"
+  [ -n "$fassung" ] || { echo "Im neuen Ordner fehlt die Fassung." >&2; return 1; }
+  [ ! -e "$ziel/.git" ] || { echo "$ziel ist ein Stand aus Git. Den fasse ich nicht an." >&2; return 1; }
+  [ ! -e "$ziel" ] || [ -f "$ziel/compose.yaml" ] || { echo "$ziel gibt es schon, und es ist kein Alfred. Mit ALFRED_ZIEL=… nimmst du einen anderen Ordner." >&2; return 1; }
+  # Erst bauen, solange das alte noch läuft: So ist Alfred nur für ein paar Sekunden weg
+  "$neu/scripts/dc" build --quiet || { echo "Das Bauen ging nicht." >&2; return 1; }
+  rm -rf "$ziel.neu"; cp -a "$neu" "$ziel.neu"
+  if [ -e "$ziel" ]; then rm -rf "$vorher"; mv "$ziel" "$vorher"; fi
+  mv "$ziel.neu" "$ziel"
+  # Erst Alfred selbst, dann alles andere: Hören, Sprechen und Suchen sind beim ersten Mal über 4 GB, darauf soll niemand warten
+  if "$ziel/scripts/dc" up -d --quiet-pull db worker && laeuft "$ziel" "$fassung"; then
+    if [ -n "${ALFRED_HINTERGRUND:-}" ]; then
+      nohup "$ziel/scripts/dc" up -d --quiet-pull --remove-orphans > "$HOME/.config/alfred/nachladen.log" 2>&1 < /dev/null &
+    else "$ziel/scripts/dc" up -d --quiet-pull --remove-orphans || echo "Alfred läuft, aber nicht alles ließ sich laden. Nachholen: $ziel/scripts/dc up -d" >&2; fi
+    # Die Suche liest ihre Einstellungen nur beim Start
+    if [ -e "$vorher" ] && ! cmp -s "$vorher/suche/settings.yml" "$ziel/suche/settings.yml"; then "$ziel/scripts/dc" restart suche >/dev/null 2>&1 || true; fi
+    docker image prune -f --filter label=com.docker.compose.project=alfred >/dev/null 2>&1 || true
+    return 0
+  fi
+  "$ziel/scripts/dc" logs --tail 30 worker >&2 || true
+  if [ -e "$vorher" ]; then
+    echo "Die neue Fassung läuft nicht. Ich nehme wieder die alte." >&2
+    rm -rf "$ziel"; mv "$vorher" "$ziel"
+    "$ziel/scripts/dc" build --quiet && "$ziel/scripts/dc" up -d || true
+  fi
+  return 1
+}
+
+if [ "${1:-}" = einsetzen ]; then einsetzen "${2:?neuer Ordner fehlt}" "${3:?Ziel fehlt}"; exit; fi
+
+[ ! -e "$hier/.git" ] || { echo "Dieses Alfred kommt aus Git und aktualisiert sich nicht selbst."; exit 0; }
+if [ "${1:-}" = nachts ] && [ "$(wert ALFRED_UPDATES)" != an ]; then echo "Automatische Updates sind aus (ALFRED_UPDATES)."; exit 0; fi
+quelle="${ALFRED_QUELLE:-$(wert ALFRED_QUELLE)}"; quelle="${quelle:-https://github.com/NeoTactIQ/alfred/releases/latest/download}"
+
+(
+  flock -n 9 || { echo "Es läuft schon ein Update."; exit 0; }
+  a="$(mktemp -d)"; trap 'rm -rf "$a"' EXIT
+  curl -fsSL -m 60 "$quelle/aktuell.json" -o "$a/aktuell.json" && curl -fsSL -m 60 "$quelle/aktuell.sig" -o "$a/aktuell.sig" || { echo "Unter $quelle ist gerade nichts zu holen."; exit 0; }
+  if ! openssl pkeyutl -verify -pubin -inkey "$hier/scripts/paket.pub" -rawin -in "$a/aktuell.json" -sigfile "$a/aktuell.sig" >/dev/null 2>&1; then
+    echo "Die Unterschrift stimmt nicht. Ich spiele nichts ein." >&2; bericht false "" "die Unterschrift stimmte nicht"; exit 1
+  fi
+  fassung="$(aus_json fassung "$a/aktuell.json")"; zeit="$(aus_json zeit "$a/aktuell.json")"; jetzt="$(fassung_in "$hier" zeit)"
+  # Nur vorwärts: Ein altes, echt unterschriebenes Paket unterzuschieben bringt nichts
+  if [ "$zeit" -le "${jetzt:-0}" ]; then echo "Alles aktuell ($(fassung_in "$hier" alfred))."; exit 0; fi
+  # Diese Fassung ist hier schon einmal gescheitert: nicht jede Nacht wieder versuchen
+  if [ "${1:-}" = nachts ] && grep -q "\"ok\":false,\"fassung\":\"$fassung\"" "$HOME/.config/alfred/aktualisiert.json" 2>/dev/null; then echo "$fassung lief hier nicht. Ich warte auf die nächste."; exit 0; fi
+  echo "Neu: $fassung"
+  [ "$(df -Pk "$hier" | awk 'NR==2 {print int($4/1048576)}')" -ge 3 ] || { bericht false "$fassung" "auf dem Rechner ist zu wenig Platz"; echo "Zu wenig Platz (3 GB müssen frei sein)." >&2; exit 1; }
+  datei="$(aus_json datei "$a/aktuell.json")"; case "$datei" in */*|"") exit 1;; esac
+  curl -fsSL -m 600 "$quelle/$datei" -o "$a/paket.tar.gz"
+  echo "$(aus_json sha256 "$a/aktuell.json")  $a/paket.tar.gz" | sha256sum -c --quiet - || { bericht false "" "das Paket kam beschädigt an"; exit 1; }
+  tar -xzf "$a/paket.tar.gz" -C "$a"
+  "$hier/scripts/sichern" || { bericht false "$fassung" "die Sicherung davor ging nicht"; exit 1; }
+  if einsetzen "$a/alfred" "$hier"; then bericht true "$fassung" "$(satz "$a/aktuell.json")"; echo "Alfred läuft jetzt mit $fassung."
+  else bericht false "$fassung" "die neue Fassung lief hier nicht"; exit 1; fi
+) 9> "$HOME/.config/alfred/.aktualisieren.schloss"

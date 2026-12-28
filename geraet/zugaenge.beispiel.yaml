@@ -1,0 +1,12 @@
+# Muster für ~/.config/alfred/geraet-zugaenge.yaml (Rechte 600). Derselbe Aufbau wie die „Secrets“ von ESPHome.
+
+wifi_ssid: 'Name des WLANs'
+wifi_password: 'Schlüssel des WLANs'
+
+# Passwort, mit dem neue Software auf das Gerät darf. Es muss zu dem passen, das gerade auf dem Gerät gilt.
+ota_password: 'ein langes Passwort'
+
+# Wahlweise ein zweites WLAN im selben Heimnetz. Das Gerät nimmt das, das bei ihm stärker ankommt.
+# Ohne wifi_password_2 gilt für beide derselbe Schlüssel.
+# wifi_ssid_2: 'Name des zweiten WLANs'
+# wifi_password_2: 'Schlüssel des zweiten WLANs'

@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Alfred einrichten</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23080b12%22/%3E%3Cpath fill=%22%23f2a541%22 transform=%22translate(-47.300 -83.387) scale(0.15488)%22 d=%22M381.4 819.6C377.6 817.2 375.1 812.7 372.1 802.7C361.5 768.1 360.8 722.2 370.5 689.1C375.8 671.1 380.2 667.2 392.6 669.8C420.2 675.5 457.4 694.3 483.2 715.7C487.2 718.9 486.8 718.8 491.1 716.5C496.4 713.7 500.4 713.0 512.0 713.0C523.6 713.0 527.6 713.7 532.9 716.5C537.2 718.8 536.8 718.9 540.8 715.7C566.6 694.3 603.8 675.5 631.4 669.8C643.8 667.2 648.2 671.1 653.5 689.1C663.2 722.2 662.5 768.1 651.9 802.7C646.6 820.1 642.1 823.3 628.5 819.7C601.5 812.6 570.4 796.3 545.2 776.0C541.1 772.7 537.6 770.0 537.4 770.0C537.3 770.0 535.9 770.8 534.5 771.8C528.5 775.9 523.8 777.0 512.0 777.0C500.2 777.0 495.5 775.9 489.5 771.8C488.1 770.8 486.7 770.0 486.6 770.0C486.4 770.0 482.9 772.7 478.8 776.0C456.5 793.9 428.8 809.2 404.2 817.2C391.2 821.4 385.3 822.0 381.4 819.6Z%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --nacht: #080b12; --nacht-2: #0f131d; --nacht-3: #1a2030; --elfenbein: #f4eee2; --nebel: #a4a8b5;
+    --sonne: #f2a541; --sonne-2: #f8c773; --gruen: #6fcfa6; --glut: #f08a6a; --rand: rgba(255,255,255,.09);
+    --serif: "Alfred Emoji", "Instrument Serif", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --mono: "Alfred Emoji", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--nacht); color: var(--elfenbein); font: 17px/1.55 "Alfred Emoji", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(110% 60% at 70% 0%, #141a2b 0%, var(--nacht) 62%) no-repeat; }
+  main { max-width: 43rem; margin: 0 auto; padding: 1.5rem 1.15rem 5rem; }
+  a { color: var(--sonne-2); text-underline-offset: 3px; }
+  .kopf { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-family: var(--mono); font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--nebel); }
+  .marke { font-family: var(--serif); font-size: 1.5rem; letter-spacing: 0; text-transform: none; color: var(--elfenbein); white-space: nowrap; }
+  .kopf span:last-child { text-align: right; }
+  .marke i { display: inline-block; width: .34em; height: .34em; margin: 0 .06em; border-radius: 50%; background: var(--sonne); }
+  h1 { margin: 2.6rem 0 0; font: 400 clamp(2.5rem, 9vw, 3.9rem)/1 var(--serif); letter-spacing: -.01em; }
+  h1 em { color: var(--sonne); }
+  .vorspann { margin: 1.1rem 0 0; max-width: 34rem; color: var(--nebel); }
+  .weg { display: flex; gap: .5rem; margin: 1.6rem 0 0; padding: 0; list-style: none; font-family: var(--mono); font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--nebel); flex-wrap: wrap; }
+  .weg li { display: flex; align-items: center; gap: .45rem; padding: .35rem .7rem; border: 1px solid var(--rand); border-radius: 99px; }
+  .weg li::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--nacht-3); box-shadow: 0 0 0 1px var(--rand); }
+  .weg li.da { color: var(--elfenbein); } .weg li.da::before { background: var(--gruen); box-shadow: none; }
+
+  .karten { margin: 1.6rem 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+  .karte { border: 1px solid var(--rand); border-radius: 1.2rem; background: linear-gradient(to bottom, rgba(255,255,255,.035), rgba(255,255,255,.012)); padding: 1.15rem 1.15rem 1.25rem; }
+  .karte.dran { border-color: rgba(242,165,65,.55); box-shadow: 0 0 0 1px rgba(242,165,65,.18), 0 22px 60px -30px rgba(242,165,65,.45); }
+  .karte.da { background: rgba(111,207,166,.05); border-color: rgba(111,207,166,.28); }
+  .titel { display: flex; align-items: center; gap: .8rem; }
+  .nr { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 1px solid var(--rand); font: 1.25rem/1 var(--serif); color: var(--nebel); }
+  .dran .nr { border-color: var(--sonne); color: var(--sonne); }
+  .da .nr { border-color: transparent; background: var(--gruen); color: var(--nacht); font: 700 1rem/1 system-ui; }
+  h2 { margin: 0; font: 400 1.65rem/1.1 var(--serif); }
+  .wofuer { margin: .1rem 0 0; font-size: .86rem; color: var(--nebel); }
+  .inhalt { margin-top: 1rem; }
+  ol.schritte { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  ol.schritte li { counter-increment: s; position: relative; padding-left: 1.9rem; color: #d9d4c9; overflow-wrap: anywhere; }
+  ol.schritte li::before { content: counter(s); position: absolute; left: 0; top: .12rem; width: 1.3rem; height: 1.3rem; display: grid; place-items: center; border-radius: 50%; background: var(--nacht-3); font: .72rem/1 var(--mono); color: var(--nebel); }
+  code { font-family: var(--mono); font-size: .88em; padding: .08em .38em; border-radius: .35em; background: var(--nacht-3); color: var(--elfenbein); }
+  form { margin-top: 1rem; display: grid; gap: .7rem; }
+  label { display: grid; gap: .3rem; font-size: .8rem; color: var(--nebel); }
+  input { width: 100%; min-height: 2.9rem; padding: .6rem .8rem; border-radius: .7rem; border: 1px solid rgba(255,255,255,.16); background: var(--nacht); color: var(--elfenbein); font: 1rem var(--mono); }
+  select { width: 100%; min-height: 2.9rem; padding: .6rem .8rem; border-radius: .7rem; border: 1px solid rgba(255,255,255,.16); background: var(--nacht); color: var(--elfenbein); font: 1rem "Alfred Emoji", system-ui, sans-serif; }
+  input::placeholder { color: #5f6472; }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--sonne); outline-offset: 2px; }
+  .zeile { display: flex; gap: .5rem; align-items: stretch; }
+  .zeile input { flex: 1; min-width: 0; }
+  button, a.knopf { min-height: 2.9rem; padding: .6rem 1.15rem; border: 0; border-radius: 99px; background: var(--sonne); color: var(--nacht); font: 600 .98rem "Alfred Emoji", system-ui, sans-serif; cursor: pointer; }
+  a.knopf { display: inline-flex; align-items: center; text-decoration: none; }
+  button:hover, a.knopf:hover { background: var(--sonne-2); }
+  button[disabled] { opacity: .6; cursor: progress; }
+  button.still { background: transparent; color: var(--elfenbein); border: 1px solid rgba(255,255,255,.2); font-weight: 500; }
+  button.still:hover { background: rgba(255,255,255,.06); }
+  button.klein { min-height: 2.9rem; padding: .4rem .85rem; font-size: .85rem; }
+  .knoepfe { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
+  .meldung { margin: .9rem 0 0; padding: .7rem .85rem; border-radius: .7rem; font-size: .93rem; }
+  .meldung.gut { background: rgba(111,207,166,.1); color: var(--gruen); }
+  .meldung.schlecht { background: rgba(240,138,106,.1); color: var(--glut); }
+  .meldung a { color: inherit; overflow-wrap: anywhere; }
+  .klar { margin: .75rem 0 0; color: #d9d4c9; }
+  .klar b { color: var(--elfenbein); font-weight: 600; }
+  .leise { margin: .7rem 0 0; font-size: .84rem; color: var(--nebel); }
+  .merkliste { list-style: none; margin: .2rem 0 0; padding: 0; }
+  .merkliste li { display: flex; align-items: center; gap: .8rem; padding: .55rem 0; border-top: 1px solid rgba(255,255,255,.08); }
+  .merkliste li:first-child { border-top: 0; }
+  .merkliste .satz { flex: 1; min-width: 0; }
+  .merkliste small { display: block; margin-top: .15rem; font-size: .78rem; color: var(--nebel); }
+  ul.punkte { margin: .75rem 0 0; padding-left: 1.2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; color: #d9d4c9; }
+  .warten { display: flex; align-items: center; gap: .6rem; margin-top: .9rem; color: var(--sonne-2); }
+  .warten::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--sonne); animation: puls 1.4s ease-in-out infinite; }
+  @keyframes puls { 50% { opacity: .25; transform: scale(.7); } }
+  .fertig { margin-top: 1.2rem; padding: 1.2rem; border-radius: 1.2rem; background: linear-gradient(120deg, rgba(242,165,65,.2), rgba(207,95,57,.1)); border: 1px solid rgba(242,165,65,.4); }
+  .fertig h2 { font-size: 1.9rem; }
+  .fertig p { margin: .4rem 0 0; color: #e7dfd0; }
+  h3 { margin: 2.6rem 0 .7rem; font: .72rem var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--nebel); }
+  ul.laeufe { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rand); }
+  ul.laeufe li { display: grid; grid-template-columns: 6.4rem 1fr; gap: .2rem .8rem; padding: .6rem 0; border-bottom: 1px solid var(--rand); font-size: .92rem; }
+  ul.laeufe .um { font-family: var(--mono); font-size: .8rem; color: var(--nebel); padding-top: .12rem; }
+  ul.laeufe .schief { color: var(--glut); }
+  details { margin-top: 2.2rem; font-size: .88rem; color: var(--nebel); }
+  details summary { cursor: pointer; color: var(--elfenbein); }
+  details p { margin: .6rem 0 0; }
+  .ausfall { margin-top: 1.2rem; padding: .8rem 1rem; border-radius: .8rem; background: rgba(240,138,106,.1); color: var(--glut); }
+  .wahl { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1rem; }
+  .person p { margin: .8rem 0 .4rem; }
+  .wahl button { min-height: 2.6rem; padding: .35rem .95rem; background: transparent; color: var(--nebel); border: 1px solid rgba(255,255,255,.18); font: 500 .9rem "Alfred Emoji", system-ui, sans-serif; }
+  .wahl button:hover { background: rgba(255,255,255,.06); }
+  .wahl button[aria-pressed="true"] { background: var(--elfenbein); color: var(--nacht); border-color: var(--elfenbein); }
+  .block + .block { margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid var(--rand); }
+  .block > .klar:first-child { margin-top: 0; }
+  ul.liste { margin: .7rem 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  ul.liste li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .3rem .3rem .3rem .8rem; border: 1px solid var(--rand); border-radius: .7rem; font: .86rem var(--mono); }
+  ul.liste li span { min-width: 0; overflow-wrap: anywhere; }
+  ul.liste li button { flex: none; min-height: 2.6rem; }
+  label.haken { display: flex; align-items: center; gap: .7rem; min-height: 2.9rem; padding: .3rem .8rem; border: 1px solid var(--rand); border-radius: .7rem; font-size: 1rem; color: var(--elfenbein); cursor: pointer; overflow-wrap: anywhere; }
+  label.haken input { flex: none; width: 1.3rem; height: 1.3rem; min-height: 0; padding: 0; accent-color: var(--sonne); }
+  form .knoepfe { margin-top: .3rem; }
+  .zeiten { align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
+  .zeiten label.haken { flex: 1 1 13rem; }
+  .zeiten label:not(.haken) { display: flex; align-items: center; gap: .4rem; flex: none; }
+  .zeiten input[type=time] { flex: none; width: 9rem; }
+  label.fliess { display: block; line-height: 2.7; font-size: .9rem; }
+  label.fliess input { display: inline-block; width: 5rem; margin: 0 .3rem; }
+  @media (max-width: 30rem) { .zeile:not(.zeiten) { flex-direction: column; } }
+  @media (prefers-reduced-motion: reduce) { .warten::before { animation: none; } }
+  form.namensfeld { margin: 0 0 1.6rem; }
+  form.namensfeld label { display: block; font-size: .95rem; margin-bottom: .4rem; }
+  form.namensfeld .zeile { display: flex; gap: .6rem; }
+  form.namensfeld input { flex: 1 1 auto; max-width: 18rem; }
+  .figurwahl { margin: 0 0 1.6rem; }
+  .figurwahl > span { display: block; font-size: .95rem; margin-bottom: .5rem; }
+  .figurwahl .figuren { display: flex; gap: .8rem; flex-wrap: wrap; }
+  .figurwahl button { display: grid; justify-items: center; gap: .35rem; min-height: 0; padding: .55rem .9rem .6rem; border-radius: 1rem;
+    background: transparent; color: var(--nebel); border: 1px solid rgba(255,255,255,.18); font: 500 .9rem system-ui, sans-serif; }
+  .figurwahl button:hover { background: rgba(255,255,255,.06); }
+  .figurwahl button[aria-pressed="true"] { border-color: var(--sonne); color: var(--elfenbein); background: rgba(242,165,65,.1); }
+  .figurwahl .bild { width: 4.6rem; height: 4.6rem; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kopf">
+    <span class="marke">alfre<i></i>de</span>
+    <span>Alfred einrichten · nur im Heimnetz</span>
+  </div>
+
+  <h1>Drei Zugänge. <em>Dann läuft Alfred.</em></h1>
+  <p class="vorspann">Alles bleibt auf deinem Rechner zu Hause. Was du hier einträgst, wird geprüft und gespeichert, aber nie wieder angezeigt.</p>
+
+  <ul class="weg" id="weg" aria-label="Fortschritt"></ul>
+  <div id="ausfall" class="ausfall" hidden>Alfred antwortet gerade nicht. Ich versuche es weiter.</div>
+
+  <form class="namensfeld" data-name>
+    <label for="name">Wie soll {{dein Assistent}} heißen?</label>
+    <div class="zeile"><input id="name" name="name" maxlength="24" autocomplete="off" placeholder="Alfred"><button>Speichern</button></div>
+    <p class="leise" id="name-meldung" role="status">So stellt {{er}} sich vor, in Telegram, am Sprachgerät und hier. Das Weckwort am Gerät bleibt „__WECKWORT__“.</p>
+  </form>
+
+  <div class="figurwahl" role="group" aria-labelledby="figur-frage">
+    <span id="figur-frage">Wie soll {{dein Assistent}} aussehen?</span>
+    <div class="figuren">
+      <button type="button" data-figur="herr" aria-pressed="false"><span class="bild"></span>Herr</button>
+      <button type="button" data-figur="dame" aria-pressed="false"><span class="bild"></span>Dame</button>
+    </div>
+    <p class="leise" id="figur-meldung" role="status">So steht die Figur auf dem Brett und im Chat.</p>
+  </div>
+
+  <ol class="karten">
+    <li class="karte" id="wir"></li>
+  </ol>
+
+  <ol class="karten">
+    <li class="karte" id="ki"></li>
+  </ol>
+
+  <ol class="karten">
+    <li class="karte" id="telegram"></li>
+    <li class="karte" id="mail"></li>
+    <li class="karte" id="kalender"></li>
+  </ol>
+
+  <section class="fertig" id="fertig" hidden></section>
+
+  <h3>Alfred für unterwegs</h3>
+  <ol class="karten">
+    <li class="karte" id="app"></li>
+  </ol>
+
+  <h3>Weitere Quellen, wenn du magst</h3>
+  <ol class="karten">
+    <li class="karte" id="aufgaben"></li>
+    <li class="karte" id="haushalt"></li>
+    <li class="karte" id="paperless"></li>
+  </ol>
+
+  <h3>Deine Geräte</h3>
+  <ol class="karten">
+    <li class="karte" id="geraete"></li>
+  </ol>
+
+  <div id="brett-teil">
+  <h3>Das Brett an der Wand</h3>
+  <ol class="karten">
+    <li class="karte" id="anzeige"></li>
+  </ol>
+  </div>
+
+  <h3>Sprechen und Zuhören</h3>
+  <ol class="karten">
+    <li class="karte" id="sprache"></li>
+  </ol>
+
+  <h3>Am Rechner</h3>
+  <ol class="karten">
+    <li class="karte" id="rechner"></li>
+  </ol>
+
+  <h3>Was Alfred über dich weiß</h3>
+  <ol class="karten">
+    <li class="karte" id="gedaechtnis"></li>
+    <li class="karte" id="sicherung"></li>
+  </ol>
+
+  <h3>Was Alfred zuletzt getan hat</h3>
+  <ul class="laeufe" id="laeufe"><li><span class="um">–</span><span>Noch nichts.</span></li></ul>
+
+  <details>
+    <summary>Für Agenten wie Hermes oder moltbot</summary>
+    <p>Alfred hat einen eigenen MCP-Server. Ein Agent kann darüber fragen, was heute dran ist, Dinge abhaken, Notizen festhalten und Fragen an deine Unterlagen stellen. Die Mails selbst bekommt er nicht.</p>
+    <p>Adresse: <code id="mcp"></code><br>Der Agent weist sich mit einem Token aus (<code>Authorization: Bearer …</code>). Er steht auf diesem Rechner in <code>~/.config/alfred/env</code> unter <code>ALFRED_MCP_TOKEN</code>.</p>
+  </details>
+</main>
+
+<!--FIGUR-->
+<script>
+"use strict";
+const $ = (s, el) => (el || document).querySelector(s);
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (z) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[z]));
+/** Text entschärfen und Adressen darin anklickbar machen. Ein Satzzeichen am Ende gehört nicht zur Adresse. */
+const mitLinks = (t) => esc(t).replace(/https:\/\/[^\s<]+/g, (ganz) => {
+  const ende = (ganz.match(/[.,;:)]+$/) || [""])[0];
+  const u = ganz.slice(0, ganz.length - ende.length);
+  const name = u.replace(/^https:\/\//, "");
+  return `<a href="${u}" target="_blank" rel="noopener noreferrer">${name.length > 56 ? name.slice(0, 53) + "…" : name}</a>${ende}`;
+});
+const NAMEN = { ki: "Die KI", app: "Auf dem Handy", sicherung: "Sicherung und Updates", geraete: "Was steht bei dir?", wir: "Wer bist du?", telegram: "Nachrichten", mail: "Mail", kalender: "Kalender", aufgaben: "Aufgabenliste", haushalt: "Haushalt", paperless: "Dokumente", anzeige: "Display", sprache: "Sprache", gedaechtnis: "Gedächtnis", rechner: "Am Rechner" };
+const TRENNEN = { haushalt: "Die Haushaltstabelle", telegram: "Telegram", mail: "Das Postfach", google: "Google Kalender", caldav: "Das Kalender-Konto", aufgaben: "Die Anmeldung bei Google (Aufgaben und Kalender aus deinem Konto)", paperless: "Paperless" };
+const WOFUER = {
+  ki: "Alfred denkt mit einem Modell, das bei dir zu Hause rechnet. Es braucht einen Rechner mit Ollama, das kann derselbe sein.",
+  app: "Alfred als App: schreiben, reden und Mitteilungen bekommen, auch unterwegs.",
+  sicherung: "Jede Nacht eine Kopie von allem, was Alfred weiß. Danach sieht {{er}} nach, ob es eine neue Fassung gibt.",
+  wir: "Damit Alfred dich beim Namen nennt und weiß, wessen Post wessen ist: Ein Brief an dein Kind geht dich an, einer nur für deine Partnerin nicht.",
+  telegram: "Hier schreibt dir Alfred, und hier schreibst du {{ihm}}.",
+  mail: "Alfred liest mit, was in deinem Postfach ankommt.",
+  kalender: "Damit die Termine in der Morgennachricht stehen. Alfred liest nur die Kalender, die du freigibst.",
+  aufgaben: "Was du in Google Tasks notierst, sortiert Alfred mit ein. Abhaken kannst du hier wie dort.",
+  haushalt: "Wer bei euch was im Haushalt macht, aus einer Google-Tabelle. Was bei dir dran ist, legt Alfred aufs Brett.",
+  paperless: "Briefe und Rechnungen aus Paperless. Alfred macht Aufgaben daraus und findet sie, wenn du fragst. Anhänge aus Mails, die man aufhebt, legt {{er}} dort ab.",
+  anzeige: "Ein Display im Heimnetz zeigt das Fokusbrett den ganzen Tag. Hier stellst du ein, wann es an ist.",
+  sprache: "Alfred versteht, was du {{ihm}} sagst, und liest dir {{seine}} Antworten vor. Beides rechnet hier im Haus.",
+  geraete: "Alfred geht ohne beides. Sag, was du hast, dann zeigt diese Seite nur das.",
+  gedaechtnis: "Was du Alfred sagst oder schreibst, weiß {{er}} danach. Hier steht, was {{er}} sich gemerkt hat, und du kannst es wieder löschen.",
+  rechner: "Alfred merkt, wann du am Rechner arbeitest. {{Er}} erinnert an kurze Pausen, die Haltung und etwas zu trinken und sagt dir abends, wie der Tag war.",
+};
+// Die Vorstellung: was getippt ist, bevor es gespeichert wird
+const wirWahl = {};          // Name → "erwachsen", "kind" oder "" (wohnt nicht hier)
+const wirDazu = [];          // von Hand dazugeschriebene Namen
+let wirAendern = false;
+let befehl = "";             // der Befehl zum Verbinden eines Rechners: nur bis die Seite neu lädt, der Schlüssel steht nirgends sonst
+let befehlFuer = 0;          // für welches Gerät der Befehl gilt
+let stand = null;
+let anbieter = null;         // Anbieter zur Auswahl, aus /api/anbieter
+const wahl = {};             // gewählter Anbieter je Karte
+const gezeigt = {};          // Zustand je Karte, der gerade auf der Seite steht
+const meldung = {};          // letzte Rückmeldung je Karte: { text, gut }
+const beschaeftigt = {};     // Karte prüft gerade
+let kiFund = null;           // was auf dem KI-Rechner liegt, nach dem Nachsehen
+let kiAendern = false;
+
+async function ruf(pfad, daten) {
+  const r = await fetch(pfad, daten === undefined ? { cache: "no-store" }
+    : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(daten) });
+  const j = await r.json().catch(() => ({ fehler: "Alfred hat nicht geantwortet." }));
+  if (!r.ok) throw new Error(j.fehler || "Das hat nicht geklappt.");
+  return j;
+}
+
+// ── Was in den Karten steht ────────────────────────────────────────────────
+
+const zustand = {
+  ki: (s) => JSON.stringify([s.ki, kiFund, kiAendern]),
+  app: (s) => JSON.stringify(s.app),
+  sicherung: (s) => JSON.stringify(s.sicherung),
+  wir: (s) => JSON.stringify([s.wir, wirWahl, wirDazu, wirAendern]),
+  telegram: (s) => s.telegram.da ? "da" : !s.telegram.token ? "leer" : s.telegram.kandidat ? "kandidat:" + s.telegram.kandidat.name : "warten",
+  mail: (s) => s.mail.da ? "da" : "leer:" + (wahl.mail || ""),
+  kalender: (s) => JSON.stringify(s.kalender) + (wahl.kalender || ""),
+  aufgaben: (s) => JSON.stringify({ ...s.aufgaben, eingelesen: 0 }),
+  paperless: (s) => JSON.stringify({ ...s.paperless, eingelesen: 0 }),
+  haushalt: (s) => JSON.stringify({ h: s.haushalt, link: s.aufgaben.link, nachholen: s.aufgaben.nachholen }),
+  anzeige: (s) => JSON.stringify(s.anzeige),
+  sprache: (s) => JSON.stringify(s.sprache) + JSON.stringify(s.geraete),
+  geraete: (s) => JSON.stringify(s.geraete),
+  gedaechtnis: (s) => JSON.stringify(s.gedaechtnis),
+  rechner: (s) => JSON.stringify(s.rechner) + "|" + befehl,
+};
+
+const feld = (name, titel, mehr) => `<label>${esc(titel)}
+          <input name="${name}" autocomplete="off" autocapitalize="none" spellcheck="false" required ${mehr || 'type="text"'}>
+        </label>`;
+const schritte = (liste, mehr) => `<ol class="schritte">${liste.map((t) => `<li>${mitLinks(t)}</li>`).join("")}${mehr || ""}</ol>`;
+const auswahl = (liste, a) => liste.length < 2 ? "" : `<div class="wahl" role="group" aria-label="Anbieter">${liste.map((x) =>
+  `<button type="button" data-wahl="${esc(x.id)}" aria-pressed="${x.id === a.id}">${esc(x.name)}</button>`).join("")}</div>`;
+const heuteText = (n) => n === 0 ? "Heute steht nichts drin." : n === 1 ? "Heute steht ein Termin drin." : `Heute stehen ${n} Termine drin.`;
+const dienstkonto = (k) => `<div class="zeile" style="margin-top:.5rem">
+            <input id="dienstkonto" readonly value="${esc(k.dienstkonto || "Das Dienstkonto fehlt auf diesem Rechner.")}" aria-label="Adresse des Dienstkontos">
+            <button type="button" class="still klein" data-kopieren>Kopieren</button>
+          </div>`;
+
+const ROLLEN = [["erwachsen", "Erwachsen"], ["kind", "Kind"], ["", "Wohnt nicht hier"]];
+const wirPersonen = (w) => [...w.personen, ...wirDazu.filter((n) => !w.personen.some((p) => p.name === n)).map((name) => ({ name, rolle: "erwachsen", woher: "" }))];
+const wirRolle = (p) => p.name in wirWahl ? wirWahl[p.name] : p.rolle;
+const inhalt = {
+  ki(s) {
+    const k = s.ki, holt = k.holt && !k.holt.fehler && k.holt.prozent < 100;
+    const laedt = holt ? `<p class="warten" role="status">${esc(k.holt.modell)} wird geladen: ${k.holt.prozent} %. Das dauert je nach Leitung eine Weile, du kannst inzwischen weitermachen.</p>`
+      : k.holt && k.holt.fehler ? `<p class="meldung schlecht">Das Laden ging nicht: ${esc(k.holt.fehler)}.</p>` : "";
+    if (k.da && !kiAendern) return `
+      <p class="klar">${k.erreichbar ? "Alfred denkt" : "Gerade nicht erreichbar: Alfred denkt"} mit <b>${esc(k.modell)}</b> auf ${esc(k.adresse)}.</p>${laedt}
+      <div class="knoepfe"><button type="button" class="still" data-ki-aendern>Ändern</button></div>`;
+    const suche = `
+      <form data-tun="ki-pruefen">
+        <label>Adresse des Rechners mit Ollama
+          <input name="adresse" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="leer = dieser Rechner" value="${esc(kiFund ? kiFund.adresse.replace(/^https?:\/\//, "") : "")}">
+        </label>
+        <div class="knoepfe"><button>Nachsehen</button>${k.da ? ` <button type="button" class="still" data-ki-lassen>Doch nichts ändern</button>` : ""}</div>
+      </form>`;
+    if (!kiFund) return `
+      <ol class="schritte">
+        <li>Noch kein Ollama? Hol es dir auf <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com/download</a>, am besten auf dem Rechner mit dem meisten Speicher. Etwa ${k.empfohlen.speicher} GB sollten frei sein.</li>
+        <li>Läuft es auf einem anderen Rechner, muss es auf dein Heimnetz hören: dort <code>OLLAMA_HOST=0.0.0.0</code> einstellen.</li>
+      </ol>${suche}${laedt}`;
+    const da = kiFund.wahl.some((m) => m.empfohlen);
+    return `${suche}
+      ${da || holt ? "" : `<p>Das empfohlene Modell fehlt dort noch: <b>${esc(k.empfohlen.name)}</b>, ${k.empfohlen.gb} GB. In unseren Proben war es das kleinste, das zuverlässig tut, was es sagt.</p>
+      <div class="knoepfe"><button type="button" data-ki-holen>Modell laden</button></div>`}${laedt}
+      ${kiFund.wahl.length ? `<form data-tun="ki">
+        <label>Welches Modell soll Alfred nehmen?
+          <select name="modell">${kiFund.wahl.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.gb} GB${m.empfohlen ? ", empfohlen" : m.klein ? ", klein: macht mehr Fehler" : ""})</option>`).join("")}</select>
+        </label>
+        <div><button>Ausprobieren und nehmen</button></div>
+      </form>` : `<p class="leise">Ein passendes Modell liegt dort noch nicht.</p>`}`;
+  },
+  app(s) {
+    const a = s.app, hier = location.protocol === "https:" ? location.origin : a.adresse;
+    const liste = a.geraete.length ? `<ul class="liste">${a.geraete.map((g) => `<li><span>${esc(g.name)}, seit ${new Date(g.seit).toLocaleDateString("de-DE")}</span><button type="button" class="still klein" data-app-weg="${esc(g.id)}">Abmelden</button></li>`).join("")}</ul>` : "";
+    if (hier) return `
+      <p class="klar">${a.geraete.length ? "Alfred meldet sich auf:" : "Öffne diese Adresse auf dem Handy:"}</p>${liste}
+      <p><a href="${esc(hier)}/chat">${esc(hier.replace(/^https:\/\//, ""))}/chat</a></p>
+      <ol class="schritte">
+        <li>Auf dem Handy muss Tailscale an sein, mit demselben Konto wie hier. Zu Hause und unterwegs.</li>
+        <li>Tippe auf „Installieren“. Fragt das Handy nichts: im Menü des Browsers „Zum Startbildschirm hinzufügen“.</li>
+        <li>Öffne die App und erlaube Mitteilungen. Dann klingelt es dort, und Telegram bleibt still.</li>
+      </ol>
+      ${a.geraete.length ? `<div class="knoepfe"><button type="button" class="still" data-app-probe>Probe schicken</button></div>` : ""}`;
+    return `
+      <p>Dafür braucht es eine sichere Verbindung vom Handy nach Hause. Am einfachsten geht das mit Tailscale, für dich allein ist es kostenlos. Ins offene Internet kommt dabei nichts.</p>
+      <ol class="schritte">
+        <li>Installiere <a href="https://tailscale.com/download" target="_blank" rel="noopener noreferrer">Tailscale</a> auf diesem Rechner und auf dem Handy, mit demselben Konto.</li>
+        <li>Gib auf diesem Rechner im Ordner von Alfred ein: <code>scripts/alfred app</code>. Danach steht hier die Adresse.</li>
+      </ol>`;
+  },
+  sicherung(s) {
+    const x = s.sicherung;
+    const u = x.updates, neu = !u.paket ? "" : `
+      <p>${u.an ? "Alfred hält sich selbst aktuell." : "Alfred aktualisiert sich nicht von selbst."} <span class="leise">Fassung ${esc(u.fassung)}${u.letztes && !u.letztes.ok ? `. Beim letzten Mal ging es nicht: ${esc(u.letztes.was)}` : ""}.</span></p>
+      <div class="knoepfe"><button type="button" class="still" data-updates="${u.an ? "aus" : "an"}">${u.an ? "Nicht mehr von selbst" : "Von selbst aktualisieren"}</button></div>
+      <p class="leise">Alfred ist freie Software (AGPL-3.0): <a href="https://github.com/NeoTactIQ/alfred" target="_blank" rel="noopener noreferrer">Quelltext</a>.</p>`;
+    if (!x.da) return `<p class="leise">Es gibt noch keine Sicherung. Einschalten: <code>scripts/alfred sichern an</code></p>${neu}`;
+    const wann = new Date(x.zeit).toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    return x.problem ? `<p class="meldung schlecht">${esc(x.problem)}</p>` : `<p class="klar">Zuletzt ${esc(wann)} Uhr, ${Math.max(1, Math.round(x.bytes / 1e6))} MB${x.zweitkopie ? ", mit Kopie auf einem zweiten Rechner" : ". Eine Kopie auf einem zweiten Rechner gibt es noch nicht (<code>SICHERUNG_ZIEL</code>)"}.</p>
+      <p class="leise">Fällt sie aus, meldet sich Alfred.</p>${neu}`;
+  },
+  wir: (s) => {
+    const w = s.wir;
+    if (!w) return `<p class="leise">Einen Moment …</p>`;
+    if (w.da && !wirAendern) {
+      const mit = w.personen.filter((p) => p.rolle);
+      return `
+      <p class="klar">Alfred arbeitet für <b>${esc(w.ich)}</b>. ${mit.length ? `Mit im Haushalt: ${mit.map((p) => `${esc(p.name)} (${p.rolle === "kind" ? "Kind" : "erwachsen"})`).join(", ")}.` : "Sonst wohnt niemand mit."}</p>
+      <div class="knoepfe"><button type="button" class="still" data-wir-aendern>Ändern</button></div>`;
+    }
+    const personen = wirPersonen(w);
+    const zeilen = personen.map((p) => `
+      <div class="person"><p><b>${esc(p.name)}</b>${p.woher ? ` <span class="leise">aus ${esc(p.woher)}</span>` : ""}</p>
+        <div class="wahl" role="group" aria-label="${esc(p.name)}">${ROLLEN.map(([r, t]) =>
+          `<button type="button" data-wir-name="${esc(p.name)}" data-wir-rolle="${r}" aria-pressed="${wirRolle(p) === r}">${t}</button>`).join("")}</div>
+      </div>`).join("");
+    return `
+      <form data-tun="wir">
+        <label>Wie heißt du?
+          <input name="ich" autocomplete="given-name" maxlength="24" required value="${esc(w.ich)}">
+        </label>
+        ${zeilen ? `<p>Wer wohnt mit dir zusammen? Diese Namen hat Alfred gefunden. Tipp bei jedem an, was stimmt.</p>${zeilen}`
+          : w.sucht || !w.gesucht ? `<p class="leise">Alfred sieht in deinen Quellen nach, wer noch bei dir wohnt …</p>`
+          : `<p class="leise">Alfred hat keine weiteren Namen gefunden. Wohnt jemand mit dir, schreib den Namen unten dazu.</p>`}
+        <div class="zeile"><input name="dazu" autocomplete="off" maxlength="24" placeholder="Jemand fehlt? Name" aria-label="Weiterer Name"><button type="button" class="still klein" data-wir-dazu>Dazu</button></div>
+        <div class="knoepfe"><button>So stimmt es</button>${w.gesucht && !w.sucht ? ` <button type="button" class="still" data-wir-suchen>Noch einmal nachsehen</button>` : ""}</div>
+      </form>
+      <p class="leise">Die Namen bleiben bei dir zu Hause. Alfred nimmt sie nur zum Einordnen deiner Post und Aufgaben.</p>`;
+  },
+  telegram(s) {
+    const bot = s.telegram.bot ? "@" + esc(s.telegram.bot.username) : "dein Bot";
+    const z = zustand.telegram(s);
+    if (z === "leer") return `
+      <ol class="schritte">
+        <li>Öffne in Telegram den Chat mit <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> und schreib <code>/newbot</code>.</li>
+        <li>Gib dem Bot einen Namen, zum Beispiel „Alfred“, und einen Benutzernamen, der auf „bot“ endet.</li>
+        <li>BotFather antwortet mit einem Token: eine lange Zeile aus Zahlen und Buchstaben. Füge ihn hier ein.</li>
+      </ol>
+      <form data-tun="telegram">
+        <label>Bot-Token
+          <input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AAH…" required>
+        </label>
+        <div><button>Prüfen und speichern</button></div>
+      </form>
+      <p class="leise">Im Moment geht Telegram. Andere Dienste sind noch nicht eingebaut.</p>`;
+    if (z === "warten") return `
+      <p class="klar"><b>${bot}</b> ist da. Schreib ihm jetzt in Telegram „Hallo“, damit Alfred weiß, wem {{er}} schreiben soll.</p>
+      <div class="knoepfe">
+        ${s.telegram.bot ? `<a class="knopf" href="https://t.me/${esc(s.telegram.bot.username)}" target="_blank" rel="noopener noreferrer">Bot in Telegram öffnen</a>` : ""}
+        <button type="button" class="still" data-trennen="telegram">Anderen Bot nehmen</button>
+      </div>
+      <p class="warten" role="status">Ich warte auf deine Nachricht …</p>`;
+    if (z.startsWith("kandidat")) return `
+      <p class="klar"><b>${esc(s.telegram.kandidat.name) || "Jemand"}</b> hat ${bot} geschrieben. Bist du das?</p>
+      <div class="knoepfe">
+        <button type="button" data-bestaetigen="ja">Ja, das bin ich</button>
+        <button type="button" class="still" data-bestaetigen="nein">Nein</button>
+      </div>`;
+    return `
+      <p class="klar">Verbunden über Telegram mit <b>${bot}</b>. Um ${esc(s.zeiten.tagesplan)} Uhr kommt die Morgennachricht, um ${esc(s.zeiten.rueckblick)} Uhr der Rückblick.</p>
+      <div class="knoepfe">
+        <button type="button" data-probe>Probe-Nachricht schicken</button>
+        <button type="button" class="still" data-trennen="telegram">Neu verbinden</button>
+      </div>`;
+  },
+
+  mail(s) {
+    // Über die Google-Anmeldung: Verbinden und Trennen geht dort (Karte „Aufgabenliste“), hier steht nur, was Alfred darf
+    if (s.mail.da && s.mail.google) return `
+      <p class="klar">Verbunden über deine Google-Anmeldung (Gmail). Alfred liest ${s.mail.entwuerfe ? "und legt Antwortentwürfe in deine Entwürfe" : "nur, Entwürfe darf {{er}} nicht anlegen"}. ${s.mail.senden ? "An Leute, mit denen du schon geschrieben hast, sendet {{er}} auch selbst" : "Senden kann {{er}} nicht, das sperrt Google"}. <span data-zahl>${zahlMails(s)}</span></p>`;
+    if (s.mail.da) return `
+      <p class="klar">Verbunden mit <b>${esc(s.mail.adresse)}</b> (${esc(s.mail.anbieter)}), Ordner „${esc(s.mail.ordner)}“. <span data-zahl>${zahlMails(s)}</span></p>
+      <div class="knoepfe"><button type="button" class="still" data-trennen="mail">Neu verbinden</button></div>`;
+    const a = anbieter.mail.find((x) => x.id === wahl.mail) || anbieter.mail[0];
+    if (!a) return `<p class="leise">Die Liste der Anbieter fehlt (anbieter.json).</p>`;
+    return `
+      ${auswahl(anbieter.mail, a)}
+      ${schritte(a.schritte)}
+      <form data-tun="mail" data-anbieter="${esc(a.id)}">
+        ${a.server ? "" : feld("server", "IMAP-Server", 'type="text" inputmode="url" placeholder="imap.anbieter.de"')}
+        ${feld("adresse", "Mail-Adresse", `type="${a.server ? "email" : "text"}" placeholder="${esc(a.adresse || "")}"`)}
+        ${feld("passwort", a.passwort || "Passwort", `type="password" placeholder="${esc(a.passwort_beispiel || "")}"`)}
+        <div><button>Prüfen und speichern</button></div>
+      </form>
+      <p class="leise">Alfred liest nur mit. {{Er}} verschickt, verschiebt und löscht nichts, und {{er}} markiert nichts als gelesen.</p>`;
+  },
+
+  kalender(s) {
+    const k = s.kalender;
+    const bloecke = [];
+    // Am einfachsten: alle Kalender des eigenen Google-Kontos, mit derselben Anmeldung wie die Aufgaben
+    if (k.konto && !k.konto.angemeldet) bloecke.push(`
+      <p class="klar"><b>Alle Kalender deines Google-Kontos:</b> Melde dich unten unter „Aufgabenliste“ einmal bei Google an. Dann stehen hier alle deine Kalender zum Anhaken, auch die, die andere mit dir teilen. Freigeben und Kennungen abtippen ist dann nicht mehr nötig.</p>`);
+    if (k.konto?.angemeldet) {
+      const keiner = !k.konto.gewaehlt;
+      bloecke.push(`
+      <p class="klar"><b>Dein Google-Konto:</b> ${!k.konto.kalender.length ? "Die Liste deiner Kalender fehlt noch. Lade sie neu." : keiner ? "Wähl aus, welche Kalender Alfred lesen darf. Angehakt sind die, die {{er}} schon liest." : "Die Kalender mit Haken liest Alfred. Alle anderen sieht {{er}} nicht."}</p>
+      <form data-tun="konto-auswahl">
+        ${k.konto.kalender.map((x) => `<label class="haken"><input type="checkbox" value="${esc(x.id)}"${x.an ? " checked" : ""}>${esc(x.name)}</label>`).join("")}
+        <div class="knoepfe">
+          ${k.konto.kalender.length ? `<button>${keiner ? "Diese Kalender lesen" : "Auswahl speichern"}</button>` : ""}
+          <button type="button" class="still" data-konto-neu>Liste neu laden</button>
+        </div>
+      </form>
+      <p class="leise">Nur lesen: Eintragen darf Alfred weiter nur in {{seinen}} eigenen Kalender.</p>`);
+    }
+    if (k.google.length) bloecke.push(`
+      <p class="klar"><b>Google Kalender:</b> Alfred liest ${k.google.length === 1 ? "einen Kalender" : k.google.length + " Kalender"}.</p>
+      <ul class="liste">${k.google.map((id, i) => `<li><span>${esc(id)}</span><button type="button" class="still klein" data-google-weg="${i}" aria-label="Kalender ${esc(id)} nicht mehr lesen">Entfernen</button></li>`).join("")}</ul>
+      <form data-tun="google">
+        <label>Weitere Google-Kalender: erst für diese Adresse freigeben, dann die Kalender-ID eintragen
+          ${dienstkonto(k)}
+        </label>
+        ${feld("id", "Kalender-ID", 'type="text" placeholder="…@group.calendar.google.com"')}
+        <div><button>Prüfen und dazunehmen</button></div>
+      </form>`);
+    if (k.caldav) {
+      const c = k.caldav;
+      const keiner = !c.kalender.some((x) => x.an);
+      bloecke.push(`
+      <p class="klar"><b>${esc(c.anbieter)}</b> (${esc(c.nutzer)}): ${keiner ? "Angemeldet. Wähl jetzt aus, welche Kalender Alfred lesen darf." : "Die Kalender mit Haken liest Alfred. Alle anderen sieht {{er}} nicht."}</p>
+      <form data-tun="auswahl">
+        ${c.kalender.map((x) => `<label class="haken"><input type="checkbox" value="${esc(x.id)}"${x.an ? " checked" : ""}>${esc(x.name)}</label>`).join("")}
+        <div class="knoepfe">
+          <button>${keiner ? "Diese Kalender lesen" : "Auswahl speichern"}</button>
+          <button type="button" class="still" data-caldav-neu>Liste neu laden</button>
+          <button type="button" class="still" data-trennen="caldav">Konto trennen</button>
+        </div>
+      </form>`);
+    }
+    // Was noch nicht verbunden ist, steht zur Auswahl
+    const frei = anbieter.kalender.filter((a) => a.art === "google" ? !k.google.length : !k.caldav);
+    const a = frei.find((x) => x.id === wahl.kalender) || frei[0];
+    if (a) bloecke.push(`
+      ${bloecke.length ? `<p class="leise" style="margin:0 0 .7rem">Weitere Kalender verbinden:</p>` : ""}
+      ${auswahl(frei, a)}
+      ${a.art === "google" ? `
+      ${schritte([], `
+        <li>Öffne <a href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noopener noreferrer">Google Kalender</a> am Rechner und wähl links in den Einstellungen den Kalender aus, den Alfred lesen soll.</li>
+        <li>Füge unter „Für bestimmte Personen oder Gruppen freigeben“ diese Adresse hinzu, mit dem Recht „Alle Termindetails ansehen“:
+          ${dienstkonto(k)}
+        </li>
+        <li>Trag hier die Kalender-ID ein. Beim Hauptkalender ist das deine Gmail-Adresse, sonst steht sie weiter unten unter „Kalender integrieren“.</li>
+        <li>Weitere Kalender nimmst du danach einzeln dazu. Was du nicht freigibst, sieht Alfred nicht.</li>`)}
+      <form data-tun="google">
+        ${feld("id", "Kalender-ID", 'type="text" placeholder="du@gmail.com"')}
+        <div><button>Prüfen und speichern</button></div>
+      </form>` : `
+      ${schritte(a.schritte || [])}
+      <form data-tun="caldav" data-anbieter="${esc(a.id)}">
+        ${a.url ? "" : feld("url", "Adresse (CalDAV)", `type="url" placeholder="${esc(a.url_beispiel || "https://")}"`)}
+        ${feld("nutzer", a.nutzer || "Benutzername")}
+        ${feld("passwort", a.passwort || "Passwort", 'type="password"')}
+        <div><button>Anmelden</button></div>
+      </form>`}
+      <p class="leise">Alfred sieht deine Termine nur an. Ändern kann {{er}} nichts.</p>`);
+    return bloecke.map((b) => `<div class="block">${b}</div>`).join("");
+  },
+
+  aufgaben(s) {
+    const a = s.aufgaben;
+    if (!a.moeglich) return `<p class="leise">In alfred.json fehlt die Quelle „aufgaben“. Die Vorlage dafür steht in alfred.beispiel.json.</p>`;
+    if (!a.client) return `
+      <p class="leise" style="margin-top:0">Aufgabenlisten kann man bei Google nicht freigeben wie einen Kalender. Deshalb meldest du dich einmal selbst an. Dafür braucht Alfred eine eigene Anmeldung in deinem Google-Projekt. Das sind einmalig etwa zehn Minuten.</p>
+      ${schritte([], `
+        <li>Öffne die <a href="https://console.cloud.google.com/apis/library/tasks.googleapis.com" target="_blank" rel="noopener noreferrer">Google Tasks API</a> in der Google-Cloud-Konsole und klick auf „Aktivieren“. Oben muss dein Projekt ausgewählt sein. Genauso die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a>, dann liest Alfred mit derselben Anmeldung auch deine Kalender.${a.dienste?.includes("mail") ? ` Und die <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> sowie die <a href="https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail MCP API</a>, damit {{er}} deine Mails liest.` : ""}${a.dienste?.includes("kontakte") ? ` Für die Kontakte die <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">People API</a>.` : ""}</li>
+        <li>Öffne <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Google Auth Platform → Zielgruppe</a>. Fragt Google zuerst nach einem App-Namen, nimm „Alfred“ und den Nutzertyp „Extern“. Ist „App veröffentlichen“ grau, fehlen unter „Branding“ noch Angaben: App-Name, Support-Mail und Kontakt (jeweils deine Adresse). Klick dann auf „App veröffentlichen“, damit der Status „In Produktion“ ist. Sonst läuft die Anmeldung nach sieben Tagen ab.</li>
+        <li>Öffne <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients</a>, klick auf „Client erstellen“ und wähl den Anwendungstyp „Desktop-App“.</li>
+        <li>Google zeigt jetzt Client-ID und Clientschlüssel. Trag beide hier ein.</li>`)}
+      <form data-tun="aufgaben-client">
+        ${feld("client_id", "Client-ID", 'type="text" placeholder="…apps.googleusercontent.com"')}
+        ${feld("client_secret", "Clientschlüssel", 'type="password" placeholder="GOCSPX-…"')}
+        <div><button>Speichern</button></div>
+      </form>`;
+    if (!a.angemeldet) return `
+      ${schritte([], `
+        <li>Klick auf „Bei Google anmelden“ und wähl dein Konto. Meldet Google „Zugriff blockiert“, weil die App „gerade getestet“ wird, ist sie noch nicht veröffentlicht: unter <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Zielgruppe</a> auf „App veröffentlichen“ (ist der Knopf grau, fehlen unter „Branding“ noch App-Name und Mail-Adressen). Für den Anfang geht auch: dort unter „Testnutzer“ dein eigenes Konto hinzufügen. Dann läuft die Anmeldung aber nach sieben Tagen ab.</li>
+        <li>Google warnt, die App sei nicht überprüft. Es ist deine eigene: Klick auf „Erweitert“ und dann auf „Weiter zu Alfred (unsicher)“. Stimm dem Zugriff auf deine Aufgaben und Kalender zu (bei den Kalendern nur lesen)${a.dienste?.includes("mail") ? " und dem Lesen deiner Mails (Alfred kann damit nichts senden, ändern oder löschen)" : ""}${a.dienste?.includes("kontakte") ? ", außerdem dem Lesen deiner Kontakte" : ""}${a.dienste?.includes("entwuerfe") ? " und dem Anlegen von Entwürfen (Antworten, die du selbst abschickst; senden kann Alfred damit nicht)" : ""}. Welche Kalender Alfred wirklich liest, wählst du danach selbst aus.</li>
+        <li>Danach zeigt der Browser „Seite nicht erreichbar“. Das ist richtig so. Kopier die ganze Adresse aus der Adresszeile, sie beginnt mit <code>http://127.0.0.1:8765/</code>, und füge sie hier ein.</li>`)}
+      <div class="knoepfe"><a class="knopf" href="${esc(a.link)}" target="_blank" rel="noopener noreferrer">Bei Google anmelden</a></div>
+      <form data-tun="aufgaben-anmelden">
+        ${feld("adresse", "Adresse aus der Adresszeile", 'type="text" placeholder="http://127.0.0.1:8765/?state=…&code=…"')}
+        <div class="knoepfe">
+          <button>Anmeldung abschließen</button>
+          <button type="button" class="still" data-trennen="aufgaben">Von vorn beginnen</button>
+        </div>
+      </form>`;
+    const keine = !a.listen.some((x) => x.an) && !a.eigene.an;
+    const NEU = { mail: "deine Mails lesen", kontakte: "deine Kontakte lesen", entwuerfe: "Antwortentwürfe in deine Entwürfe legen (senden kann {{er}} damit nicht)", tabellen: "eure Haushaltstabelle lesen", senden: "Mails in deinem Namen senden", eintragen: "Termine in einen eigenen Kalender eintragen, den du in Google siehst" };
+    const nachholen = a.nachholen?.length && a.link ? `
+      <p class="klar">Neu: Alfred kann jetzt auch ${a.nachholen.map((d) => NEU[d] || d).join(" und ")}. Dafür meldest du dich einmal neu bei Google an. Deine Auswahl unten bleibt.</p>
+      ${schritte([], `
+        <li>Klick auf „Bei Google anmelden“, wähl dein Konto und stimm zu.</li>
+        <li>Danach zeigt der Browser „Seite nicht erreichbar“. Das ist richtig so. Kopier die ganze Adresse aus der Adresszeile, sie beginnt mit <code>http://127.0.0.1:8765/</code>, und füge sie hier ein.</li>`)}
+      <div class="knoepfe"><a class="knopf" href="${esc(a.link)}" target="_blank" rel="noopener noreferrer">Bei Google anmelden</a></div>
+      <form data-tun="aufgaben-anmelden">
+        ${feld("adresse", "Adresse aus der Adresszeile", 'type="text" placeholder="http://127.0.0.1:8765/?state=…&code=…"')}
+        <div class="knoepfe"><button>Anmeldung abschließen</button></div>
+      </form>` : "";
+    return `${nachholen}
+      <p class="klar">${keine ? "Angemeldet. Wähl jetzt aus, welche Listen Alfred lesen darf." : `Die Listen mit Haken liest Alfred. Alle anderen sieht {{er}} nicht. <span data-zahl>${zahlMehr.aufgaben(s)}</span>`}</p>
+      <form data-tun="aufgaben-auswahl">
+        ${a.listen.map((x) => `<label class="haken"><input type="checkbox" name="liste" value="${esc(x.id)}"${x.an ? " checked" : ""}>${esc(x.name)}</label>`).join("")}
+        ${a.eigene.moeglich ? `<p class="leise" style="margin-bottom:0">Dazu kann Alfred eine eigene Liste führen. Dort steht, was heute auf deinem Brett steht. {{Er}} legt die Punkte an und nimmt sie wieder heraus. Ein Haken dort gilt auch bei Alfred.</p>
+        <label class="haken"><input type="checkbox" name="eigene"${a.eigene.an ? " checked" : ""}>Eigene Liste „${esc(a.eigene.name)}“ führen</label>` : ""}
+        <div class="knoepfe">
+          <button>${keine ? "Speichern" : "Auswahl speichern"}</button>
+          <button type="button" class="still" data-aufgaben-neu>Liste neu laden</button>
+          <button type="button" class="still" data-trennen="aufgaben">Verbindung trennen</button>
+        </div>
+      </form>
+      <p class="leise">${a.schreibt ? "Was du in Google abhakst, ist auch bei Alfred erledigt. Was du bei Alfred abhakst, hakt {{er}} in Google ab. Sonst ändert {{er}} dort nichts." : "Alfred liest nur mit. Was du in Google abhakst, ist auch bei Alfred erledigt."}</p>`;
+  },
+
+  haushalt(s) {
+    const h = s.haushalt, a = s.aufgaben;
+    if (!h.angemeldet) return `<p class="leise">Dafür meldest du dich zuerst oben unter „Aufgabenliste“ bei Google an.</p>`;
+    if (!h.gewollt && !h.recht) return `
+      <p>Habt ihr eine Google-Tabelle, in der steht, wer im Haushalt was macht? Dann liest Alfred sie mit. Was bei dir dran ist, kommt aufs Brett, und {{er}} weiß, wer diese Woche kocht.</p>
+      <div class="knoepfe"><button type="button" data-haushalt-erlauben>Tabelle verbinden</button></div>
+      <p class="leise">Dafür meldest du dich einmal neu bei Google an und erlaubst „Tabellen ansehen“. Alfred liest nur die Tabelle, die du hier verlinkst, und ändert nichts darin.</p>`;
+    if (!h.recht) return a.link ? `
+      ${schritte([], `
+        <li>Klick auf „Bei Google anmelden“, wähl dein Konto und erlaube „Tabellen ansehen“.</li>
+        <li>Danach zeigt der Browser „Seite nicht erreichbar“. Das ist richtig so. Kopier die ganze Adresse aus der Adresszeile, sie beginnt mit <code>http://127.0.0.1:8765/</code>, und füge sie hier ein.</li>`)}
+      <div class="knoepfe"><a class="knopf" href="${esc(a.link)}" target="_blank" rel="noopener noreferrer">Bei Google anmelden</a></div>
+      <form data-tun="aufgaben-anmelden">
+        ${feld("adresse", "Adresse aus der Adresszeile", 'type="text" placeholder="http://127.0.0.1:8765/?state=…&code=…"')}
+        <div class="knoepfe"><button>Anmeldung abschließen</button></div>
+      </form>` : `<p class="leise">Einen Moment, Alfred bereitet die Anmeldung vor …</p>`;
+    if (!h.da) return `
+      <p>Öffne die Tabelle in Google und kopier den Link aus der Adresszeile. Sie muss mit deinem Google-Konto geteilt sein.</p>
+      <form data-tun="haushalt">
+        ${feld("adresse", "Link zur Tabelle", 'type="text" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/…"')}
+        <div><button>Prüfen und speichern</button></div>
+      </form>`;
+    const gelesen = !h.zeilen ? "Alfred liest sie gerade." : h.verstanden < h.zeilen
+      ? `${h.zeilen} Zeilen, ${h.verstanden} davon hat Alfred schon gelesen. Den Rest liest {{er}} gerade.`
+      : `${h.zeilen} Zeilen gelesen.${h.aufs_brett ? ` ${h.aufs_brett === 1 ? "Eine Sache steht" : h.aufs_brett + " Sachen stehen"} davon gerade auf deinem Brett.` : ""}`;
+    const woche = !h.frage ? "" : `
+      <p>${h.dran === null ? `In eurer Tabelle wechselt manches wochenweise. <b>Bist du diese Woche mit „${esc(h.frage)}“ dran?</b>`
+        : `Diese Woche bist du mit „${esc(h.frage)}“ ${h.dran ? "dran" : "nicht dran"}. Stimmt das nicht, tipp auf die andere Antwort.`}</p>
+      <div class="wahl" role="group" aria-label="Diese Woche dran?">
+        <button type="button" data-haushalt-woche="ja" aria-pressed="${h.dran === true}">Ja, ich</button>
+        <button type="button" data-haushalt-woche="nein" aria-pressed="${h.dran === false}">Nein, nicht ich</button>
+      </div>`;
+    return `
+      <p class="klar">Verbunden mit <b>${esc(h.titel || "der Tabelle")}</b>. ${esc(gelesen)}</p>${woche}
+      ${h.fehler ? `<p class="meldung schlecht">${esc(h.fehler)}</p>` : ""}
+      <div class="knoepfe"><button type="button" class="still" data-trennen="haushalt">Verbindung trennen</button></div>
+      <p class="leise">Alfred liest nur mit, in der Tabelle ändert {{er}} nichts. Was nur bei Bedarf oder täglich anfällt, kommt nicht aufs Brett. Das weiß {{er}} nur.</p>`;
+  },
+
+  paperless(s) {
+    const p = s.paperless;
+    if (!p.moeglich) return `<p class="leise">In alfred.json fehlt die Quelle „paperless“. Die Vorlage dafür steht in alfred.beispiel.json.</p>`;
+    if (p.da) return `
+      <p class="klar">Verbunden mit <b>${esc(p.adresse)}</b>. <span data-zahl>${zahlMehr.paperless(s)}</span></p>
+      <div class="knoepfe"><button type="button" class="still" data-trennen="paperless">Neu verbinden</button></div>`;
+    return `
+      ${schritte([], `
+        <li>Leg in Paperless einen eigenen Benutzer für Alfred an, der Dokumente ansehen und hinzufügen darf (Einstellungen → Benutzer &amp; Gruppen). Soll Alfred nur mitlesen, gib ihm nur „Ansehen“.</li>
+        <li>Schlagwörter, Korrespondenten und Dokumenttypen, die einem anderen Benutzer gehören, sieht Alfred sonst nicht. Markiere sie in ihren Listen alle, wähle „Berechtigungen“ und gib Alfreds Benutzer „Anzeigen“. Unter Einstellungen → Berechtigungen kannst du das für alles Neue voreinstellen.</li>
+        <li>Melde dich als dieser Benutzer an und öffne oben rechts „Mein Profil“. Dort steht der API-Token. Gibt es noch keinen, erzeug ihn mit dem Knopf daneben.</li>
+        <li>Trag die Adresse von Paperless und den Token hier ein.</li>`)}
+      <form data-tun="paperless">
+        ${feld("url", "Adresse von Paperless", `type="text" inputmode="url" placeholder="http://192.168.1.20:8000" value="${esc(p.vorschlag || "")}"`)}
+        ${feld("token", "API-Token", 'type="password"')}
+        <div><button>Prüfen und speichern</button></div>
+      </form>
+      <p class="leise">Alfred liest mit. Darf {{er}} hinzufügen, legt {{er}} Anhänge aus deinen Mails dort ab, die man aufhebt (Rechnungen, Verträge, Bescheide), mit dem Schlagwort „Alfred“. Löschen oder ändern tut {{er}} in Paperless nichts.</p>`;
+  },
+};
+
+// Eine Zeile „an von … bis …“ für die Karte Display
+const zeitZeile = (name, titel, wert) => {
+  const z = /^(\d\d:\d\d)-(\d\d:\d\d)$/.exec(wert || "");
+  return `<div class="zeile zeiten">
+          <label class="haken"><input type="checkbox" name="${name}_an" ${z ? "checked" : ""}> ${esc(titel)} an</label>
+          <label>von <input type="time" name="${name}_von" value="${z ? z[1] : "08:00"}"></label>
+          <label>bis <input type="time" name="${name}_bis" value="${z ? (z[2] === "24:00" ? "23:59" : z[2]) : "22:00"}"></label>
+        </div>`;
+};
+inhalt.anzeige = (s) => {
+  const a = s.anzeige;
+  const jetzt = a.extraText ? esc(a.extraText) : a.naechstes ? `Gerade schläft das Display. Es geht ${esc(a.naechstes)} Uhr wieder an.` : (a.werktags || a.wochenende) ? "Gerade ist das Display an." : "Das Display bleibt aus, bis du es antippst.";
+  return `
+      <p class="klar">${jetzt}</p>
+      <form data-tun="anzeige">
+        ${zeitZeile("werktags", "Unter der Woche", a.werktags)}
+        ${zeitZeile("wochenende", "Am Wochenende", a.wochenende)}
+        <label class="fliess">Außerhalb dieser Zeiten schläft das Display. Ein Tipp weckt es. Ohne Berührung schläft es wieder nach
+          <input name="ruhe" type="number" min="1" max="120" step="1" value="${esc(a.ruhe)}"> Minuten.
+        </label>
+        <div><button>Speichern</button></div>
+      </form>
+      <p class="leise">Der Raspberry selbst läuft durch, damit er auf den Tipp reagieren und morgens von selbst angehen kann. Aus ist nur das Display. Die Adresse für ein neues Display zeigt auf Alfreds Rechner <code>scripts/alfred brett</code>, die Anleitung steht in <code>kiosk/README.md</code>.</p>`;
+};
+
+// "de_DE-thorsten-high" → "Thorsten (hoch)"
+const GUETE = { x_low: "sehr einfach", low: "einfach", medium: "mittel", high: "hoch" };
+const stimmeName = (n) => {
+  const m = /^[a-z]{2}_[A-Z]{2}-(.+)-(x_low|low|medium|high)$/.exec(n);
+  return m ? `${m[1].split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")} (${GUETE[m[2]]})` : n;
+};
+const GERAET_WAHL = [["brett", "Ein Display an der Wand", "Es zeigt den ganzen Tag deine Aufgaben, das Brett."], ["sprachgeraet", "Ein Sprachgerät im Raum", "Ein Lautsprecher mit Mikrofon (ReSpeaker Lite): „Hey Alfred“, Timer und Wecker."]];
+inhalt.geraete = (s) => {
+  const g = s.geraete || { gefragt: false, brett: true, sprachgeraet: true };
+  return `
+      <div class="punkte">${GERAET_WAHL.map(([k, titel, was]) => `
+        <div class="person"><p><b>${titel}</b> <span class="leise">${was}</span></p>
+          <div class="wahl" role="group" aria-label="${titel}">
+            <button type="button" data-geraet="${k}" data-hat="ja" aria-pressed="${g.gefragt && g[k]}">Habe ich</button>
+            <button type="button" data-geraet="${k}" data-hat="nein" aria-pressed="${g.gefragt && !g[k]}">Habe ich nicht</button>
+          </div>
+        </div>`).join("")}</div>
+      ${g.gefragt ? "" : `<p class="leise">Noch nicht beantwortet: Bis dahin steht hier alles.</p>`}`;
+};
+
+inhalt.sprache = (s) => {
+  const l = s.sprache;
+  const an = `<p class="leise">Einschalten: in <code>~/.config/alfred/env</code> bei <code>COMPOSE_PROFILES</code> das Wort <code>sprache</code> ergänzen (zum Beispiel <code>COMPOSE_PROFILES=tunnel,sprache</code>), dann <code>scripts/dc up -d</code>. Beim ersten Start laden die beiden Dienste ihr Modell, das dauert ein paar Minuten.</p>`;
+  if (!l.hoeren && !l.sprechen) return `<p class="klar">Gerade hört und spricht Alfred nicht: Spracherkennung und Stimme laufen nicht.</p>${an}`;
+  return `
+      <p class="klar">${l.hoeren ? "Alfred hört zu" : "Die Spracherkennung läuft nicht"}${l.hoeren === l.sprechen ? " und " : ", aber "}${l.sprechen ? (l.hoeren ? "spricht." : "die Stimme ist da.") : "die Stimme läuft nicht."}</p>
+      <ul class="punkte">
+        <li>Sprachnachricht an den Bot in Telegram: Alfred schreibt zurück, was {{er}} verstanden hat, und macht daraus eine Aufgabe.</li>
+        <li>Auf der <a href="/chat">Chat-Seite</a>: Der Lautsprecher unter einer Antwort liest sie vor. Das Mikrofon erscheint nur, wenn die Seite über https geöffnet ist. Ohne das gibt der Browser das Mikrofon nicht frei.</li>
+        <li>Gesprochen gilt wie getippt: „Was ist heute dran?“, „Eins ist erledigt“, alles andere wird eine Notiz.</li>
+        ${(!s.geraete || s.geraete.sprachgeraet) && l.geraet && l.geraet.text ? `<li>Sprachgerät im Haus: ${esc(l.geraet.text)}</li>` : ""}
+      </ul>
+      ${l.geraet && l.geraet.fassung ? `<p class="meldung schlecht" role="status">${esc(l.geraet.fassung)}</p>` : ""}
+      ${l.sprechen ? `<form data-tun="stimme">
+        <label>Alfreds Stimme
+          <select name="stimme">${(l.stimmen.length ? l.stimmen : [l.stimme]).map((n) => `<option value="${esc(n)}"${n === l.stimme ? " selected" : ""}>${esc(stimmeName(n))}</option>`).join("")}</select>
+        </label>
+        <div class="knoepfe"><button type="button" class="still" data-stimmprobe>Anhören</button><button>Diese Stimme nehmen</button></div>
+      </form>` : ""}
+      <p class="leise">${l.hoeren ? `Erkennung: ${l.modell === "auto" ? "vom Dienst passend zur Sprache gewählt" : esc(l.modell || "unbekannt")}. ` : ""}Eine neue Stimme lädt Alfred beim ersten Anhören nach, das dauert einen Moment.</p>
+      ${l.hoeren && l.sprechen ? "" : an}`;
+};
+
+inhalt.gedaechtnis = (s) => {
+  const g = s.gedaechtnis;
+  const auftraege = (s.auftraege || []).length ? `<p><b>Das tut Alfred von selbst</b></p><ul class="merkliste">${s.auftraege.map((a) => `
+        <li><div class="satz">${esc(a.text)}<small>seit ${esc(a.seit)}${a.mal ? ` · ${a.mal === 1 ? "einmal" : a.mal + "-mal"} getan` : ""}</small></div>
+          <button type="button" class="still klein" data-auftrag="${a.id}">Nicht mehr</button></li>`).join("")}</ul>${g.wissen.length ? "<p><b>Das weiß {{er}}</b></p>" : ""}` : "";
+  if (!g.an) return `${auftraege}<p>Das Gedächtnis ist ausgeschaltet (<code>GEDAECHTNIS=0</code>). Alfred lernt nichts dazu.</p>`;
+  const wartet = g.offen ? `<p class="leise">${g.offen === 1 ? "Ein Satz wartet" : g.offen + " Sätze warten"} noch darauf, dass Alfred ${g.offen === 1 ? "ihn" : "sie"} liest. Das macht {{er}}, sobald das Gespräch ruht.</p>` : "";
+  const regel = `<p class="leise">Alfred merkt sich nur, was du {{ihm}} selbst sagst oder schreibst, am Sprachgerät nur nach „__WECKWORT__“. Berichtigst du {{ihn}} mitten im Gespräch, lernt {{er}} auch ohne das Weckwort daraus. {{Seine}} eigenen Antworten zählen nicht. Mit „Vergiss das“ oder „Vergiss, dass …“ löschst du auch im Gespräch.</p>`;
+  if (!g.wissen.length) return `${auftraege}<p>Noch nichts gemerkt. Sag oder schreib Alfred etwas über dich, zum Beispiel „Die Mülltonne kommt dienstags“. Kurz danach steht es hier.</p>${wartet}${regel}`;
+  return `${auftraege}<ul class="merkliste">${g.wissen.map((w) => `
+        <li><div class="satz">${esc(w.text)}<small>${esc([w.gelernt ? "Beigebracht, so macht es Alfred" : w.regel ? "Regel, gilt beim Einsortieren vor allem anderen" : "", w.seit, w.woher].filter(Boolean).join(" · "))}</small></div>
+          <button type="button" class="still klein" data-vergessen="${w.id}">Vergessen</button></li>`).join("")}</ul>${wartet}${regel}`;
+};
+
+// Am Rechner (amrechner.ts): Ein kleiner Fühler auf dem Rechner meldet nur „aktiv“ oder „Pause“. Verbunden wird mit einem Befehl
+inhalt.rechner = (s) => {
+  const r = s.rechner;
+  if (r.fehlt) return `<p>Noch nicht bereit: Alfreds Datenbank kennt die Zeiten am Rechner noch nicht (<code>db/2026-12-16-am-rechner.sql</code>).</p>`;
+  const liste = r.geraete.length ? `<ul class="merkliste">${r.geraete.map((g) => `
+        <li><div class="satz">${esc(g.name)}<small>${esc([g.stand, g.wie].filter(Boolean).join(" · "))}</small></div>
+          <button type="button" class="still klein" data-rechner-trennen="${g.id}">Trennen</button></li>`).join("")}</ul>` : "";
+  const heute = r.heute ? `<p class="leise">Heute am Rechner: ${esc(r.heute)}. Das steht nur hier und abends in Telegram, nicht an der Wand.</p>` : "";
+  const verbinden = befehl ? `
+      <p>Öffne auf dem Rechner, den du verbinden willst, ein Terminal, füge diesen Befehl ein und drück Enter. Er richtet den Fühler ein und meldet sich gleich bei Alfred.</p>
+      <div class="zeile" style="margin-top:.5rem">
+        <input id="rechner-befehl" readonly value="${esc(befehl)}" aria-label="Befehl zum Verbinden">
+        <button type="button" class="still klein" data-rechner-kopieren>Kopieren</button>
+      </div>
+      <p class="leise">Den Fühler gibt es bisher für Linux. Windows und Mac folgen über dieselbe Schnittstelle.</p>`
+    : `<div class="knoepfe"><button type="button" data-rechner-neu>${r.geraete.length ? "Noch einen Rechner verbinden" : "Rechner verbinden"}</button></div>`;
+  const regel = `<p class="leise">Gemeldet wird nur, ob gerade jemand da ist (Tastatur oder Maus in der letzten Minute, Bildschirm nicht gesperrt): keine Fenster, keine Programme, keine Inhalte. Wie oft Alfred an Pausen erinnert, stellt der Schieber „Anstupsen“ am Brett ein. Die Zeiten bleiben 90 Tage.</p>`;
+  const weg = r.geraete.length || r.heute ? `<div class="knoepfe"><button type="button" class="still klein" data-rechner-loeschen>Alles löschen</button></div>` : "";
+  return `${liste}${heute}${verbinden}${regel}${weg}`;
+};
+
+const zahlMails = (s) => s.mail.eingelesen ? `${s.mail.eingelesen} Mails eingelesen.` : "Alfred fängt gleich an zu lesen.";
+const zahlMehr = { aufgaben: (s) => s.aufgaben.eingelesen ? `${s.aufgaben.eingelesen} Aufgaben eingelesen.` : "Alfred liest sie beim nächsten Lauf ein.",
+  paperless: (s) => s.paperless.eingelesen ? `${s.paperless.eingelesen} Dokumente eingelesen.` : "Alfred fängt gleich an zu lesen." };
+
+// ── Zeichnen ───────────────────────────────────────────────────────────────
+
+let kiLud = false;
+function zeichnen(s) {
+  stand = s;
+  const laedt = !!(s.ki && s.ki.holt && !s.ki.holt.fehler && s.ki.holt.prozent < 100);
+  if (kiLud && !laedt && kiFund) ruf("/api/ki/pruefen", { adresse: kiFund.adresse }).then((f) => { kiFund = f; zeichnen(stand); }).catch(() => {});
+  kiLud = laedt;
+  const feld = $("#name");
+  if (feld && document.activeElement !== feld && !feld.value) feld.value = s.name || "";
+  const reihe = ["telegram", "mail", "kalender"];
+  const dran = reihe.find((k) => !s[k].da);
+  $("#weg").innerHTML = reihe.map((k) => `<li class="${s[k].da ? "da" : ""}">${NAMEN[k]}</li>`).join("");
+
+  const karte = (k, nr, istDran) => {
+    const el = $("#" + k);
+    el.className = "karte" + (s[k].da ? " da" : istDran ? " dran" : "");
+    const z = zustand[k](s) + "|" + JSON.stringify(meldung[k] || null);
+    // Nur neu zeichnen, wenn sich etwas geändert hat: Sonst verschwände, was du gerade tippst
+    if (gezeigt[k] !== z && !beschaeftigt[k]) {
+      gezeigt[k] = z;
+      const m = meldung[k];
+      // Was schon getippt ist, bleibt stehen, auch wenn eine Prüfung nicht geklappt hat
+      const getippt = {};
+      el.querySelectorAll("input[name], select[name]").forEach((f) => { getippt[f.name] = f.value; });
+      el.innerHTML = `
+        <div class="titel">
+          <span class="nr" aria-hidden="true">${s[k].da ? "✓" : nr}</span>
+          <div><h2>${NAMEN[k]}</h2><p class="wofuer">${WOFUER[k]}</p></div>
+        </div>
+        <div class="inhalt">${inhalt[k](s)}</div>
+        ${m ? `<p class="meldung ${m.gut ? "gut" : "schlecht"}" role="status">${mitLinks(m.text)}</p>` : ""}`;
+      el.querySelectorAll("input[name], select[name]").forEach((f) => { if (getippt[f.name]) f.value = getippt[f.name]; });
+    }
+  };
+  if (s.wir) karte("wir", "☺", !s.wir.da);
+  if (s.ki) karte("ki", "✳", !s.ki.da);
+  if (s.app) karte("app", "▯", false);
+  if (s.sicherung) karte("sicherung", "↻", false);
+  reihe.forEach((k, i) => karte(k, i + 1, k === dran));
+  karte("geraete", "◇", !(s.geraete && s.geraete.gefragt));
+  $("#brett-teil").hidden = !!(s.geraete && !s.geraete.brett);
+  karte("anzeige", "▢", false);
+  karte("sprache", "♪", false);
+  karte("gedaechtnis", "✎", false);
+  if (!s.rechner) s.rechner = { fehlt: true, da: false, geraete: [], heute: null };
+  // Verbunden: Der Befehl hat seinen Dienst getan, sobald sich der Rechner gemeldet hat
+  const neuer = s.rechner.geraete.find((g) => g.id === befehlFuer);
+  if (befehl && (!neuer || !neuer.wartet)) { befehl = ""; befehlFuer = 0; }
+  karte("rechner", "⌨", false);
+  karte("haushalt", "+", false);
+  for (const k of ["aufgaben", "paperless"]) {
+    karte(k, "+", false);
+    const z = $(`#${k} [data-zahl]`);
+    if (z) z.textContent = zahlMehr[k](s);
+  }
+  const zahl = $("#mail [data-zahl]");
+  if (zahl) zahl.textContent = zahlMails(s);
+
+  const fertig = $("#fertig");
+  fertig.hidden = !s.fertig;
+  if (s.fertig) fertig.innerHTML = `<h2>Alles verbunden.</h2>
+    <p>Um ${esc(s.zeiten.tagesplan)} Uhr schickt dir Alfred höchstens drei Dinge für den Tag, um ${esc(s.zeiten.rueckblick)} Uhr fragt {{er}} kurz nach. Dazwischen lässt {{er}} dich in Ruhe.${s.offen ? ` Gerade sind ${s.offen} Dinge offen.` : ""}</p>`;
+
+  $("#laeufe").innerHTML = s.laeufe.length
+    ? s.laeufe.map((l) => `<li><span class="um">${esc(l.um)}</span><span class="${l.ok ? "" : "schief"}">${esc(l.was)}: ${esc(l.ergebnis)}</span></li>`).join("")
+    : `<li><span class="um">–</span><span>Noch nichts.</span></li>`;
+}
+
+async function laden() {
+  try {
+    if (!anbieter) anbieter = await ruf("/api/anbieter");
+    zeichnen(await ruf("/api/stand"));
+    $("#ausfall").hidden = true;
+  } catch { $("#ausfall").hidden = false; }
+}
+
+/** Etwas tun, dabei den Knopf sperren und danach sagen, wie es ausging. */
+async function tun(karte, knopf, wartetext, arbeit) {
+  const alt = knopf.textContent;
+  beschaeftigt[karte] = true;
+  knopf.disabled = true;
+  knopf.textContent = wartetext;
+  try {
+    meldung[karte] = { text: await arbeit(), gut: true };
+  } catch (e) {
+    meldung[karte] = { text: e.message, gut: false };
+  }
+  beschaeftigt[karte] = false;
+  knopf.disabled = false;
+  knopf.textContent = alt;
+  if (!meldung[karte].text) delete meldung[karte];
+  await laden();
+}
+
+// ── Was die Knöpfe tun ─────────────────────────────────────────────────────
+
+// Die Figur: beide zum Ansehen, die gewählte nickt. Danach lädt die Seite neu, damit dort „er“ oder „sie“ steht.
+for (const knopf of document.querySelectorAll(".figurwahl button")) {
+  const form = knopf.dataset.figur, bild = figur($(".bild", knopf), form);
+  knopf.setAttribute("aria-pressed", String(form === FIGUR_FORM));
+  knopf.addEventListener("click", async () => {
+    const meldung = $("#figur-meldung");
+    try {
+      await ruf("/api/figur", { figur: form });
+      for (const b of document.querySelectorAll(".figurwahl button")) b.setAttribute("aria-pressed", String(b === knopf));
+      bild.machen("nicken");
+      meldung.textContent = "Gespeichert. Das Brett zeigt sie in ein paar Sekunden, der Chat beim nächsten Öffnen.";
+      setTimeout(() => location.reload(), 1800);
+    } catch (err) { meldung.textContent = err.message; }
+  });
+}
+
+// Der Name: Nach dem Speichern lädt die Seite neu, damit er überall steht
+document.addEventListener("submit", async (e) => {
+  const form = e.target.closest("form[data-name]");
+  if (!form) return;
+  e.preventDefault();
+  const knopf = $("button", form), meldung = $("#name-meldung");
+  knopf.disabled = true;
+  try {
+    const a = await ruf("/api/name", { name: $("#name").value });
+    meldung.textContent = a.text;
+    setTimeout(() => location.reload(), 1800);
+  } catch (err) { meldung.textContent = err.message; knopf.disabled = false; }
+});
+document.addEventListener("submit", (e) => {
+  const form = e.target.closest("form[data-tun]");
+  if (!form) return;
+  e.preventDefault();
+  const was = form.dataset.tun;
+  const karte = form.closest(".karte").id;
+  const f = Object.fromEntries(new FormData(form));
+  const knopf = $("button:not([type=button])", form);
+  // Nach einem Erfolg ist das Formular wieder leer
+  const geschafft = (text) => { form.reset(); return text; };
+  if (was === "wir") tun(karte, knopf, "Ich merke es mir …", async () => {
+    // Ein Name im Feld „Jemand fehlt?“ zählt mit, auch ohne „Dazu“
+    const extra = String(f.dazu || "").replace(/\s+/g, " ").trim();
+    if (extra && !wirDazu.includes(extra)) { wirDazu.push(extra); wirWahl[extra] = "erwachsen"; }
+    const personen = wirPersonen(stand.wir).map((p) => ({ name: p.name, rolle: wirRolle(p) }));
+    const a = await ruf("/api/wir", { ich: f.ich, personen });
+    wirAendern = false;
+    wirDazu.length = 0;
+    for (const k of Object.keys(wirWahl)) delete wirWahl[k];
+    return a.text;
+  });
+  if (was === "ki-pruefen") tun(karte, knopf, "Ich sehe nach …", async () => { kiFund = null; kiFund = await ruf("/api/ki/pruefen", { adresse: f.adresse }); return ""; });
+  if (was === "ki") tun(karte, knopf, "Ich probiere es aus, das kann zwei Minuten dauern …", async () => {
+    const a = await ruf("/api/ki", { adresse: kiFund.adresse, modell: f.modell });
+    kiFund = null; kiAendern = false;
+    return `Es antwortet. Alfred nimmt ab jetzt ${a.modell} und startet dafür kurz neu.`;
+  });
+  if (was === "telegram") tun(karte, knopf, "Ich frage Telegram …", async () => {
+    await ruf("/api/telegram", { token: f.token });
+    return geschafft("");
+  });
+  if (was === "mail") tun(karte, knopf, "Ich melde mich an, das dauert einen Moment …", async () => {
+    const a = await ruf("/api/mail", { anbieter: form.dataset.anbieter, server: f.server, adresse: f.adresse, passwort: f.passwort });
+    return geschafft(`Die Anmeldung klappt. Alfred liest jetzt die Mails der letzten ${a.tage} Tage ein, das dauert ein paar Minuten.`);
+  });
+  if (was === "google") tun(karte, knopf, "Ich schaue in den Kalender …", async () => {
+    const a = await ruf("/api/kalender/google", { id: f.id });
+    return geschafft("Der Kalender ist lesbar. " + heuteText(a.heute));
+  });
+  if (was === "caldav") tun(karte, knopf, "Ich melde mich an …", async () => {
+    const a = await ruf("/api/kalender/caldav", { anbieter: form.dataset.anbieter, url: f.url, nutzer: f.nutzer, passwort: f.passwort });
+    return geschafft(a.kalender === 1 ? "Angemeldet. Ich habe einen Kalender gefunden." : `Angemeldet. Ich habe ${a.kalender} Kalender gefunden.`);
+  });
+  if (was === "haushalt") tun(karte, knopf, "Ich lese die Tabelle …", async () => {
+    const a = await ruf("/api/haushalt", { adresse: f.adresse });
+    return geschafft(`Verbunden mit „${a.titel}“, ${a.zeilen} Zeilen. Alfred liest sie jetzt Zeile für Zeile, das dauert ein paar Minuten.`);
+  });
+  if (was === "aufgaben-client") tun(karte, knopf, "Einen Moment …", async () => {
+    await ruf("/api/aufgaben/client", { client_id: f.client_id, client_secret: f.client_secret });
+    return geschafft("Gespeichert. Jetzt meldest du dich einmal bei Google an.");
+  });
+  if (was === "aufgaben-anmelden") tun(karte, knopf, "Ich frage Google …", async () => {
+    const a = await ruf("/api/aufgaben/anmelden", { adresse: f.adresse });
+    const listen = a.listen === 1 ? "eine Aufgabenliste" : `${a.listen} Aufgabenlisten`;
+    const DIENST = { mail: ["deine Mails", "die Gmail API"], kontakte: ["deine Kontakte", "die People API"], tabellen: ["deine Tabellen", "die Google Sheets API"] };
+    const bereit = Object.keys(DIENST).filter((d) => a[d] === 1).map((d) => DIENST[d][0]);
+    const api = Object.keys(DIENST).filter((d) => a[d] === -2).map((d) => DIENST[d][1]);
+    const ohne = Object.keys(DIENST).filter((d) => a[d] === -1).map((d) => DIENST[d][0]);
+    const mail = (bereit.length ? ` An ${bereit.join(" und ")} komme ich auch, nur lesend.` : "")
+      + (api.length ? ` Im Google-Projekt fehlt noch ${api.join(" und ")}. Sobald sie an ist, lese ich ohne neue Anmeldung.` : "")
+      + (ohne.length ? ` An ${ohne.join(" und ")} komme ich nicht heran: Hast du den Haken dafür gesetzt?` : "")
+      + (a.entwuerfe === 1 ? (a.senden === 1 ? " Antwortentwürfe darf ich in deine Entwürfe legen." : " Antwortentwürfe darf ich in deine Entwürfe legen. Senden kann ich nicht, das sperrt Google.") : a.entwuerfe === -1 ? " Entwürfe darf ich nicht anlegen: Hast du den Haken dafür gesetzt?" : "")
+      + (a.senden === 1 ? " Senden darf ich auch." : a.senden === -1 ? " Senden darf ich nicht: Hast du den Haken dafür gesetzt?" : "")
+      + (a.eintragen === 1 ? " Termine trage ich in einen eigenen Kalender ein, deine Kalender ändere ich nie." : a.eintragen === -1 ? " Termine eintragen darf ich nicht: Hast du den Haken dafür gesetzt?" : "");
+    return geschafft((a.kalender > 0 ? `Angemeldet. Ich habe ${listen} und ${a.kalender === 1 ? "einen Kalender" : a.kalender + " Kalender"} gefunden. Die Kalender wählst du oben unter „Kalender“ aus.`
+      : a.kalender === -1 ? `Angemeldet. Ich habe ${listen} gefunden. An die Kalender komme ich nicht heran: Hast du den Haken dafür gesetzt?` : `Angemeldet. Ich habe ${listen} gefunden.`) + mail);
+  });
+  if (was === "aufgaben-auswahl") tun(karte, knopf, "Ich schaue in die Listen …", async () => {
+    const listen = [...form.querySelectorAll("input[name=liste]:checked")].map((h) => h.value);
+    const eigene = form.querySelector("input[name=eigene]");
+    const a = await ruf("/api/aufgaben/auswahl", { listen, ...(eigene ? { eigene: eigene.checked } : {}) });
+    const liest = a.listen === 0 ? "Alfred liest keine deiner Listen." : `Alfred liest jetzt ${a.listen === 1 ? "eine Liste" : a.listen + " Listen"}. ${a.offen === 0 ? "Gerade ist dort nichts offen." : a.offen === 1 ? "Dort ist eine Aufgabe offen." : `Dort sind ${a.offen} Aufgaben offen.`}`;
+    return liest + (a.eigene ? " {{Seine}} eigene Liste füllt {{er}} gleich mit dem, was heute auf dem Brett steht." : "");
+  });
+  if (was === "stimme") tun(karte, knopf, "Einen Moment …", async () => {
+    await ruf("/api/sprache/stimme", { name: f.stimme });
+    return "Gespeichert. So spricht Alfred ab jetzt.";
+  });
+  if (was === "anzeige") tun(karte, knopf, "Einen Moment …", async () => {
+    const zeit = (n) => f[n + "_an"] ? `${f[n + "_von"] || ""}-${f[n + "_bis"] || ""}` : "";
+    await ruf("/api/anzeige", { werktags: zeit("werktags"), wochenende: zeit("wochenende"), ruhe: Number(f.ruhe) });
+    return "Gespeichert. Das Display übernimmt das innerhalb einer Minute.";
+  });
+  if (was === "paperless") tun(karte, knopf, "Ich schaue in Paperless …", async () => {
+    const a = await ruf("/api/paperless", { url: f.url, token: f.token });
+    return geschafft(`Die Verbindung klappt, Paperless hat ${a.dokumente} Dokumente. Alfred liest jetzt die der letzten ${a.tage} Tage ein.`);
+  });
+  if (was === "konto-auswahl") tun(karte, knopf, "Ich schaue in die Kalender …", async () => {
+    const kalender = [...form.querySelectorAll("input[type=checkbox]:checked")].map((h) => h.value);
+    const a = await ruf("/api/kalender/konto/auswahl", { kalender });
+    return a.kalender === 0 ? "Alfred liest jetzt keinen Kalender aus deinem Konto." : `Alfred liest jetzt ${a.kalender === 1 ? "einen Kalender" : a.kalender + " Kalender"} aus deinem Konto. ${heuteText(a.heute)}`;
+  });
+  if (was === "auswahl") tun(karte, knopf, "Ich schaue in die Kalender …", async () => {
+    const kalender = [...form.querySelectorAll("input[type=checkbox]:checked")].map((h) => h.value);
+    const a = await ruf("/api/kalender/caldav/auswahl", { kalender });
+    return `Alfred liest jetzt ${a.kalender === 1 ? "einen Kalender" : a.kalender + " Kalender"}. ${heuteText(a.heute)}`;
+  });
+});
+
+document.addEventListener("click", (e) => {
+  const knopf = e.target.closest("button");
+  if (!knopf) return;
+  const karte = knopf.closest(".karte") && knopf.closest(".karte").id;
+  if (knopf.dataset.kopieren !== undefined) {
+    const feld = $("#dienstkonto");
+    feld.select();
+    try { document.execCommand("copy"); knopf.textContent = "Kopiert"; } catch { knopf.textContent = "Bitte von Hand kopieren"; }
+    return;
+  }
+  // Die Vorstellung: Tippen merkt sich die Seite, gespeichert wird mit „So stimmt es“
+  if (knopf.dataset.wirName !== undefined) {
+    wirWahl[knopf.dataset.wirName] = knopf.dataset.wirRolle;
+    return zeichnen(stand);
+  }
+  if (knopf.dataset.wirDazu !== undefined) {
+    const feld = $("#wir input[name=dazu]"), name = feld.value.replace(/\s+/g, " ").trim();
+    if (name && !wirDazu.includes(name)) { wirDazu.push(name); wirWahl[name] = "erwachsen"; }
+    feld.value = "";
+    return zeichnen(stand);
+  }
+  if (knopf.dataset.kiAendern !== undefined) { kiAendern = true; return zeichnen(stand); }
+  if (knopf.dataset.kiLassen !== undefined) { kiAendern = false; kiFund = null; return zeichnen(stand); }
+  if (knopf.dataset.kiHolen !== undefined) return tun("ki", knopf, "Einen Moment …", async () => { await ruf("/api/ki/holen", { adresse: kiFund.adresse }); return ""; });
+  if (knopf.dataset.updates) return tun("sicherung", knopf, "Einen Moment …", async () => { await ruf("/api/updates", { an: knopf.dataset.updates === "an" }); return ""; });
+  if (knopf.dataset.appWeg) return tun("app", knopf, "Einen Moment …", async () => { await ruf("/api/app/abmelden", { id: knopf.dataset.appWeg }); return "Abgemeldet."; });
+  if (knopf.dataset.appProbe !== undefined) return tun("app", knopf, "Ich schicke sie …", async () => {
+    const a = await ruf("/api/app/probe", {});
+    return a.da ? "Die Probe ist unterwegs. Schau aufs Handy." : "Kein Handy hat sie angenommen. Öffne die App und erlaube die Mitteilungen noch einmal.";
+  });
+  if (knopf.dataset.wirAendern !== undefined) { wirAendern = true; return zeichnen(stand); }
+  // Welche Geräte es gibt: sofort gespeichert, die Seite zeigt danach nur, was es gibt
+  if (knopf.dataset.geraet !== undefined) {
+    const g = { ...(stand.geraete || { brett: true, sprachgeraet: true }) };
+    g[knopf.dataset.geraet] = knopf.dataset.hat === "ja";
+    return tun("geraete", knopf, "Einen Moment …", async () => { await ruf("/api/geraete", { brett: g.brett, sprachgeraet: g.sprachgeraet }); return ""; });
+  }
+  if (knopf.dataset.wirSuchen !== undefined) return tun("wir", knopf, "Einen Moment …", async () => (await ruf("/api/wir/suchen", {})).text);
+  if (knopf.dataset.wahl) {
+    wahl[karte] = knopf.dataset.wahl;
+    delete meldung[karte];
+    return zeichnen(stand);
+  }
+  if (knopf.dataset.bestaetigen) return tun("telegram", knopf, "Einen Moment …", async () => {
+    const a = await ruf("/api/telegram/bestaetigen", { ja: knopf.dataset.bestaetigen === "ja" });
+    return a.verbunden ? "Verbunden. Alfred hat dir gerade in Telegram geschrieben." : "";
+  });
+  if (knopf.dataset.probe !== undefined) return tun("telegram", knopf, "Ich schicke sie …", async () => {
+    await ruf("/api/telegram/probe", {});
+    return "Die Probe-Nachricht ist unterwegs. Schau in Telegram.";
+  });
+  if (knopf.dataset.googleWeg !== undefined) {
+    if (!confirm("Diesen Kalender nicht mehr lesen?")) return;
+    return tun(karte, knopf, "Einen Moment …", async () => { await ruf("/api/kalender/google/weg", { nr: Number(knopf.dataset.googleWeg) }); return ""; });
+  }
+  if (knopf.dataset.caldavNeu !== undefined) return tun(karte, knopf, "Ich hole die Liste …", async () => {
+    const a = await ruf("/api/kalender/caldav/neu", {});
+    return a.kalender === 1 ? "Die Liste ist neu geladen: ein Kalender." : `Die Liste ist neu geladen: ${a.kalender} Kalender.`;
+  });
+  if (knopf.dataset.kontoNeu !== undefined) return tun(karte, knopf, "Ich hole die Liste …", async () => {
+    const a = await ruf("/api/kalender/konto/neu", {});
+    return a.kalender === 1 ? "Die Liste ist neu geladen: ein Kalender." : `Die Liste ist neu geladen: ${a.kalender} Kalender.`;
+  });
+  if (knopf.dataset.aufgabenNeu !== undefined) return tun(karte, knopf, "Ich hole die Liste …", async () => {
+    const a = await ruf("/api/aufgaben/neu", {});
+    return a.listen === 1 ? "Die Liste ist neu geladen: eine Aufgabenliste." : `Die Liste ist neu geladen: ${a.listen} Aufgabenlisten.`;
+  });
+  if (knopf.dataset.haushaltErlauben !== undefined) return tun("haushalt", knopf, "Einen Moment …", async () => {
+    await ruf("/api/haushalt/erlauben", {});
+    return "";
+  });
+  if (knopf.dataset.haushaltWoche) return tun("haushalt", knopf, "Einen Moment …", async () => {
+    await ruf("/api/haushalt/woche", { ich: knopf.dataset.haushaltWoche === "ja" });
+    return "Gemerkt. Danach richtet Alfred auch die nächsten Wochen.";
+  });
+  if (knopf.dataset.rechnerNeu !== undefined) return tun("rechner", knopf, "Einen Moment …", async () => {
+    const a = await ruf("/api/fuehler/neu", {});
+    befehl = `curl -fsSL '${location.origin}/fuehler/linux?schluessel=${a.schluessel}' | sh`;
+    befehlFuer = a.id;
+    return "";
+  });
+  if (knopf.dataset.rechnerKopieren !== undefined) {
+    const feld = $("#rechner-befehl");
+    feld.select();
+    try { document.execCommand("copy"); knopf.textContent = "Kopiert"; } catch { knopf.textContent = "Bitte von Hand kopieren"; }
+    return;
+  }
+  if (knopf.dataset.rechnerTrennen) {
+    if (!confirm("Diesen Rechner trennen? Sein Fühler hört dann von selbst auf. Was er gemeldet hat, bleibt.")) return;
+    return tun("rechner", knopf, "Einen Moment …", async () => { await ruf("/api/fuehler/trennen", { id: Number(knopf.dataset.rechnerTrennen) }); befehl = ""; return "Getrennt."; });
+  }
+  if (knopf.dataset.rechnerLoeschen !== undefined) {
+    if (!confirm("Alle Zeiten am Rechner und alle verbundenen Rechner löschen?")) return;
+    return tun("rechner", knopf, "Einen Moment …", async () => { await ruf("/api/fuehler/loeschen", {}); befehl = ""; return "Alles gelöscht."; });
+  }
+  if (knopf.dataset.vergessen) return tun("gedaechtnis", knopf, "Einen Moment …", async () => {
+    await ruf("/api/gedaechtnis/vergessen", { id: Number(knopf.dataset.vergessen) });
+    return "Vergessen.";
+  });
+  if (knopf.dataset.auftrag) return tun("gedaechtnis", knopf, "Einen Moment …", async () => {
+    await ruf("/api/dauerauftrag/beenden", { id: Number(knopf.dataset.auftrag) });
+    return "Das lässt Alfred ab jetzt.";
+  });
+  if (knopf.dataset.trennen) {
+    const was = knopf.dataset.trennen;
+    if (!confirm(`${TRENNEN[was]} wirklich trennen? Der gespeicherte Zugang wird entfernt. Was Alfred schon eingelesen hat, bleibt.`)) return;
+    return tun(karte, knopf, "Einen Moment …", async () => { await ruf("/api/trennen", { was }); return ""; });
+  }
+});
+
+// Die Stimme zur Probe hören
+let probe = null;
+document.addEventListener("click", async (e) => {
+  const knopf = e.target.closest("[data-stimmprobe]");
+  if (!knopf || knopf.disabled) return;
+  if (probe) { probe.pause(); probe = null; }
+  const wahl = $("#sprache select[name=stimme]");
+  const name = wahl ? wahl.value : "";
+  await tun("sprache", knopf, "Alfred holt Luft …", async () => {
+    const r = await fetch("/api/sprache/probe?stimme=" + encodeURIComponent(name), { cache: "no-store" }).catch(() => { throw new Error("Alfred antwortet gerade nicht."); });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || "Die Stimme antwortet gerade nicht.");
+    probe = new Audio(URL.createObjectURL(await r.blob()));
+    await probe.play();
+    return "";
+  });
+});
+
+$("#mcp").textContent = location.origin + "/mcp";
+laden();
+setInterval(() => { if (!document.hidden) laden(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) laden(); });
+</script>
+</body>
+</html>

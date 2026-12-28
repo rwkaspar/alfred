@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Die Software für Alfreds Sprachgerät bauen und über das WLAN aufspielen. Alfred macht das selbst, ohne Home Assistant.
+#
+#   scripts/geraet pruefen      die Konfiguration prüfen
+#   scripts/geraet bauen        bauen (das erste Mal lädt es das Werkzeug und dauert lange)
+#   scripts/geraet aufspielen   bauen und aufspielen. Die Brücke macht so lange Pause.
+#
+# Was dazugehört:
+#   geraet/respeaker-lite.yaml               die Konfiguration (im Repo, ohne Zugänge)
+#   ~/.config/alfred/geraet-zugaenge.yaml    WLAN und Passwort fürs Aufspielen (600), Muster: geraet/zugaenge.beispiel.yaml
+#   ~/.config/alfred/respeaker-schluessel    der Schlüssel, mit dem die Brücke das Gerät anspricht
+#   ~/.config/alfred/env                     SATELLIT_GERAET (Adresse), GERAET_NAME, GERAET_ANZEIGENAME
+#
+# Gebaut wird in ~/.cache/alfred/geraet (nur für den Besitzer lesbar): In der gebauten Software stehen WLAN-Schlüssel
+# und Geräteschlüssel im Klartext. Der Bau hat wenig Vorrang, damit die anderen Dienste auf dem Rechner nicht warten.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+
+WAS="${1:-}"
+KONFIG="${ALFRED_KONFIG:-$HOME/.config/alfred}"
+ZUGAENGE="${GERAET_ZUGAENGE:-$KONFIG/geraet-zugaenge.yaml}"
+BAU="${GERAET_BAU:-$HOME/.cache/alfred/geraet}"
+ABBILD="ghcr.io/esphome/esphome:${GERAET_ESPHOME:-2026.11.2}"
+DATEI=respeaker-lite.yaml
+
+# Liest eine Angabe ohne Zugang aus Alfreds Einstellungen
+angabe() { { grep -E "^$1=" "$KONFIG/env" 2>/dev/null || true; } | tail -1 | cut -d= -f2-; }
+NAME="${GERAET_NAME:-$(angabe GERAET_NAME)}"
+ANZEIGE="${GERAET_ANZEIGENAME:-$(angabe GERAET_ANZEIGENAME)}"
+ADRESSE="${SATELLIT_GERAET:-$(angabe SATELLIT_GERAET)}"
+
+case "$WAS" in pruefen | bauen | aufspielen) ;; *) sed -n '2,6p' "$0" | cut -c3-; exit 1 ;; esac
+[ -r "$ZUGAENGE" ] || { echo "Es fehlt $ZUGAENGE. Muster: geraet/zugaenge.beispiel.yaml"; exit 1; }
+[ -r "$KONFIG/respeaker-schluessel" ] || { echo "Es fehlt $KONFIG/respeaker-schluessel (der Schlüssel des Geräts)."; exit 1; }
+for feld in wifi_ssid wifi_password ota_password; do
+  grep -qE "^$feld: *['\"]?[^'\" ]" "$ZUGAENGE" || { echo "In $ZUGAENGE fehlt $feld."; exit 1; }
+done
+
+mkdir -p "$BAU" && chmod 700 "$BAU"
+cp "geraet/$DATEI" "$BAU/$DATEI"
+{ cat "$ZUGAENGE"; printf '\napi_key: "%s"\n' "$(tr -d '[:space:]' < "$KONFIG/respeaker-schluessel")"; } > "$BAU/secrets.yaml"
+{
+  echo "wifi:"
+  # Ohne Stromsparen: Sonst schläft der WLAN-Chip zwischen den Funksignalen und ist sekundenlang nicht zu erreichen, obwohl
+  # das Gerät "verbunden" meldet (gemessen, bei bestem Empfang). Das Gerät hängt ohnehin am Netzteil.
+  echo "  power_save_mode: none"
+  echo "  networks:"
+  # Das erste WLAN hat Vorrang. Das zweite ist der Rückweg. Ohne
+  # Vorrang nahm das Gerät nach einem Aussetzer in der Nacht das schwächere und blieb dort (−75 statt −33 dBm). Die Zahl steht
+  # als wlan_vorrang in geraet/respeaker-lite.yaml: Dort prüft das Gerät, ob es im bevorzugten WLAN ist
+  echo "    - ssid: !secret wifi_ssid"
+  echo "      priority: \${wlan_vorrang}"
+  echo "      password: !secret wifi_password"
+  if grep -qE "^wifi_ssid_2: *['\"]?[^'\" ]" "$ZUGAENGE"; then
+    echo "    - ssid: !secret wifi_ssid_2"
+    if grep -qE "^wifi_password_2: *['\"]?[^'\" ]" "$ZUGAENGE"; then echo "      password: !secret wifi_password_2"; else echo "      password: !secret wifi_password"; fi
+  fi
+} > "$BAU/wlan.yaml"
+
+esphome() {
+  docker run --rm --no-healthcheck --name alfred-geraetebau -u "$(id -u):$(id -g)" -e HOME=/config/.heim \
+    --cpu-shares 128 --memory "${GERAET_SPEICHER:-2500m}" -v "$BAU":/config "$ABBILD" \
+    ${NAME:+-s name "$NAME"} ${ANZEIGE:+-s friendly_name "$ANZEIGE"} "$@"
+}
+
+if [ "$WAS" = pruefen ]; then esphome config "$DATEI" > /dev/null && echo "Die Konfiguration ist in Ordnung."; exit; fi
+
+esphome compile "$DATEI"
+[ "$WAS" = aufspielen ] || exit 0
+
+# Mit nur einem WLAN gibt es kein Zurück: Stimmt sein Name oder Schlüssel nicht, kommt das Gerät nicht mehr ins Netz und
+# muss ans Kabel (so geschehen einmal). Deshalb beim Wechsel das bisherige WLAN als zweites stehen lassen.
+if ! grep -q "wifi_ssid_2" "$BAU/wlan.yaml" && [ "${GERAET_EIN_WLAN:-}" != 1 ]; then
+  echo "In $ZUGAENGE steht nur ein WLAN. Stimmt es nicht, kommt das Gerät nicht mehr ins Netz und muss ans Kabel."
+  echo "Trag das bisherige WLAN als wifi_ssid_2 ein. Ist es wirklich das einzige: GERAET_EIN_WLAN=1 scripts/geraet aufspielen"
+  exit 1
+fi
+
+[ -n "$ADRESSE" ] || { echo "Die Adresse des Geräts fehlt (SATELLIT_GERAET in $KONFIG/env)."; exit 1; }
+# Das Gerät hat wenig Speicher: Während die neue Software ankommt, soll sonst niemand mit ihm verbunden sein
+scripts/dc stop satellit > /dev/null 2>&1 || true
+trap 'scripts/dc start satellit > /dev/null 2>&1 || true' EXIT
+esphome upload "$DATEI" --device "$ADRESSE"
+echo "Aufgespielt. Das Gerät startet neu, die Brücke meldet sich gleich wieder an."
