@@ -1,11 +1,9 @@
 # Alfred
 
+[English](README.en.md)
+
 **Ein Assistent, der bei dir zu Hause läuft, mitliest und dir morgens sagt, was heute wichtig ist.** Mail, Kalender, Aufgaben und Dokumente
 liest eine KI auf deinem eigenen Rechner. Nichts davon geht an einen KI-Dienst im Netz.
-
-*Alfred is a self-hosted, proactive assistant. He reads your mail, calendar, tasks and scanned documents with a local LLM (Ollama), sorts them
-by importance and urgency, prepares what he can and tells you the three things that matter today. You can talk to him in the browser, on your
-phone, via Telegram or through a voice device in the room. No cloud AI involved. The interface, the prompts and these docs are German for now.*
 
 ![Alfreds Brett: die nächsten drei Dinge, daneben alles Offene nach wichtig und dringend](bilder/brett.webp)
 
