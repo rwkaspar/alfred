@@ -54,7 +54,7 @@ Die Rangfolge rechnet danach ein Programm, nicht die KI. Deshalb kannst du nachs
 
 Links die nächsten drei Dinge, rechts alles Offene nach Eisenhower: *Heute dran*, *Einplanen*, *Zwischendurch*, *Später*. Der nächste Termin
 hat immer eine eigene Karte und rückt nach oben, je näher er kommt. Ein Tipp auf den Kreis hakt ab. Das Brett ist für einen zweiten Bildschirm
-gedacht oder für ein [Display an der Wand](kiosk/README.md) und kommt ohne Tastatur aus.
+gedacht oder für ein [Display an der Wand](kiosk/README.de.md) und kommt ohne Tastatur aus.
 
 Alles, was Alfred weiß und weggelegt hat, steht in der Aufgabenliste, mit Quelle und Verlauf.
 
@@ -143,14 +143,14 @@ Alles hier ist freiwillig. Alfred nimmt, was du ihm gibst.
 
 | Was | Womit | Einrichten |
 |---|---|---|
-| **Mail** | Gmail, GMX, WEB.DE und jedes andere Postfach mit IMAP | im Browser, mit Schritten für deinen Anbieter |
+| **Mail** | Gmail, GMX, WEB.DE und jedes andere Postfach mit IMAP. Outlook.com und Microsoft 365 gehen noch nicht | im Browser, mit Schritten für deinen Anbieter |
 | **Kalender** | iCloud, Nextcloud, alles mit CalDAV | im Browser |
 | **Google** | alle Kalender des Kontos und Google Tasks. Hier abgehakt heißt dort abgehakt | im Browser, einmalig etwa zehn Minuten für ein eigenes, kostenloses Google-Projekt |
 | **Dokumente** | Paperless-ngx | im Browser |
 | **Nachrichten** | Telegram oder die App mit Mitteilungen auf dem Handy | im Browser |
 | **Haushaltsplan** | eine Google-Tabelle, in der steht, wer was macht | im Browser |
 | **Linux-Rechner** | ein kleiner Fühler | im Browser |
-| **Display an der Wand** | Raspberry Pi 4 oder 5 mit Touch-Display | [ein Skript](kiosk/README.md) |
+| **Display an der Wand** | Raspberry Pi 4 oder 5 mit Touch-Display | [ein Skript](kiosk/README.de.md) |
 | **Einkaufsliste** | [KitchenOwl](https://github.com/TomBursch/kitchenowl), liegt bei | von Hand, siehe [Für Bastler](#für-bastler) |
 | **Sprachgerät** | ReSpeaker Lite mit ESPHome | von Hand, siehe [Für Bastler](#für-bastler) |
 | **Alles Weitere** | jeder MCP-Server, der etwas auflisten kann | von Hand, siehe [Für Bastler](#für-bastler) |
@@ -276,6 +276,8 @@ Das meiste stellst du im Browser ein. Der Rest steht in `~/.config/alfred/env`, 
 | `VORARBEIT_ANZAHL` | `8` | wie viele Aufgaben je Lauf |
 | `DENKER_MODELL` | `gemma4:26b` | das Modell, das liest und antwortet |
 | `DENKER_HALTEN` | `10m` | wie lange es danach geladen bleibt, `-1` heißt immer |
+| `ALFRED_SPRACHE` | aus der Einrichtung | `de`, `en-GB` oder `en-US` |
+| `ALFRED_ZEITZONE` | aus der Einrichtung | deine Zeitzone, zum Beispiel `Europe/Vienna` |
 | `ALFRED_CHARAKTER` | Butler | `schlicht`, wenn dir der britische Butler zu pikiert ist |
 | `ALFRED_ABLAGE` | `an` | Anhänge, die man aufhebt, in Paperless ablegen |
 | `GEDAECHTNIS` | `1` | `0`, wenn er sich nichts aus Gesprächen merken soll |
@@ -383,6 +385,9 @@ cd worker && npm ci && npm run pruefen && npm test
 
 ## Häufige Fragen
 
+**Welche Sprachen spricht er?** Deutsch und Englisch. Du wählst bei der Einrichtung, danach sind Seiten, Antworten, Stimme und Gehör in dieser
+Sprache. Mails und Briefe dürfen in jeder Sprache sein, die das Modell kennt.
+
 **Geht es ohne Grafikkarte?** Ja, mit genug Arbeitsspeicher. Es dauert dann länger. Einsortiert wird im Hintergrund, da stört das kaum. Im
 Gespräch merkst du es.
 
@@ -411,7 +416,8 @@ sagt er, was er getan hat, und das meiste lässt sich zurücknehmen.
 
 Was noch fehlt oder wackelt:
 
-- Er spricht nur Deutsch.
+- Englisch ist neu: Auf Deutsch ist er jeden Tag im Einsatz, auf Englisch bisher nur in Proben.
+- Postfächer bei Outlook.com und Microsoft 365 gehen noch nicht, weil Microsoft eine Anmeldung verlangt, die Alfred nicht hat.
 - Sprachgerät und Einkaufsliste brauchen Handarbeit.
 - Selbst senden kann er nur bei Gmail.
 - Erfundene Tatsachen in einem Antwortentwurf erkennt seine Prüfung nicht sicher. Lies Entwürfe, bevor du sie abschickst.

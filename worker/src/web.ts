@@ -7,7 +7,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { assistentFigur, assistentName, env, envSetzen, log, mitName } from "./grundlagen.ts";
+import { assistentFigur, assistentName, englisch, env, envSetzen, log, mitName, spr } from "./grundlagen.ts";
+import { seiteInSprache } from "./seiten.ts";
 import { alfredServer } from "./alfredmcp.ts";
 import * as einrichten from "./einrichten.ts";
 import * as fokus from "./fokus.ts";
@@ -50,7 +51,7 @@ const SCHRIFT = `<style>${TITEL ? `@font-face { font-family: "Instrument Serif";
 // Alfreds Figur mit ihren Bewegungen (seite/figur.html): Wo eine Seite <!--FIGUR--> stehen hat, kommt sie hinein
 const FIGUR = readFileSync(new URL("../seite/figur.html", import.meta.url), "utf8");
 /** Eine Seite, wie sie hinausgeht: mit der Emoji-Schrift und, wo sie es will, mit der Figur. */
-const lesen = (datei: string) => readFileSync(new URL(`../seite/${datei}`, import.meta.url), "utf8")
+const lesen = (datei: string) => seiteInSprache(datei, readFileSync(new URL(`../seite/${datei}`, import.meta.url), "utf8"))
   .replace("</head>", () => `${SCHRIFT}\n</head>`).replace("<!--FIGUR-->", () => FIGUR);
 const SEITE = Buffer.from(lesen("einrichtung.html"));
 const FOKUS_ROH = lesen("fokus.html");
@@ -78,20 +79,20 @@ const CHAT = Buffer.from(lesen("chat.html"));
 // ── Die App auf dem Handy ──────────────────────────────────────────
 // Die Chat-Seite lässt sich über eine sichere Adresse (https) auf dem Handy installieren: Zeichen, Beschreibung und der kleine Helfer
 // für die Mitteilungen (seite/sw.js). Alles kommt von Alfred selbst.
-const HELFER = readFileSync(new URL("../seite/sw.js", import.meta.url));
+const HELFER = seiteInSprache("sw.js", readFileSync(new URL("../seite/sw.js", import.meta.url), "utf8"));
 const BILDER: Map<string, Buffer> = new Map(["app-192.png", "app-512.png", "app-voll-512.png", "zeichen-96.png"].flatMap((n) => {
   try { return [[`/bild/${n}`, readFileSync(new URL(`../seite/bild/${n}`, import.meta.url))] as const]; } catch { return []; }
 }));
 const appBeschreibung = () => ({
-  id: "/chat", name: assistentName(), short_name: assistentName(), description: "Dein Assistent zu Hause", lang: "de", start_url: "/chat", scope: "/",
+  id: "/chat", name: assistentName(), short_name: assistentName(), description: spr`Dein Assistent zu Hause`, lang: englisch() ? "en" : "de", start_url: "/chat", scope: "/",
   display: "standalone", orientation: "portrait", background_color: "#080b12", theme_color: "#080b12",
   icons: [
     { src: "/bild/app-192.png", sizes: "192x192", type: "image/png" }, { src: "/bild/app-512.png", sizes: "512x512", type: "image/png" },
     { src: "/bild/app-voll-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
   ],
   shortcuts: [
-    { name: "Sprechen", url: "/chat?sprechen=1", icons: [{ src: "/bild/app-192.png", sizes: "192x192" }] },
-    { name: "Aufgaben", url: "/aufgaben", icons: [{ src: "/bild/app-192.png", sizes: "192x192" }] },
+    { name: spr`Sprechen`, url: "/chat?sprechen=1", icons: [{ src: "/bild/app-192.png", sizes: "192x192" }] },
+    { name: spr`Aufgaben`, url: "/aufgaben", icons: [{ src: "/bild/app-192.png", sizes: "192x192" }] },
   ],
 });
 
@@ -129,6 +130,8 @@ const API: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
   "POST /api/satellit/wach": async () => { void vorwaermen(); return { ok: true }; },
   "POST /api/name": (b) => einrichten.nameSetzen(b.name),
   "POST /api/figur": (b) => einrichten.figurSetzen(b.figur),
+  // Sprache und Zeitzone: gelten nach einem kurzen Neustart, die Seite lädt sich danach selbst neu
+  "POST /api/landessprache": async (b) => einrichten.landesspracheSetzen(b),
   "POST /api/wir": (b) => vorstellung.setzen(b),
   "POST /api/wir/suchen": () => vorstellung.neuSuchen(),
   "POST /api/telegram": (b) => einrichten.telegramToken(b.token),
@@ -167,10 +170,10 @@ const API: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
   // Der Wohnort fürs Wetter, auch am Brett: suchen (nur der Name geht an den Wetterdienst) und einen der Treffer wählen
   "POST /api/fokus/ort/suchen": async (b) => {
     const name = String(b.name ?? "").replace(/[\x00-\x1f]/g, "").trim().slice(0, 80);
-    if (name.length < 2) throw new einrichten.Hinweis("Schreib den Namen des Orts hin.");
-    if (!netz.imNetzErlaubt()) throw new einrichten.Hinweis("Alfred darf gerade nicht ins Internet. Ohne das findet {{er}} keinen Ort und kein Wetter.");
+    if (name.length < 2) throw new einrichten.Hinweis(spr`Schreib den Namen des Orts hin.`);
+    if (!netz.imNetzErlaubt()) throw new einrichten.Hinweis(spr`Alfred darf gerade nicht ins Internet. Ohne das findet {{er}} keinen Ort und kein Wetter.`);
     try { return { treffer: await netz.orteSuchen(name, 5) }; }
-    catch (e) { log("Ortssuche:", (e as Error).message); throw new einrichten.Hinweis("Den Wetterdienst erreiche ich gerade nicht. Versuch es gleich noch einmal."); }
+    catch (e) { log("Ortssuche:", (e as Error).message); throw new einrichten.Hinweis(spr`Den Wetterdienst erreiche ich gerade nicht. Versuch es gleich noch einmal.`); }
   },
   // Wie aufdringlich Alfred von sich aus erinnert (der Schieber in den Einstellungen am Brett)
   "POST /api/fokus/anstupsen": async (b) => {
@@ -179,7 +182,7 @@ const API: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
   },
   "POST /api/fokus/ort": async (b) => {
     try { return { ort: await netz.wohnortSetzen(b.ort ?? null) }; }
-    catch { throw new einrichten.Hinweis("Diesen Ort kann ich so nicht speichern."); }
+    catch { throw new einrichten.Hinweis(spr`Diesen Ort kann ich so nicht speichern.`); }
   },
   "GET /api/fokus/stand": () => fokus.stand(),
   // Spricht Alfred gerade am Sprachgerät? Das Brett sagt, was es weiß, und bekommt die Antwort erst, wenn es sich ändert (höchstens 50 s)
@@ -193,12 +196,12 @@ const API: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
   // Was Alfred sich gemerkt hat, und der Knopf, mit dem er einen Satz wieder vergisst
   "GET /api/gedaechtnis": () => gedaechtnis.liste(),
   "POST /api/gedaechtnis/vergessen": async (b) => {
-    if (!(await gedaechtnis.vergessen(b.id))) throw new einrichten.Hinweis("Das hatte Alfred schon vergessen.");
+    if (!(await gedaechtnis.vergessen(b.id))) throw new einrichten.Hinweis(spr`Das hatte Alfred schon vergessen.`);
     return gedaechtnis.liste();
   },
   // Was Alfred von selbst tut, und der Knopf, mit dem er es lässt
   "POST /api/dauerauftrag/beenden": async (b) => {
-    if (!(await dauerauftrag.beenden(b.id))) throw new einrichten.Hinweis("Das tut Alfred schon nicht mehr.");
+    if (!(await dauerauftrag.beenden(b.id))) throw new einrichten.Hinweis(spr`Das tut Alfred schon nicht mehr.`);
     return dauerauftrag.liste();
   },
   // Alle Aufgaben zum Prüfen und Ändern (Seite /aufgaben), auch durch die Brett-Tür, damit es am Handy im Heimnetz geht.
@@ -216,11 +219,11 @@ const API: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
   // Mitteilungen auf dem Handy (push.ts): einschalten, ein Handy abmelden, eine Probe schicken
   "GET /api/app": async () => push.stand(),
   "POST /api/app/anmelden": async (b) => {
-    if (!(await push.anmelden(b.abo, b.name))) throw new einrichten.Hinweis("Dieses Handy konnte ich nicht anmelden.");
+    if (!(await push.anmelden(b.abo, b.name))) throw new einrichten.Hinweis(spr`Dieses Handy konnte ich nicht anmelden.`);
     return push.stand();
   },
   "POST /api/app/abmelden": async (b) => { await push.abmelden(b.id); return push.stand(); },
-  "POST /api/app/probe": async () => ({ da: await push.pushen("<b>Es klappt.</b>\nSo melde ich mich ab jetzt bei dir.") }),
+  "POST /api/app/probe": async () => ({ da: await push.pushen(spr`<b>Es klappt.</b>\nSo melde ich mich ab jetzt bei dir.`) }),
 };
 
 /** Alles, was das Brett zeigt: die Dinge, die Fassung der Seite, die Display-Zeiten und ob Alfred angehalten ist. */
@@ -273,8 +276,8 @@ function anDerTuer(req: IncomingMessage, res: ServerResponse, pfad: string): boo
   } else if (req.method === "GET" && !pfad.startsWith("/api/")) {
     res.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
       "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" });
-    res.end(mitName(ANMELDEN));
-  } else json(res, 401, { fehler: "Hier fehlt der Schlüssel zu Alfred. Lade die Seite neu." });
+    res.end(mitName(seiteInSprache("anmelden", ANMELDEN)));
+  } else json(res, 401, { fehler: spr`Hier fehlt der Schlüssel zu Alfred. Lade die Seite neu.` });
   return true;
 }
 
@@ -297,7 +300,7 @@ async function roh(req: IncomingMessage, hoechstens: number): Promise<Buffer> {
   let groesse = 0;
   for await (const teil of req) {
     groesse += (teil as Buffer).length;
-    if (groesse > hoechstens) throw new einrichten.Hinweis("Zu viel auf einmal.");
+    if (groesse > hoechstens) throw new einrichten.Hinweis(spr`Zu viel auf einmal.`);
     teile.push(teil as Buffer);
   }
   return Buffer.concat(teile);
@@ -307,7 +310,7 @@ async function koerper(req: IncomingMessage): Promise<Record<string, unknown>> {
   const inhalt = await roh(req, 64_000);
   if (!inhalt.length) return {};
   try { return JSON.parse(inhalt.toString("utf8")) ?? {}; }
-  catch { throw new einrichten.Hinweis("Das konnte ich nicht lesen."); }
+  catch { throw new einrichten.Hinweis(spr`Das konnte ich nicht lesen.`); }
 }
 
 /** Ton schicken darf nur Alfreds eigene Seite. */
@@ -320,7 +323,7 @@ function tonVonHier(req: IncomingMessage): boolean {
 function fehler(res: ServerResponse, pfad: string, e: unknown) {
   if (e instanceof einrichten.Hinweis || e instanceof ki.KiFehler) return json(res, 400, { fehler: mitName(e.message) });
   log(`Einrichtung ${pfad}:`, (e as Error).message);
-  json(res, 500, { fehler: "Das hat nicht geklappt. Mehr steht in Alfreds Protokoll." });
+  json(res, 500, { fehler: spr`Das hat nicht geklappt. Mehr steht in Alfreds Protokoll.` });
 }
 
 function ton(res: ServerResponse, datei: Buffer) {
@@ -342,7 +345,7 @@ async function strom(req: IncomingMessage, res: ServerResponse, pfad: string, mi
   try { await gespraech.gesprochenStrom(datei, (e) => { res.write(mitName(JSON.stringify(e)) + "\n"); }, 1500, 30_000, mitWeckwort, ort); }
   catch (e) {
     if (!(e instanceof einrichten.Hinweis)) log(`Einrichtung ${pfad}:`, (e as Error).message);
-    res.write(JSON.stringify({ fehler: e instanceof einrichten.Hinweis ? e.message : "Das hat nicht geklappt. Mehr steht in Alfreds Protokoll." }) + "\n");
+    res.write(JSON.stringify({ fehler: e instanceof einrichten.Hinweis ? e.message : spr`Das hat nicht geklappt. Mehr steht in Alfreds Protokoll.` }) + "\n");
   }
   res.end();
 }
@@ -350,12 +353,12 @@ async function strom(req: IncomingMessage, res: ServerResponse, pfad: string, mi
 async function bedienen(req: IncomingMessage, res: ServerResponse, geprueft = false) {
   const pfad = (req.url ?? "/").split("?")[0];
   if (pfad === "/gesund") return json(res, 200, { ok: true });
-  if (!hostErlaubt(req)) return json(res, 403, { fehler: "Diese Adresse gehört nicht zu Alfred." });
+  if (!hostErlaubt(req)) return json(res, 403, { fehler: spr`Diese Adresse gehört nicht zu Alfred.` });
   if (!geprueft && anDerTuer(req, res, pfad)) return;
 
   if (pfad === "/mcp") {
-    if (!mcpErlaubt(req)) return json(res, 401, { fehler: "Für Alfreds MCP-Server braucht es den Token aus ~/.config/alfred/env (ALFRED_MCP_TOKEN)." });
-    if (req.method !== "POST") return json(res, 405, { fehler: "Nur POST." });
+    if (!mcpErlaubt(req)) return json(res, 401, { fehler: spr`Für Alfreds MCP-Server braucht es den Token aus ~/.config/alfred/env (ALFRED_MCP_TOKEN).` });
+    if (req.method !== "POST") return json(res, 405, { fehler: spr`Nur POST.` });
     const server = alfredServer();
     // Ohne Sitzung: Jede Anfrage steht für sich und bekommt ihre Antwort als JSON
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -382,7 +385,7 @@ async function bedienen(req: IncomingMessage, res: ServerResponse, geprueft = fa
   }
   // Das Gespräch in der App: ein Satz herein, die Antwort Satz für Satz heraus, wie am Sprachgerät (gesprochenStrom)
   if (req.method === "POST" && pfad === "/api/chat/gespraech") {
-    if (!tonVonHier(req)) return json(res, 403, { fehler: "Das geht nur von der Chat-Seite aus." });
+    if (!tonVonHier(req)) return json(res, 403, { fehler: spr`Das geht nur von der Chat-Seite aus.` });
     return strom(req, res, pfad, true, gespraech.IN_DER_APP);
   }
   if (req.method === "GET" && pfad === "/manifest.webmanifest") {
@@ -391,14 +394,14 @@ async function bedienen(req: IncomingMessage, res: ServerResponse, geprueft = fa
   }
   if (req.method === "GET" && pfad === "/sw.js") {
     res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" });
-    return void res.end(mitName(HELFER.toString("utf8")));
+    return void res.end(mitName(HELFER));
   }
   if (req.method === "GET" && BILDER.has(pfad)) {
     res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" });
     return void res.end(BILDER.get(pfad));
   }
   if (req.method === "POST" && pfad === "/api/chat/sprache") {
-    if (!tonVonHier(req)) return json(res, 403, { fehler: "Das geht nur von der Chat-Seite aus." });
+    if (!tonVonHier(req)) return json(res, 403, { fehler: spr`Das geht nur von der Chat-Seite aus.` });
     try { return json(res, 200, await gespraech.sprachnachricht(await roh(req, 4_000_000))); }
     catch (e) { return fehler(res, pfad, e); }
   }
@@ -406,7 +409,7 @@ async function bedienen(req: IncomingMessage, res: ServerResponse, geprueft = fa
   // Ein Sprachgerät im Haus, über den Dienst „satellit“: Ton herein, Antwort als Text und Ton heraus.
   // Das ruft kein Browser auf: Eine Webseite kann diese Inhaltsart nicht unbemerkt schicken, und eine Herkunft darf nicht dabei sein.
   if (req.method === "POST" && pfad === "/api/satellit/sprache") {
-    if (!(req.headers["content-type"] ?? "").startsWith("audio/wav") || req.headers.origin) return json(res, 403, { fehler: "Das geht nur vom Sprachgerät aus." });
+    if (!(req.headers["content-type"] ?? "").startsWith("audio/wav") || req.headers.origin) return json(res, 403, { fehler: spr`Das geht nur vom Sprachgerät aus.` });
     // Die Brücke sagt dazu, wenn ein Satz ohne Weckwort kam (Nachfrage im Gespräch): Daraus lernt das Gedächtnis nichts
     const mitWeckwort = req.headers["x-ohne-weckwort"] !== "1";
     // Die Brücke kann die Antwort auch Satz für Satz bekommen: eine Zeile JSON je Ereignis, sobald es da ist
@@ -418,14 +421,14 @@ async function bedienen(req: IncomingMessage, res: ServerResponse, geprueft = fa
   if (pfad === "/api/fuehler/puls" || pfad === "/fuehler/linux") return fuehlerBedienen(req, res, pfad);
 
   if (req.method === "GET" && pfad === "/schrift/emoji.ttf") {
-    if (!EMOJI_GROESSE) return json(res, 404, { fehler: "In diesem Bau fehlt die Emoji-Schrift." });
+    if (!EMOJI_GROESSE) return json(res, 404, { fehler: spr`In diesem Bau fehlt die Emoji-Schrift.` });
     res.writeHead(200, { "content-type": "font/ttf", "content-length": String(EMOJI_GROESSE), "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
     return void createReadStream(EMOJI).pipe(res);
   }
 
   const tun = API[`${req.method} ${pfad}`];
-  if (!tun) return json(res, 404, { fehler: "Das gibt es hier nicht." });
-  if (req.method !== "GET" && !vonHier(req)) return json(res, 403, { fehler: "Das geht nur von der Einrichtungsseite aus." });
+  if (!tun) return json(res, 404, { fehler: spr`Das gibt es hier nicht.` });
+  if (req.method !== "GET" && !vonHier(req)) return json(res, 403, { fehler: spr`Das geht nur von der Einrichtungsseite aus.` });
   try {
     const ergebnis = await tun(req.method === "GET" ? {} : await koerper(req));
     // Texte für die Seiten mit dem gewählten Namen; was die Brücke bekommt (Ton), bleibt unberührt
@@ -442,20 +445,20 @@ async function fuehlerBedienen(req: IncomingMessage, res: ServerResponse, pfad: 
   try {
     if (pfad === "/fuehler/linux" && req.method === "GET") {
       const schluessel = new URL(req.url ?? "/", "http://alfred").searchParams.get("schluessel") ?? "";
-      if (!(await amRechner.geraetZu(schluessel))) return json(res, 401, { fehler: "Diesen Schlüssel kennt Alfred nicht. Hol dir auf der Einrichtungsseite einen neuen." });
+      if (!(await amRechner.geraetZu(schluessel))) return json(res, 401, { fehler: spr`Diesen Schlüssel kennt Alfred nicht. Hol dir auf der Einrichtungsseite einen neuen.` });
       const adresse = amRechner.adresseAus(req.headers.host);
-      if (!adresse) return json(res, 400, { fehler: "Unter dieser Adresse kann der Fühler Alfred nicht erreichen." });
+      if (!adresse) return json(res, 400, { fehler: spr`Unter dieser Adresse kann der Fühler Alfred nicht erreichen.` });
       res.writeHead(200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
       return res.end(amRechner.linuxSkript(adresse, schluessel));
     }
     if (pfad === "/api/fuehler/puls" && req.method === "POST") {
       // Kein Browser: Eine Webseite schickt immer ihre Herkunft mit
-      if (req.headers.origin || !(req.headers["content-type"] ?? "").startsWith("application/json")) return json(res, 403, { fehler: "Das geht nur vom Fühler aus." });
+      if (req.headers.origin || !(req.headers["content-type"] ?? "").startsWith("application/json")) return json(res, 403, { fehler: spr`Das geht nur vom Fühler aus.` });
       const g = await amRechner.geraetZu((req.headers.authorization ?? "").replace(/^Bearer\s+/i, ""));
-      if (!g) return json(res, 401, { fehler: "Diesen Rechner kennt Alfred nicht (mehr)." });
+      if (!g) return json(res, 401, { fehler: spr`Diesen Rechner kennt Alfred nicht (mehr).` });
       return json(res, 200, await amRechner.puls(g, await koerper(req)));
     }
-    return json(res, 405, { fehler: "So nicht." });
+    return json(res, 405, { fehler: spr`So nicht.` });
   } catch (e) { return fehler(res, pfad, e); }
 }
 
@@ -471,10 +474,10 @@ async function brettBedienen(req: IncomingMessage, res: ServerResponse) {
   const adresse = new URL(req.url ?? "/", "http://alfred");
   const pfad = adresse.pathname;
   if (pfad === "/gesund") return json(res, 200, { ok: true });
-  if (!hostErlaubt(req)) return json(res, 403, { fehler: "Diese Adresse gehört nicht zu Alfred." });
+  if (!hostErlaubt(req)) return json(res, 403, { fehler: spr`Diese Adresse gehört nicht zu Alfred.` });
 
   if (req.method === "GET" && pfad === "/fokus" && adresse.searchParams.has("schluessel")) {
-    if (!brettSchluessel(adresse.searchParams.get("schluessel"))) return json(res, 401, { fehler: "Der Schlüssel für das Brett stimmt nicht." });
+    if (!brettSchluessel(adresse.searchParams.get("schluessel"))) return json(res, 401, { fehler: spr`Der Schlüssel für das Brett stimmt nicht.` });
     adresse.searchParams.delete("schluessel");
     const rest = adresse.searchParams.toString();
     res.writeHead(302, {
@@ -489,11 +492,11 @@ async function brettBedienen(req: IncomingMessage, res: ServerResponse) {
 
   const keks = new RegExp(`(?:^|;\\s*)${KEKS}=([^;]+)`).exec(req.headers.cookie ?? "")?.[1];
   if (!brettSchluessel(keks)) {
-    return json(res, 401, { fehler: "An dieser Tür gibt es nur das Brett, und nur mit Schlüssel. Die ganze Adresse zeigt dir: scripts/alfred brett" });
+    return json(res, 401, { fehler: spr`An dieser Tür gibt es nur das Brett, und nur mit Schlüssel. Die ganze Adresse zeigt dir: scripts/alfred brett` });
   }
   // Durch diese Tür: das Brett und die Liste aller Aufgaben (prüfen und ändern, am PC und am Handy)
   const durch = pfad === "/fokus" || pfad === "/api/fokus" || pfad === "/schrift/emoji.ttf" || pfad.startsWith("/api/fokus/") || pfad === "/aufgaben" || pfad === "/api/liste" || pfad.startsWith("/api/liste/");
-  if (!durch) return json(res, 404, { fehler: "An dieser Tür gibt es nur das Brett und die Aufgaben." });
+  if (!durch) return json(res, 404, { fehler: spr`An dieser Tür gibt es nur das Brett und die Aufgaben.` });
   return bedienen(req, res, true);     // das Brett hat seinen eigenen Schlüssel
 }
 
@@ -511,7 +514,7 @@ export function tuerOeffnen() {
   const tuer = (weg: (req: IncomingMessage, res: ServerResponse) => Promise<unknown>) => createServer((req, res) => {
     weg(req, res).catch((e) => {
       log("Tür:", (e as Error).message);
-      if (!res.headersSent) json(res, 500, { fehler: "Das hat nicht geklappt." }); else res.end();
+      if (!res.headersSent) json(res, 500, { fehler: spr`Das hat nicht geklappt.` }); else res.end();
     });
   });
   tuer(bedienen).listen(PORT, "0.0.0.0", () => log(`Einrichtungsseite und MCP-Server hören auf Port ${PORT}`));

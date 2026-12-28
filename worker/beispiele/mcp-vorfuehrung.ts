@@ -1,4 +1,4 @@
-// MCP-Server für die Vorführung (scripts/vorfuehrung): Mails, Dokumente und Termine aus firma.json oder zuhause.json. Alle Daten sind
+// MCP-Server für die Vorführung (scripts/vorfuehrung): Mails, Dokumente und Termine aus firma.json, zuhause.json oder home.json (englisch). Alle Daten sind
 // erfunden und rechnen sich von heute aus, damit eine Vorführung nie alt aussieht.
 import { readFileSync } from "node:fs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -8,11 +8,13 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 type Eintrag = { id: string; titel: string; absender: string; vor_tagen: number; text: string };
 type Termin = { id: string; titel: string; in_tagen: number; von: string; bis: string; ort: string };
 const TAG = 86_400_000;
-const satz = process.argv[2] === "firma" ? "firma" : "zuhause";
+const satz = ["firma", "home"].includes(process.argv[2]) ? process.argv[2] : "zuhause";
+// Die Zeitzone der Vorführung steht im zweiten Wert, damit „heute 16:15“ dort 16:15 ist
+const ZONE = /^[A-Za-z_]+\/[A-Za-z_/]+$/.test(process.argv[3] ?? "") ? process.argv[3] : "Europe/Berlin", GEBIET = satz === "home" ? "en-GB" : "de-DE";
 const alles = JSON.parse(readFileSync(new URL(`./${satz}.json`, import.meta.url), "utf8")) as { mails: Eintrag[]; dokumente: Eintrag[]; termine: Termin[] };
 
 const tag = (n: number) => new Date(Date.now() + n * TAG);
-const iso = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const iso = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 /** Kein Wochenende, kein Weihnachten, kein Neujahr: Eine Frist am ersten Feiertag sähe erfunden aus. */
 function arbeitstag(n: number): Date {
   let d = tag(n);
@@ -20,10 +22,10 @@ function arbeitstag(n: number): Date {
   while (frei()) d = new Date(d.getTime() + TAG);
   return d;
 }
-const lang = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const lang = new Intl.DateTimeFormat(GEBIET, { timeZone: ZONE, weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const mitDatum = (t: string) => t.replace(/\{\{\+(\d+)\}\}/g, (_, n) => lang.format(arbeitstag(Number(n))));
-/** Sommer- oder Winterzeit: der Versatz von Berlin an diesem Tag. */
-const versatz = (d: Date) => new Intl.DateTimeFormat("en", { timeZone: "Europe/Berlin", timeZoneName: "longOffset" }).formatToParts(d).find((p) => p.type === "timeZoneName")!.value.replace("GMT", "") || "+00:00";
+/** Sommer- oder Winterzeit: der Versatz an diesem Tag. */
+const versatz = (d: Date) => new Intl.DateTimeFormat("en", { timeZone: ZONE, timeZoneName: "longOffset" }).formatToParts(d).find((p) => p.type === "timeZoneName")!.value.replace("GMT", "") || "+00:00";
 
 const server = new Server({ name: "vorfuehrung", version: "1" }, { capabilities: { tools: {} } });
 const S = (p: Record<string, unknown>) => ({ type: "object" as const, properties: p });

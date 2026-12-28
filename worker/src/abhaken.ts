@@ -1,7 +1,7 @@
 // Abhaken per Zuruf. Früher legte Alfred bei „Hak das ab“ zwei neue Aufgaben an: Abhaken konnte er nur am Brett, in Telegram und in Google
 // Tasks. Wie bei Timer und Wecker sagt das Modell nur, was gemeint ist (welche Nummer aus der Liste und was damit geschehen soll). Abhaken,
 // verschieben und das Nachschieben auf dem Brett erledigt der Code.
-import { datumKurz, datumLang, db, heute, kalenderBlock, merkerLesen, plusTage, tageZwischen, fest } from "./grundlagen.ts";
+import { TZ, datumKurz, datumLang, db, heute, kalenderBlock, merkerLesen, plusTage, tageZwischen, fest, spr, englisch, tagWort, wochentagName } from "./grundlagen.ts";
 // Der Kalender lag früher hier. Jetzt liest ihn auch das Einsortieren (auswerten.ts)
 export { kalenderBlock };
 import { aufgabeAendern, faelligText, hakenZurueck, offene, vorziehen, wiederHeute, type Ding, type Was } from "./tagesplan.ts";
@@ -32,7 +32,7 @@ export async function kandidaten(tag = heute(), zumThema: number[] = []): Promis
     `SELECT id, titel, faellig, am_tag, vorziehbar, wiederholung, wichtigkeit, dauer_min, verschoben_auf AS bis FROM aufgabe WHERE stand = 'offen' AND verschoben_auf > $1::date
        AND (geaendert > now() - interval '1 day' OR id = ANY($2::int[])) ORDER BY geaendert DESC LIMIT 5`, [tag, zumThema])).rows as (Zeile & { bis: string })[];
   const erledigt = (await db.query(
-    `SELECT id, titel, faellig, am_tag, vorziehbar, wiederholung, to_char(erledigt_am AT TIME ZONE 'Europe/Berlin', 'HH24:MI') AS um FROM aufgabe
+    `SELECT id, titel, faellig, am_tag, vorziehbar, wiederholung, to_char(erledigt_am AT TIME ZONE '${TZ}', 'HH24:MI') AS um FROM aufgabe
      WHERE stand = 'erledigt' AND erledigt_am > now() - interval '1 day' ORDER BY erledigt_am DESC LIMIT 5`)).rows as (Ding & { um: string })[];
   return auswahl(vorn, alle, erledigt, zumThema, verschoben);
 }
@@ -79,14 +79,16 @@ export function kandidatenBlock(liste: Kandidat[], tag: string): string {
 // „kann warten“ statt „weniger wichtig“: Auf „alle wichtigen“ nahm das Modell auch die „weniger wichtigen“, das Wort steckt darin
 const WICHTIG: Record<number, string> = { 3: "sehr wichtig", 2: "wichtig", 1: "kann warten" };
 
+const ZAHL_EN = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const ZAHL = ["", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
 /** "20 Minuten", "eine Stunde", "zweieinhalb Stunden" zum Vorlesen: gerundet auf halbe Stunden ab einer Stunde. */
 export function dauerText(min: number): string {
-  if (min < 55) return `${Math.max(5, Math.round(min / 5) * 5)} Minuten`;
+  if (min < 55) return spr`${Math.max(5, Math.round(min / 5) * 5)} Minuten`;
   const h = Math.round(min / 30) / 2, ganz = Math.floor(h), halb = h !== ganz;
-  if (ganz === 1 && !halb) return "eine Stunde";
-  if (ganz === 1) return "anderthalb Stunden";
-  if (ganz > 12) return `${Math.round(min / 60)} Stunden`;
+  if (ganz === 1 && !halb) return spr`eine Stunde`;
+  if (ganz === 1) return spr`anderthalb Stunden`;
+  if (ganz > 12) return spr`${Math.round(min / 60)} Stunden`;
+  if (englisch()) return `${ZAHL_EN[ganz]}${halb ? " and a half" : ""} hours`;
   return `${ZAHL[ganz] ?? ganz}${halb ? "einhalb" : ""} Stunden`;
 }
 
@@ -95,7 +97,7 @@ export function dauerText(min: number): string {
  * ab. Den Wochentag zur Probe neben das Datum schreiben zu lassen, machte es schlimmer (6 statt 8 von 10). Alles andere bleibt ein
  * Datum aus dem Kalender. Kein gültiger Tag nach heute: null, dann fragt Alfred nach. Mit `heuteGeht` auch heute: dann zieht er sie vor. */
 export function tagAus(roh: unknown, tag: string, heuteGeht = false): string | null {
-  const i = TAGE.findIndex((t) => t.toLowerCase() === String(roh ?? "").trim().toLowerCase());
+  const i = TAGE.findIndex((t) => t.toLowerCase() === tagWort(roh).toLowerCase());
   if (i === 0) return heuteGeht ? tag : null;
   if (i === 1 || i === 2) return plusTage(tag, i);
   // Ein Wochentag ist immer der nächste, der kommt. Heißt heute so, ist es heute in einer Woche: Für heute sagt man „heute“
@@ -111,9 +113,9 @@ export function tagAus(roh: unknown, tag: string, heuteGeht = false): string | n
 /** "morgen", "übermorgen", "am Montag", "am Montag, 21. Dezember". */
 export function wiederText(bis: string, tag: string): string {
   const n = tageZwischen(tag, bis);
-  if (n === 1) return "morgen";
-  if (n === 2) return "übermorgen";
-  return n < 7 ? `am ${datumLang(bis).split(",")[0]}` : `am ${datumLang(bis)}`;
+  if (n === 1) return spr`morgen`;
+  if (n === 2) return spr`übermorgen`;
+  return n < 7 ? spr`am ${wochentagName(new Date(bis + "T12:00:00Z").getUTCDay())}` : spr`am ${datumLang(bis)}`;
 }
 
 // "gemeint" steht im Alphabet vor "nummer": Erst schreibt das Modell, welche Aufgabe Kim nennt, dann sucht es die Nummer dazu
@@ -186,9 +188,9 @@ const ART: Record<string, Was> = { erledigt: "erledigt", verschieben: "morgen", 
 
 /** Die Rückfrage, wenn nicht klar ist, welche Aufgabe gemeint ist. */
 export function nachfrage(liste: Kandidat[]): string {
-  const vorn = liste.filter((x) => x.wo === "brett").map((x) => `„${x.titel}“`);
-  if (!vorn.length) return "Welche Aufgabe meinst du? Sag mir einfach ihren Namen.";
-  return `Welche Aufgabe meinst du? Vorn stehen ${vorn.length === 1 ? vorn[0] : `${vorn.slice(0, -1).join(", ")} und ${vorn[vorn.length - 1]}`}.`;
+  const vorn = liste.filter((x) => x.wo === "brett").map((x) => spr`„${x.titel}“`);
+  if (!vorn.length) return spr`Welche Aufgabe meinst du? Sag mir einfach ihren Namen.`;
+  return spr`Welche Aufgabe meinst du? Vorn stehen ${vorn.length === 1 ? vorn[0] : spr`${vorn.slice(0, -1).join(", ")} und ${vorn[vorn.length - 1]}`}.`;
 }
 
 /** Die weiteren Aufgaben, die das Modell unter "weitere" nennt, ohne die gemeinte und ohne doppelte. Gesucht wird wie bei der
@@ -208,8 +210,8 @@ export function weitereAus(w: Abhak, liste: Kandidat[], k: Kandidat): Kandidat[]
 
 /** „A“, „A“ und „B“, „A“, „B“ und „C“ */
 const namen = (ks: Kandidat[]) => {
-  const t = ks.map((x) => `„${x.titel}“`);
-  return t.length === 1 ? t[0] : `${t.slice(0, -1).join(", ")} und ${t[t.length - 1]}`;
+  const t = ks.map((x) => spr`„${x.titel}“`);
+  return t.length === 1 ? t[0] : spr`${t.slice(0, -1).join(", ")} und ${t[t.length - 1]}`;
 };
 
 /** Tut, was Kim per Zuruf will, und sagt, was geschehen ist und was auf dem Brett nachrückt. Gilt sein Satz für mehrere Aufgaben
@@ -221,7 +223,7 @@ export function erstFragen(w: Pick<Abhak, "tun" | "auswahl">, wieViele: number, 
   if (w.tun !== "weg" || wieViele < 2 || !(wieViele > 3 || (w.auswahl && w.auswahl !== "genannte"))) return null;
   if (jetzt - (gefragt.get(kanal) ?? 0) < 2 * 60_000) { gefragt.delete(kanal); return null; }
   gefragt.set(kanal, jetzt);
-  return `Soll ich wirklich ${wieViele} Aufgaben auf einmal streichen? Dann sag es noch einmal. Bisher habe ich nichts gestrichen.`;
+  return spr`Soll ich wirklich ${wieViele} Aufgaben auf einmal streichen? Dann sag es noch einmal. Bisher habe ich nichts gestrichen.`;
 }
 
 export async function abhakWunsch(w: Abhak, liste: Kandidat[], kanal: string): Promise<string> {
@@ -232,21 +234,21 @@ export async function abhakWunsch(w: Abhak, liste: Kandidat[], kanal: string): P
   let ks: Kandidat[];
   if (w.tun === "zurueck") {
     ks = [k, ...weitereAus(w, liste, k)].filter((x) => x.wo === "erledigt" || x.wo === "verschoben");
-    if (!ks.length) return `„${k.titel}“ ist gar nicht abgehakt.`;
+    if (!ks.length) return spr`„${k.titel}“ ist gar nicht abgehakt.`;
     for (const x of ks) {
       if (x.wo === "erledigt") await hakenZurueck(x.id, kanal);
       else { await wiederHeute(x.id, kanal); await dringendNachVorn([x.id], false); }
     }
   } else {
     ks = [k, ...weitereAus(w, liste, k)].filter((x) => x.wo !== "erledigt");
-    if (!ks.length) return `„${k.titel}“ ist schon abgehakt.`;
+    if (!ks.length) return spr`„${k.titel}“ ist schon abgehakt.`;
     if (ART[w.tun] === "morgen") {
       bis = tagAus(w.wann, tag, true);
-      if (!bis) return `Bis wann soll ${namen(ks)} warten? Sag mir einen Tag.`;
+      if (!bis) return spr`Bis wann soll ${namen(ks)} warten? Sag mir einen Tag.`;
       // Was erst an einem späteren Tag geht, bleibt dort, wie beim Vorziehen auf heute
       const zuFrueh = bis > tag ? ks.filter((x) => geplantSpaeter(x, bis!)) : [];
       ks = ks.filter((x) => !zuFrueh.includes(x));
-      if (!ks.length) return zuFrueh.map((x) => `„${x.titel}“ geht erst ${wiederText(x.faellig!, tag)}.`).join(" ");
+      if (!ks.length) return zuFrueh.map((x) => spr`„${x.titel}“ geht erst ${wiederText(x.faellig!, tag)}.`).join(" ");
       if (bis === tag) return heuteVor(ks, tag, kanal, liste.filter((x) => x.wo === "brett" && !ks.some((y) => y.id === x.id)));
     }
     const frage = erstFragen(w, ks.length, kanal);
@@ -260,13 +262,13 @@ export async function abhakWunsch(w: Abhak, liste: Kandidat[], kanal: string): P
   const vorher = liste.filter((x) => x.wo === "brett").map((x) => x.id);
   const geaendert = new Set(ks.map((x) => x.id));
   const neu = await brett().then((b) => b.dinge.filter((d) => d.stand === "offen" && !vorher.includes(d.id) && !geaendert.has(d.id))).catch(() => []);
-  const nach = neu.length ? ` Neu vorn auf dem Brett: „${neu[0].titel}“.` : "";
-  if (w.tun === "zurueck") return ks.every((x) => x.wo === "verschoben") ? `${titel} ${viele ? "sind" : "ist"} heute wieder dran.` : `${titel} ${viele ? "sind" : "ist"} wieder offen.`;
-  if (bis) return `${titel} ${viele ? "kommen" : "kommt"} ${wiederText(bis, tag)} wieder.${nach}`;
+  const nach = neu.length ? spr` Neu vorn auf dem Brett: „${neu[0].titel}“.` : "";
+  if (w.tun === "zurueck") return ks.every((x) => x.wo === "verschoben") ? spr`${titel} ${viele ? spr`sind` : spr`ist`} heute wieder dran.` : spr`${titel} ${viele ? spr`sind` : spr`ist`} wieder offen.`;
+  if (bis) return spr`${titel} ${viele ? spr`kommen` : spr`kommt`} ${wiederText(bis, tag)} wieder.${nach}`;
   const reihe = await reiheText(ks, w.tun, tag);
-  if (w.tun === "ausfallen") return `${titel} ${viele ? "fallen" : "fällt"} diesmal aus.${reihe}${nach}`;
-  if (w.tun === "weg") return `${titel} ${viele ? "sind" : "ist"} gestrichen.${reihe}${nach}`;
-  return `Erledigt: ${titel}.${reihe}${nach}`;
+  if (w.tun === "ausfallen") return spr`${titel} ${viele ? spr`fallen` : spr`fällt`} diesmal aus.${reihe}${nach}`;
+  if (w.tun === "weg") return spr`${titel} ${viele ? spr`sind` : spr`ist`} gestrichen.${reihe}${nach}`;
+  return spr`Erledigt: ${titel}.${reihe}${nach}`;
 }
 
 /** Geht die Sache an diesem Tag noch gar nicht (ein „am“-Tag, der nicht früher kann)? */
@@ -290,11 +292,11 @@ export function vorgezogenText(vorgezogen: Kandidat[], nicht: Kandidat[], tag: s
   const teile: string[] = [], geht = vorgezogen.length ? [...vorgezogen, ...schon] : [];
   if (geht.length) {
     const min = geht.reduce((n, x) => n + (x.dauer_min ?? 0), 0), ohne = geht.filter((x) => !x.dauer_min).length;
-    const dauer = min ? `, zusammen etwa ${dauerText(min)}${ohne ? ` ohne ${ohne === 1 ? "eine" : ohne}, deren Dauer ich nicht kenne` : ""}` : "";
-    teile.push(geht.length <= 4 ? `Heute dran: ${namen(geht)}${dauer}.` : `Heute dran sind jetzt ${geht.length} Aufgaben, vorn ${namen(geht.slice(0, 3))}${dauer}.`);
-    if (min > 8 * 60) teile.push("Das passt kaum an einen Tag. Sag mir, was davon warten kann.");
+    const dauer = min ? spr`, zusammen etwa ${dauerText(min)}${ohne ? spr` ohne ${ohne === 1 ? spr`eine` : ohne}, deren Dauer ich nicht kenne` : ""}` : "";
+    teile.push(geht.length <= 4 ? spr`Heute dran: ${namen(geht)}${dauer}.` : spr`Heute dran sind jetzt ${geht.length} Aufgaben, vorn ${namen(geht.slice(0, 3))}${dauer}.`);
+    if (min > 8 * 60) teile.push(spr`Das passt kaum an einen Tag. Sag mir, was davon warten kann.`);
   }
-  for (const x of nicht) teile.push(`„${x.titel}“ geht erst ${wiederText(x.faellig!, tag)}.`);
+  for (const x of nicht) teile.push(spr`„${x.titel}“ geht erst ${wiederText(x.faellig!, tag)}.`);
   return teile.join(" ");
 }
 
@@ -312,7 +314,7 @@ async function reiheText(ks: Kandidat[], tun: string, tag: string): Promise<stri
   const reihen = ks.filter((x) => x.wiederholung);
   if (!reihen.length || !["erledigt", "weg", "ausfallen"].includes(tun)) return "";
   const naechste = await naechsteVon(reihen.map((x) => x.id)).catch(() => []);
-  if (!naechste.length) return reihen.length === 1 ? " Sie wiederholt sich ab jetzt nicht mehr." : " Sie wiederholen sich ab jetzt nicht mehr.";
-  if (naechste.length === 1 && ks.length === 1) return ` Wieder dran ${wiederText(naechste[0].faellig, tag)}.`;
-  return naechste.map((n) => ` „${n.titel}“ ist wieder dran ${wiederText(n.faellig, tag)}.`).join("");
+  if (!naechste.length) return reihen.length === 1 ? spr` Sie wiederholt sich ab jetzt nicht mehr.` : spr` Sie wiederholen sich ab jetzt nicht mehr.`;
+  if (naechste.length === 1 && ks.length === 1) return spr` Wieder dran ${wiederText(naechste[0].faellig, tag)}.`;
+  return naechste.map((n) => spr` „${n.titel}“ ist wieder dran ${wiederText(n.faellig, tag)}.`).join("");
 }

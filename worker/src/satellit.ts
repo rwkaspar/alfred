@@ -1,7 +1,7 @@
 // Sprachgeräte im Haus (ESPHome-Sprachsatelliten, zum Beispiel ein ReSpeaker).
 // Die Verbindung zum Gerät hält der Dienst „satellit“. Er schickt den Ton hierher und meldet, wie es um das Gerät steht.
 
-import { fest, heute, log, uhrzeit } from "./grundlagen.ts";
+import { fest, heute, log, uhrzeit, spr } from "./grundlagen.ts";
 import { festhalten } from "./geschehen.ts";
 
 type Meldung = { name: string; lage: string; wer: string; weckwort: string; lautstaerke: number | null; um: number; fassung?: string;
@@ -20,9 +20,9 @@ let gewarnt = "";
  * bei einer Brücke, die noch gar keine Fassung meldet: Die ist auf jeden Fall älter. */
 export function fassungHinweis(soll: string, ist: string | undefined): string {
   if (!soll || soll === "unbekannt" || ist === "unbekannt" || ist === soll) return "";
-  const neu = "Neu bauen: scripts/dc up -d --build worker satellit";
-  return ist ? `Die Brücke zum Sprachgerät ist in einer anderen Fassung gebaut (${ist}) als die, die zu Alfred gehört (${soll}). ${neu}`
-    : `Die Brücke zum Sprachgerät ist älter als dieser Alfred und kann noch nicht alles, was sie können sollte. ${neu}`;
+  const neu = spr`Neu bauen: scripts/dc up -d --build worker satellit`;
+  return ist ? spr`Die Brücke zum Sprachgerät ist in einer anderen Fassung gebaut (${ist}) als die, die zu Alfred gehört (${soll}). ${neu}`
+    : spr`Die Brücke zum Sprachgerät ist älter als dieser Alfred und kann noch nicht alles, was sie können sollte. ${neu}`;
 }
 
 /** Der Dienst meldet sich: bei jeder Änderung und sonst einmal in der Minute. Liegt ein Wunsch nach der Lautstärke bereit
@@ -125,21 +125,21 @@ const LAUTER = (w: Wunsch) => w === "lauter" || w === "viel lauter" || w === "am
 
 /** Was Alfred dazu sagt. `jetzt` ist die Lautstärke am Gerät (0 bis 100), `sofort`: Kim spricht gerade am Gerät. */
 export function lautstaerkeSatz(w: Wunsch, jetzt: number | null, sofort: boolean, da: boolean): string {
-  if (!da && !sofort) return "Das Sprachgerät ist gerade nicht verbunden. Lauter oder leiser stellen kann ich es erst, wenn es wieder da ist.";
+  if (!da && !sofort) return spr`Das Sprachgerät ist gerade nicht verbunden. Lauter oder leiser stellen kann ich es erst, wenn es wieder da ist.`;
   const ziel = stufeVon(w);
   if (ziel !== null) {
-    if (jetzt !== null && Math.round(jetzt / 10) === ziel) return `Ich stehe schon auf Stufe ${ziel}.`;
-    if (!sofort) return `Gern, ich stelle das Sprachgerät auf Stufe ${ziel}.`;
-    return ziel === 0 ? "Stufe 0, so leise, wie ich kann. Hörst du mich noch?" : `Gern, Stufe ${ziel}. Ist es so recht?`;
+    if (jetzt !== null && Math.round(jetzt / 10) === ziel) return spr`Ich stehe schon auf Stufe ${ziel}.`;
+    if (!sofort) return spr`Gern, ich stelle das Sprachgerät auf Stufe ${ziel}.`;
+    return ziel === 0 ? spr`Stufe 0, so leise, wie ich kann. Hörst du mich noch?` : spr`Gern, Stufe ${ziel}. Ist es so recht?`;
   }
   // Der Regler kann am Gerät zwischen zwei Stufen stehen: Die Brücke rechnet von der nächsten Stufe aus
-  if (LAUTER(w) && jetzt !== null && Math.round(jetzt / 10) >= 10) return "Lauter geht es nicht, ich spreche schon so laut, wie das Gerät kann.";
-  if (!LAUTER(w) && jetzt !== null && Math.round(jetzt / 10) <= 0) return "Leiser geht es nicht, ich spreche schon so leise, wie das Gerät kann.";
-  if (!sofort) return `Gern, ich stelle das Sprachgerät ${LAUTER(w) ? "lauter" : "leiser"}.`;
+  if (LAUTER(w) && jetzt !== null && Math.round(jetzt / 10) >= 10) return spr`Lauter geht es nicht, ich spreche schon so laut, wie das Gerät kann.`;
+  if (!LAUTER(w) && jetzt !== null && Math.round(jetzt / 10) <= 0) return spr`Leiser geht es nicht, ich spreche schon so leise, wie das Gerät kann.`;
+  if (!sofort) return spr`Gern, ich stelle das Sprachgerät ${LAUTER(w) ? spr`lauter` : spr`leiser`}.`;
   return {
-    lauter: "Gern, etwas lauter. Ist es so recht?", leiser: "Gern, etwas leiser. Ist es so recht?",
-    "viel lauter": "Deutlich lauter. Ist es so besser?", "viel leiser": "Deutlich leiser. Ist es so besser?",
-    "am lautesten": "So laut, wie ich kann. Ist es so recht?", "am leisesten": "So leise, wie ich kann. Hörst du mich noch?",
+    lauter: spr`Gern, etwas lauter. Ist es so recht?`, leiser: spr`Gern, etwas leiser. Ist es so recht?`,
+    "viel lauter": spr`Deutlich lauter. Ist es so besser?`, "viel leiser": spr`Deutlich leiser. Ist es so besser?`,
+    "am lautesten": spr`So laut, wie ich kann. Ist es so recht?`, "am leisesten": spr`So leise, wie ich kann. Hörst du mich noch?`,
   }[w as typeof WUENSCHE[number]];
 }
 
@@ -148,7 +148,7 @@ export function lautstaerkeStellen(w: Wunsch): string {
   const l = lage();
   const sofort = hoerer.size > 0;
   const satz = lautstaerkeSatz(w, l.lautstaerke, sofort, l.da);
-  if (/^(Lauter|Leiser) geht es nicht|nicht verbunden|schon auf Stufe/.test(satz)) return satz;
+  if (/^(Lauter|Leiser) geht es nicht|nicht verbunden|schon auf Stufe|^I can't go any|isn't connected|already at level/.test(satz)) return satz;
   if (sofort) for (const f of hoerer) f(w);
   else { offen = { wunsch: w, um: Date.now() }; anstossen(); }
   return satz;
@@ -184,13 +184,13 @@ export function lage() {
 
 /** Derselbe Stand als Satz, für die Einrichtungsseite und `scripts/alfred stand`. */
 export function lageText(l = lage()): string {
-  const name = l.name ? `„${l.name}“` : "Das Sprachgerät";
+  const name = l.name ? spr`„${l.name}“` : spr`Das Sprachgerät`;
   switch (l.lage) {
-    case "bereit": return `${name} hört auf Alfred. Sag ${l.weckwort ? `„${l.weckwort}“` : "das Weckwort"} und dann, was du willst.`;
-    case "belegt": return `${name} ist noch vergeben an: ${l.wer || "ein anderes Programm"}. Gib es dort frei, dann übernimmt Alfred von selbst.`;
-    case "getrennt": return `${name} ist gerade nicht erreichbar.`;
-    case "schluessel": return "Der Schlüssel des Sprachgeräts fehlt oder passt nicht.";
-    case "kann-nicht": return `${name} kann keinen Ton an Alfred schicken.`;
+    case "bereit": return spr`${name} hört auf Alfred. Sag ${l.weckwort ? spr`„${l.weckwort}“` : spr`das Weckwort`} und dann, was du willst.`;
+    case "belegt": return spr`${name} ist noch vergeben an: ${l.wer || spr`ein anderes Programm`}. Gib es dort frei, dann übernimmt Alfred von selbst.`;
+    case "getrennt": return spr`${name} ist gerade nicht erreichbar.`;
+    case "schluessel": return spr`Der Schlüssel des Sprachgeräts fehlt oder passt nicht.`;
+    case "kann-nicht": return spr`${name} kann keinen Ton an Alfred schicken.`;
     default: return "";
   }
 }
@@ -226,7 +226,7 @@ const LICHT_RESPEAKER = "aus: wartet auf „Hey Alfred“. Lila, langsam pulsier
 /** Der Abschnitt SPRACHGERÄT für Alfreds Antworten. Leer, wenn es nie ein Sprachgerät gab. */
 export function geraetBlock(jetzt = new Date()): string {
   if (!letzte) return "";
-  const l = lage(), name = letzte.name ? `„${letzte.name}“` : "Das Sprachgerät";
+  const l = lage(), name = letzte.name ? `„${letzte.name}“` : spr`Das Sprachgerät`;
   const funk = (dbm: number) => `WLAN ${dbm} dBm (${dbm > -65 ? "gut" : dbm > -75 ? "mittel" : "schwach, die Stimme kann stocken"})`;
   const stand = l.lage === "aus" ? "Alfreds Brücke zum Gerät meldet sich seit mehr als drei Minuten nicht, Alfred weiß gerade nicht, wie es dem Gerät geht"
     : l.lage === "bereit" ? `verbunden und hört auf „${letzte.weckwort || "das Weckwort"}“${typeof letzte.wlan === "number" ? `, ${funk(letzte.wlan)}` : ""}`

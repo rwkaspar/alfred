@@ -5,7 +5,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname } from "node:path";
-import { assistentName, db, env, envSetzen, FIGUREN, heute, lauf, log, merkerLesen, merkerSetzen, NAME_MUSTER, plusTage, speicherbar } from "./grundlagen.ts";
+import { TZ, assistentName, db, env, envSetzen, FIGUREN, datumKurz, englisch, gebiet, heute, lauf, log, merkerLesen, merkerSetzen, NAME_MUSTER, plusTage, speicherbar, spr, zeitzoneGueltig } from "./grundlagen.ts";
 import { einmal, einsetzen, amPfad, googleZugangVergessen, konfig, quelleBereit, teile, type Quelle } from "./mcp.ts";
 import { api, chatId, h, senden, telegramBereit } from "./telegram.ts";
 import { botLaufen, botNeuZaehlen, HILFE } from "./bot.ts";
@@ -37,14 +37,14 @@ type Aufgabenliste = { id: string; name: string };
 type KontoKalender = { id: string; name: string; haupt?: boolean };
 
 let anbieterListe: { mail: MailAnbieter[]; kalender: KalenderAnbieter[] } | null = null;
-/** Die Anbieter aus seite/anbieter.json. Die Seite zeigt daraus Auswahl, Schritte und Felder. */
-export function anbieter() {
-  if (!anbieterListe) {
-    const roh = JSON.parse(readFileSync(new URL("../seite/anbieter.json", import.meta.url), "utf8"));
-    anbieterListe = { mail: roh.mail ?? [], kalender: roh.kalender ?? [] };
-  }
-  return anbieterListe;
-}
+const anbieterDatei = (name: string): { mail: MailAnbieter[]; kalender: KalenderAnbieter[] } => {
+  const roh = JSON.parse(readFileSync(new URL(`../seite/${name}.json`, import.meta.url), "utf8"));
+  return { mail: roh.mail ?? [], kalender: roh.kalender ?? [] };
+};
+/** Die Anbieter aus seite/anbieter.json (auf Englisch anbieter.en.json, mit denen, die es dort gibt). Die Seite zeigt daraus Auswahl, Schritte und Felder. */
+export const anbieter = () => (anbieterListe ??= anbieterDatei(englisch() ? "anbieter.en" : "anbieter"));
+/** Wie ein Postfach heißt und was bei ihm besonders ist, gilt in jeder Sprache: Wer GMX verbunden hat und auf Englisch umstellt, hat weiter GMX. */
+const jederMailAnbieter = (passt: (a: MailAnbieter) => boolean) => anbieter().mail.find(passt) ?? anbieterDatei(englisch() ? "anbieter" : "anbieter.en").mail.find(passt);
 
 const maske = (wert: string) => (wert.includes("@") ? wert.replace(/^(.{2})[^@]*/, "$1…") : wert.slice(0, 4) + "…");
 /** Kalender-IDs von Google: Die langen, zufälligen behalten ihren Anfang, damit man sie auseinanderhalten kann. */
@@ -58,7 +58,7 @@ const nichtErreichbar = (text: string) => /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIM
 const quelle = (name: string): Quelle => {
   const alle = konfig().quellen.filter((x) => x.name === name);
   const q = alle.find((x) => x.server !== GMAIL) ?? alle[0];
-  if (!q) throw new Hinweis(`In alfred.json fehlt die Quelle „${name}“. Die Vorlage dafür steht in alfred.beispiel.json.`);
+  if (!q) throw new Hinweis(spr`In alfred.json fehlt die Quelle „${name}“. Die Vorlage dafür steht in alfred.beispiel.json.`);
   return q;
 };
 
@@ -70,8 +70,8 @@ function dienstkonto(): string {
 /** Die letzten Läufe in einfachen Worten. Läufe, bei denen nichts zu tun war, bleiben weg. */
 async function laeufe() {
   const r = (await db.query(
-    `SELECT art, to_char(beginn AT TIME ZONE 'Europe/Berlin', 'HH24:MI') AS zeit, to_char(beginn AT TIME ZONE 'Europe/Berlin', 'DD.MM.') AS tag,
-            (beginn AT TIME ZONE 'Europe/Berlin')::date = (now() AT TIME ZONE 'Europe/Berlin')::date AS heute,
+    `SELECT art, to_char(beginn AT TIME ZONE '${TZ}', 'HH24:MI') AS zeit, to_char(beginn AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS tag,
+            (beginn AT TIME ZONE '${TZ}')::date = (now() AT TIME ZONE '${TZ}')::date AS heute,
             ende IS NULL AND beginn > now() - interval '45 minutes' AS laeuft, ende IS NULL AS offen, ok, zahlen, fehler
      FROM lauf ORDER BY id DESC LIMIT 40`)).rows;
   const etwasGetan = (l: any) => l.laeuft || l.ok === false ||
@@ -79,14 +79,14 @@ async function laeufe() {
       : l.art === "gedaechtnis" ? (l.zahlen?.neu ?? 0) + (l.zahlen?.berichtigt ?? 0) + (l.zahlen?.vergessen ?? 0) > 0 : true));
   return r.filter(etwasGetan).slice(0, 6).map((l) => {
     const z = l.zahlen ?? {};
-    l.um = l.heute ? l.zeit : `${l.tag} ${l.zeit}`;
-    const was = l.art.startsWith("quelle:") ? `${l.art.slice(7)} einlesen` : ({ auswerten: "einsortieren", tagesplan: "Morgennachricht", rueckblick: "Rückblick", gedaechtnis: "Gedächtnis" } as Record<string, string>)[l.art] ?? l.art;
-    const ergebnis = l.laeuft ? "läuft gerade"
-      : l.ok === false ? `ging nicht: ${String(l.fehler ?? "").slice(0, 120)}`
-      : l.art.startsWith("quelle:") ? `${z.gefunden ?? 0} gefunden, ${z.neu ?? 0} neu${z.fehler ? `, ${z.fehler} nicht gelesen (${String(z.erster_fehler ?? "Grund unbekannt").slice(0, 80)})` : ""}`
-      : l.art === "auswerten" ? `${z.ausgewertet ?? 0} einsortiert, ${z.aufgaben ?? 0} Aufgaben`
-      : l.art === "gedaechtnis" ? [z.neu ? `${z.neu} neu gemerkt` : "", z.berichtigt ? `${z.berichtigt} berichtigt` : "", z.vergessen ? `${z.vergessen} vergessen` : ""].filter(Boolean).join(", ")
-      : "erledigt";
+    l.um = l.heute ? l.zeit : `${datumKurz(l.tag)} ${l.zeit}`;
+    const was = l.art.startsWith("quelle:") ? spr`${l.art.slice(7)} einlesen` : ({ auswerten: spr`einsortieren`, tagesplan: spr`Morgennachricht`, rueckblick: spr`Rückblick`, gedaechtnis: spr`Gedächtnis` } as Record<string, string>)[l.art] ?? l.art;
+    const ergebnis = l.laeuft ? spr`läuft gerade`
+      : l.ok === false ? spr`ging nicht: ${String(l.fehler ?? "").slice(0, 120)}`
+      : l.art.startsWith("quelle:") ? spr`${z.gefunden ?? 0} gefunden, ${z.neu ?? 0} neu${z.fehler ? spr`, ${z.fehler} nicht gelesen (${String(z.erster_fehler ?? spr`Grund unbekannt`).slice(0, 80)})` : ""}`
+      : l.art === "auswerten" ? spr`${z.ausgewertet ?? 0} einsortiert, ${z.aufgaben ?? 0} Aufgaben`
+      : l.art === "gedaechtnis" ? [z.neu ? spr`${z.neu} neu gemerkt` : "", z.berichtigt ? spr`${z.berichtigt} berichtigt` : "", z.vergessen ? spr`${z.vergessen} vergessen` : ""].filter(Boolean).join(", ")
+      : spr`erledigt`;
     return { um: l.um, was, ergebnis, ok: l.ok !== false };
   });
 }
@@ -99,23 +99,23 @@ export async function stand() {
   const telegramDa = telegramBereit() && !!chatId();
   const mailDa = bereit("mail");
   const kandidat = telegramBereit() && !chatId() ? await merkerLesen<Kandidat>("telegram_kandidat") : null;
-  const mailAnbieter = anbieter().mail.find((a) => a.id === env("MAIL_ANBIETER"));
+  const mailAnbieter = jederMailAnbieter((a) => a.id === env("MAIL_ANBIETER"));
 
   const google = bereit("kalender") ? teile(env("GOOGLE_KALENDER")) : [];
   const caldavDa = !!env("CALDAV_URL") && !!env("CALDAV_USER") && !!env("CALDAV_PASSWORT");
   const gewaehlt = teile(env("CALDAV_KALENDER"));
   const caldavKalender = caldavDa ? (await merkerLesen<CaldavKalender[]>("caldav_kalender")) ?? [] : [];
   const caldavAnbieter = anbieter().kalender.find((a) => a.id === env("CALDAV_ANBIETER"));
-  const rechner = (url: string) => { try { return new URL(url).host; } catch { return "Kalender"; } };
+  const rechner = (url: string) => { try { return new URL(url).host; } catch { return spr`Kalender`; } };
   return {
-    name: assistentName(),
+    name: assistentName(), landessprache: landessprache(),
     telegram: {
       da: telegramDa, token: telegramBereit(), bot: telegramBereit() ? await merkerLesen<Bot>("telegram_bot") : null,
       kandidat: kandidat ? { name: kandidat.name } : null,
     },
     mail: {
       da: mailDa, google: ueberGoogle, entwuerfe: ueberGoogle && gmailEntwuerfe(), senden: ueberGoogle && sendenMoeglich(),
-      anbieter: mailDa ? (ueberGoogle ? "Gmail über deine Google-Anmeldung" : mailAnbieter?.server ? mailAnbieter.name : env("MAIL_SERVER")) : "",
+      anbieter: mailDa ? (ueberGoogle ? spr`Gmail über deine Google-Anmeldung` : mailAnbieter?.server ? mailAnbieter.name : env("MAIL_SERVER")) : "",
       adresse: mailDa && !ueberGoogle ? maske(env("MAIL_USER")) : "", ordner: mailDa && !ueberGoogle ? env("MAIL_ORDNER") : "", eingelesen: await zahl("SELECT count(*) AS n FROM eintrag WHERE quelle = 'mail'"),
     },
     kalender: {
@@ -170,16 +170,16 @@ export function geraeteSetzen(b: { brett?: unknown; sprachgeraet?: unknown }) {
 /** Schritt 1: Token prüfen (Telegram nennt den Bot) und speichern. Danach hört der Bot zu. */
 export async function telegramToken(roh: unknown) {
   const token = String(roh ?? "").trim();
-  if (!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(token)) throw new Hinweis("Das sieht nicht nach einem Bot-Token aus. Er hat die Form 123456789:AAH… und kommt von @BotFather.");
+  if (!/^\d{5,}:[A-Za-z0-9_-]{30,}$/.test(token)) throw new Hinweis(spr`Das sieht nicht nach einem Bot-Token aus. Er hat die Form 123456789:AAH… und kommt von @BotFather.`);
   let bot: { username: string; first_name: string };
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/getMe`, { signal: AbortSignal.timeout(15_000) });
     const a = (await r.json()) as { ok: boolean; result: typeof bot };
-    if (!a.ok) throw new Hinweis("Telegram kennt diesen Token nicht. Kopier ihn bitte noch einmal ganz aus der Nachricht von @BotFather.");
+    if (!a.ok) throw new Hinweis(spr`Telegram kennt diesen Token nicht. Kopier ihn bitte noch einmal ganz aus der Nachricht von @BotFather.`);
     bot = a.result;
   } catch (e) {
     if (e instanceof Hinweis) throw e;
-    throw new Hinweis("Telegram ist gerade nicht erreichbar. Versuch es gleich noch einmal.");
+    throw new Hinweis(spr`Telegram ist gerade nicht erreichbar. Versuch es gleich noch einmal.`);
   }
   envSetzen({ TELEGRAM_TOKEN: token, TELEGRAM_CHAT_ID: "" });
   await botNeuZaehlen();
@@ -192,7 +192,7 @@ export async function telegramToken(roh: unknown) {
 /** Schritt 2: Wer dem Bot zuerst geschrieben hat, wird nach Bestätigung auf der Seite Alfreds Gegenüber. */
 export async function telegramBestaetigen(ja: unknown) {
   const kandidat = await merkerLesen<Kandidat>("telegram_kandidat");
-  if (!kandidat) throw new Hinweis("Es hat noch niemand dem Bot geschrieben.");
+  if (!kandidat) throw new Hinweis(spr`Es hat noch niemand dem Bot geschrieben.`);
   await db.query("DELETE FROM zustand WHERE schluessel = 'telegram_kandidat'");
   if (ja !== true) return { verbunden: false };
   envSetzen({ TELEGRAM_CHAT_ID: kandidat.chat_id });
@@ -204,33 +204,51 @@ export async function telegramBestaetigen(ja: unknown) {
 /** Wie der Assistent heißt. Der Bot in Telegram bekommt den Namen gleich mit, damit niemand ihn dort nachziehen muss. */
 export async function nameSetzen(roh: unknown) {
   const name = String(roh ?? "").replace(/\s+/g, " ").trim() || "Alfred";
-  if (!NAME_MUSTER.test(name)) throw new Hinweis("Ein Name aus Buchstaben, höchstens 24 Zeichen.");
+  if (!NAME_MUSTER.test(name)) throw new Hinweis(spr`Ein Name aus Buchstaben, höchstens 24 Zeichen.`);
   const vorher = assistentName();
   envSetzen({ ALFRED_NAME: name === "Alfred" ? "" : name });
   let bot = "";
   if (name !== vorher && telegramBereit()) {
-    try { await api("setMyName", { name }); bot = " Der Bot in Telegram heißt jetzt auch so."; }
-    catch (e) { log("Name für den Bot:", (e as Error).message); bot = " Den Namen des Bots in Telegram konnte ich gerade nicht ändern, ich versuche es beim nächsten Speichern wieder."; }
+    try { await api("setMyName", { name }); bot = spr` Der Bot in Telegram heißt jetzt auch so.`; }
+    catch (e) { log("Name für den Bot:", (e as Error).message); bot = spr` Den Namen des Bots in Telegram konnte ich gerade nicht ändern, ich versuche es beim nächsten Speichern wieder.`; }
   }
   log(`Einrichtung: Name ${name === vorher ? "unverändert" : "geändert"}`);
-  return { name, text: `Ab jetzt heiße ich ${name}.${bot}` };
+  return { name, text: spr`Ab jetzt heiße ich ${name}.${bot}` };
 }
 
 /** Wie die Figur aussieht. Brett und Chat laden sich danach von selbst neu. */
 export async function figurSetzen(roh: unknown) {
   const figur = String(roh ?? "").trim().toLowerCase();
-  if (!(FIGUREN as readonly string[]).includes(figur)) throw new Hinweis("Diese Figur kenne ich nicht.");
+  if (!(FIGUREN as readonly string[]).includes(figur)) throw new Hinweis(spr`Diese Figur kenne ich nicht.`);
   envSetzen({ ALFRED_FIGUR: figur === "herr" ? "" : figur });
   log(`Einrichtung: Figur ${figur}`);
   return { figur };
 }
 
+/** Sprache und Zeitzone, wie sie gelten, und ob sie jemand gewählt hat (sonst nimmt die Seite beim ersten Öffnen die des Browsers). */
+export const landessprache = () => ({
+  sprache: gebiet() === "de-DE" ? "de" : gebiet(), zeitzone: TZ,
+  spracheGewaehlt: /^(de|en-GB|en-US)$/.test(env("ALFRED_SPRACHE").trim()), zeitzoneGewaehlt: !!env("ALFRED_ZEITZONE").trim(),
+});
+/** Setzt Sprache und Zeitzone. Seiten, feste Sätze und Datenbankabfragen lesen beides beim Start, deshalb startet Alfred kurz neu. */
+export function landesspracheSetzen(b: { sprache?: unknown; zeitzone?: unknown }, neustart: () => void = () => setTimeout(() => process.exit(0), 1000)) {
+  const vorher = landessprache();
+  const sprache = b.sprache === undefined ? vorher.sprache : String(b.sprache), zeitzone = b.zeitzone === undefined ? vorher.zeitzone : String(b.zeitzone);
+  if (!["de", "en-GB", "en-US"].includes(sprache)) throw new Hinweis(spr`Diese Sprache kann ich noch nicht.`);
+  if (!zeitzoneGueltig(zeitzone)) throw new Hinweis(spr`Diese Zeitzone kenne ich nicht.`);
+  envSetzen({ ALFRED_SPRACHE: sprache, ALFRED_ZEITZONE: zeitzone });
+  const neu = sprache !== vorher.sprache || zeitzone !== vorher.zeitzone;
+  log(`Einrichtung: Sprache ${sprache}, Zeitzone ${zeitzone}${neu ? ", Neustart" : ""}`);
+  if (neu) neustart();
+  return { neu };
+}
+
 /** Schickt die Morgennachricht, wie sie jetzt aussähe. Der Plan des Tages bleibt unberührt. */
 export async function telegramProbe() {
-  if (!telegramBereit() || !chatId()) throw new Hinweis("Telegram ist noch nicht verbunden.");
+  if (!telegramBereit() || !chatId()) throw new Hinweis(spr`Telegram ist noch nicht verbunden.`);
   const tag = heute();
   const { dinge, termine, sonst } = await planRechnen(tag);
-  await senden("<i>Probe von der Einrichtungsseite. So sähe deine Morgennachricht jetzt aus:</i>\n\n" + morgenText(tag, termine, dinge, sonst), tasten(dinge, tag));
+  await senden(spr`<i>Probe von der Einrichtungsseite. So sähe deine Morgennachricht jetzt aus:</i>\n\n` + morgenText(tag, termine, dinge, sonst), tasten(dinge, tag));
   return { gesendet: true };
 }
 
@@ -239,17 +257,17 @@ export async function telegramProbe() {
 /** Postfach speichern, anmelden und den Ordner finden, den Alfred liest. Klappt es nicht, bleibt alles beim Alten. */
 export async function mail(roh: Record<string, unknown>) {
   const gewaehlt = anbieter().mail.find((a) => a.id === String(roh.anbieter ?? ""));
-  if (!gewaehlt) throw new Hinweis("Diesen Anbieter kenne ich nicht.");
+  if (!gewaehlt) throw new Hinweis(spr`Diesen Anbieter kenne ich nicht.`);
   const server = (gewaehlt.server || String(roh.server ?? "")).trim().toLowerCase();
-  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/.test(server)) throw new Hinweis("Der IMAP-Server sieht nicht richtig aus. Er heißt zum Beispiel imap.anbieter.de.");
+  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/.test(server)) throw new Hinweis(spr`Der IMAP-Server sieht nicht richtig aus. Er heißt zum Beispiel imap.anbieter.de.`);
   // Wer bei „Anderes Postfach“ den Server eines bekannten Anbieters einträgt, bekommt dessen Besonderheiten
-  const a = anbieter().mail.find((x) => x.server === server) ?? gewaehlt;
+  const a = jederMailAnbieter((x) => x.server === server) ?? gewaehlt;
   const adresse = String(roh.adresse ?? "").trim();
-  if (!/^[A-Za-z0-9._%+-]+(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?$/.test(adresse) || (!!gewaehlt.server && !adresse.includes("@"))) throw new Hinweis("Die Mail-Adresse sieht nicht richtig aus.");
+  if (!/^[A-Za-z0-9._%+-]+(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?$/.test(adresse) || (!!gewaehlt.server && !adresse.includes("@"))) throw new Hinweis(spr`Die Mail-Adresse sieht nicht richtig aus.`);
   const passwort = a.leerzeichen_raus ? String(roh.passwort ?? "").replace(/\s+/g, "") : String(roh.passwort ?? "").trim();
-  if (passwort.length < 4) throw new Hinweis("Das Passwort fehlt oder ist zu kurz.");
-  if (a.muster && !new RegExp(a.muster).test(passwort)) throw new Hinweis(a.abgelehnt ?? "Das sieht nicht nach einem App-Passwort aus.");
-  if (!speicherbar(passwort)) throw new Hinweis("Ein Passwort mit einfachem Anführungszeichen (\u0027) kann Alfred nicht speichern. Leg bei deinem Anbieter ein App-Passwort an.");
+  if (passwort.length < 4) throw new Hinweis(spr`Das Passwort fehlt oder ist zu kurz.`);
+  if (a.muster && !new RegExp(a.muster).test(passwort)) throw new Hinweis(a.abgelehnt ?? spr`Das sieht nicht nach einem App-Passwort aus.`);
+  if (!speicherbar(passwort)) throw new Hinweis(spr`Ein Passwort mit einfachem Anführungszeichen (') kann Alfred nicht speichern. Leg bei deinem Anbieter ein App-Passwort an.`);
   const q = quelle("mail");
 
   const namen = ["MAIL_ANBIETER", "MAIL_SERVER", "MAIL_USER", "MAIL_PASSWORT", "MAIL_ORDNER", "MAIL_PRUEFSTELLE"];
@@ -263,17 +281,17 @@ export async function mail(roh: Record<string, unknown>) {
         alle = (liste ?? []).filter((m) => /all/i.test(String(m.specialUse ?? "")) || /(Alle Nachrichten|All Mail)$/.test(String(m.path ?? ""))).map((m) => String(m.path));
       } catch (e) {
         const text = (e as Error).message;
-        if (abgelehnt(text)) throw new Hinweis(`${a.server ? a.name : server} hat die Anmeldung abgelehnt. Stimmen Adresse und Passwort? ${a.abgelehnt ?? ""}`.trim());
-        if (nichtErreichbar(text)) throw new Hinweis(`Den Server ${server} erreiche ich nicht. Stimmt der Name?`);
-        throw new Hinweis(`Die Anmeldung hat nicht geklappt. (${kurz(e)})`);
+        if (abgelehnt(text)) throw new Hinweis(spr`${a.server ? a.name : server} hat die Anmeldung abgelehnt. Stimmen Adresse und Passwort? ${a.abgelehnt ?? ""}`.trim());
+        if (nichtErreichbar(text)) throw new Hinweis(spr`Den Server ${server} erreiche ich nicht. Stimmt der Name?`);
+        throw new Hinweis(spr`Die Anmeldung hat nicht geklappt. (${kurz(e)})`);
       }
       // Der erste Ordner, der sich lesen lässt, gilt. Nur wo es einen Ordner mit allen Mails gibt und die Quelle Gesendetes auslässt, nimmt Alfred den.
       const moeglich = a.ordner === "alle" ? [...alle, vorher.MAIL_SERVER === server ? vorher.MAIL_ORDNER : "", "[Gmail]/Alle Nachrichten", "[Gmail]/All Mail"] : ["INBOX"];
       for (const o of [...new Set(moeglich)].filter(Boolean)) {
         try { await aufruf("list_messages", { mailbox: o, limit: 1 }); return o; } catch { /* nächster */ }
       }
-      throw new Hinweis(a.ordner === "alle" ? "Angemeldet, aber ich finde den Ordner mit allen Mails nicht. Ist in Gmail „Alle Nachrichten“ für IMAP sichtbar?"
-        : "Angemeldet, aber den Posteingang kann ich nicht lesen.");
+      throw new Hinweis(a.ordner === "alle" ? spr`Angemeldet, aber ich finde den Ordner mit allen Mails nicht. Ist in Gmail „Alle Nachrichten“ für IMAP sichtbar?`
+        : spr`Angemeldet, aber den Posteingang kann ich nicht lesen.`);
     });
     envSetzen({ MAIL_ORDNER: ordner });
     log(`Einrichtung: Mail verbunden (${a.id})`);
@@ -282,9 +300,9 @@ export async function mail(roh: Record<string, unknown>) {
     envSetzen(vorher);
     if (e instanceof Hinweis) throw e;
     const text = (e as Error).message;
-    if (abgelehnt(text)) throw new Hinweis(`${a.server ? a.name : server} hat die Anmeldung abgelehnt. Stimmen Adresse und Passwort? ${a.abgelehnt ?? ""}`.trim());
-    if (nichtErreichbar(text)) throw new Hinweis(`Den Server ${server} erreiche ich nicht. Stimmt der Name?`);
-    throw new Hinweis(`Der Mail-Zugang lässt sich gerade nicht prüfen. (${kurz(e)})`);
+    if (abgelehnt(text)) throw new Hinweis(spr`${a.server ? a.name : server} hat die Anmeldung abgelehnt. Stimmen Adresse und Passwort? ${a.abgelehnt ?? ""}`.trim());
+    if (nichtErreichbar(text)) throw new Hinweis(spr`Den Server ${server} erreiche ich nicht. Stimmt der Name?`);
+    throw new Hinweis(spr`Der Mail-Zugang lässt sich gerade nicht prüfen. (${kurz(e)})`);
   }
 }
 
@@ -293,11 +311,11 @@ export async function mail(roh: Record<string, unknown>) {
 /** Einen Google-Kalender dazunehmen: Alfred fragt die Termine von heute ab. Nur was sich lesen lässt, kommt in die Liste. */
 export async function kalenderGoogle(roh: unknown) {
   const id = String(roh ?? "").trim();
-  if (!/^[A-Za-z0-9._%+@#-]+$/.test(id)) throw new Hinweis("Die Kalender-ID sieht nicht richtig aus. Beim Hauptkalender ist es deine Gmail-Adresse. Sonst steht sie in den Einstellungen des Kalenders unter „Kalender integrieren“.");
+  if (!/^[A-Za-z0-9._%+@#-]+$/.test(id)) throw new Hinweis(spr`Die Kalender-ID sieht nicht richtig aus. Beim Hauptkalender ist es deine Gmail-Adresse. Sonst steht sie in den Einstellungen des Kalenders unter „Kalender integrieren“.`);
   const q = quelle("kalender");
   const bisher = teile(env("GOOGLE_KALENDER"));
-  if (bisher.includes(id)) throw new Hinweis("Diesen Kalender liest Alfred schon.");
-  if (bisher.length >= 20) throw new Hinweis("Mehr als 20 Kalender nimmt Alfred nicht.");
+  if (bisher.includes(id)) throw new Hinweis(spr`Diesen Kalender liest Alfred schon.`);
+  if (bisher.length >= 20) throw new Hinweis(spr`Mehr als 20 Kalender nimmt Alfred nicht.`);
   try {
     const tag = heute();
     const antwort = await einmal(q.server, (aufruf) =>
@@ -314,11 +332,11 @@ export async function kalenderGoogle(roh: unknown) {
     if (aus) {
       const link = text.match(/https:\/\/console\.[a-z.]*google\.com\/[^\s"']+/)?.[0]?.replace(/[.,)]+$/, "")
         ?? "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com";
-      throw new Hinweis(`Im Google-Projekt des Dienstkontos ist die Kalender-Schnittstelle noch ausgeschaltet. Schalte sie einmal ein: ${link} Danach hier noch einmal prüfen.`);
+      throw new Hinweis(spr`Im Google-Projekt des Dienstkontos ist die Kalender-Schnittstelle noch ausgeschaltet. Schalte sie einmal ein: ${link} Danach hier noch einmal prüfen.`);
     }
     if (/not found|404/i.test(text))
-      throw new Hinweis(`Diesen Kalender sehe ich nicht. Ist er für ${dienstkonto() || "das Dienstkonto"} freigegeben, und stimmt die Kalender-ID?`);
-    throw new Hinweis(`Den Kalender kann ich nicht lesen. Ist er für ${dienstkonto() || "das Dienstkonto"} freigegeben? (${kurz(e)})`);
+      throw new Hinweis(spr`Diesen Kalender sehe ich nicht. Ist er für ${dienstkonto() || spr`das Dienstkonto`} freigegeben, und stimmt die Kalender-ID?`);
+    throw new Hinweis(spr`Den Kalender kann ich nicht lesen. Ist er für ${dienstkonto() || spr`das Dienstkonto`} freigegeben? (${kurz(e)})`);
   }
 }
 
@@ -326,7 +344,7 @@ export async function kalenderGoogle(roh: unknown) {
 export async function kalenderGoogleWeg(roh: unknown) {
   const bisher = teile(env("GOOGLE_KALENDER"));
   const nr = Number(roh);
-  if (!Number.isInteger(nr) || nr < 0 || nr >= bisher.length) throw new Hinweis("Diesen Kalender gibt es nicht in der Liste.");
+  if (!Number.isInteger(nr) || nr < 0 || nr >= bisher.length) throw new Hinweis(spr`Diesen Kalender gibt es nicht in der Liste.`);
   envSetzen({ GOOGLE_KALENDER: bisher.filter((_, i) => i !== nr).join(",") });
   return { anzahl: bisher.length - 1 };
 }
@@ -346,23 +364,23 @@ async function caldavListe(q: Quelle): Promise<CaldavKalender[]> {
 /** Schritt 1: anmelden und die Kalender des Kontos holen. Gelesen wird noch nichts, erst die Auswahl schaltet Kalender frei. */
 export async function caldav(roh: Record<string, unknown>) {
   const a = anbieter().kalender.find((k) => k.art === "caldav" && k.id === String(roh.anbieter ?? ""));
-  if (!a) throw new Hinweis("Diesen Anbieter kenne ich nicht.");
+  if (!a) throw new Hinweis(spr`Diesen Anbieter kenne ich nicht.`);
   const url = (a.url || String(roh.url ?? "")).trim();
-  if (!/^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s'"]*)?$/.test(url)) throw new Hinweis("Die Adresse sieht nicht richtig aus. Sie beginnt mit https://");
+  if (!/^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s'"]*)?$/.test(url)) throw new Hinweis(spr`Die Adresse sieht nicht richtig aus. Sie beginnt mit https://`);
   if (url.startsWith("http://") && !env("CALDAV_OHNE_TLS"))
-    throw new Hinweis("Diese Adresse ist unverschlüsselt (http). Nimm die Adresse mit https. Nur für einen Server im eigenen Heimnetz: CALDAV_OHNE_TLS=true in ~/.config/alfred/env eintragen.");
+    throw new Hinweis(spr`Diese Adresse ist unverschlüsselt (http). Nimm die Adresse mit https. Nur für einen Server im eigenen Heimnetz: CALDAV_OHNE_TLS=true in ~/.config/alfred/env eintragen.`);
   const nutzer = String(roh.nutzer ?? "").trim();
   const passwort = String(roh.passwort ?? "").trim();
-  if (!nutzer || /\s/.test(nutzer) || !speicherbar(nutzer)) throw new Hinweis("Der Benutzername fehlt oder sieht nicht richtig aus.");
-  if (passwort.length < 4) throw new Hinweis("Das Passwort fehlt oder ist zu kurz.");
-  if (!speicherbar(passwort)) throw new Hinweis("Ein Passwort mit einfachem Anführungszeichen (\u0027) kann Alfred nicht speichern. Leg bei deinem Anbieter ein App-Passwort an.");
+  if (!nutzer || /\s/.test(nutzer) || !speicherbar(nutzer)) throw new Hinweis(spr`Der Benutzername fehlt oder sieht nicht richtig aus.`);
+  if (passwort.length < 4) throw new Hinweis(spr`Das Passwort fehlt oder ist zu kurz.`);
+  if (!speicherbar(passwort)) throw new Hinweis(spr`Ein Passwort mit einfachem Anführungszeichen (') kann Alfred nicht speichern. Leg bei deinem Anbieter ein App-Passwort an.`);
   const q = quelle("kalender-caldav");
 
   const vorher = Object.fromEntries(CALDAV.map((n) => [n, env(n)]));
   envSetzen({ CALDAV_ANBIETER: a.id, CALDAV_URL: url, CALDAV_USER: nutzer, CALDAV_PASSWORT: passwort, CALDAV_KALENDER: "" });
   try {
     const kalender = await caldavListe(q);
-    if (!kalender.length) throw new Hinweis("Angemeldet, aber in diesem Konto finde ich keinen Kalender.");
+    if (!kalender.length) throw new Hinweis(spr`Angemeldet, aber in diesem Konto finde ich keinen Kalender.`);
     await merkerSetzen("caldav_kalender", kalender);
     log(`Einrichtung: Kalender-Konto angemeldet (${a.id}), ${kalender.length} Kalender gefunden`);
     return { kalender: kalender.length };
@@ -370,9 +388,9 @@ export async function caldav(roh: Record<string, unknown>) {
     envSetzen(vorher);
     if (e instanceof Hinweis) throw e;
     const text = (e as Error).message;
-    if (abgelehnt(text)) throw new Hinweis(`${a.url ? a.name : "Der Server"} hat die Anmeldung abgelehnt. Stimmen Benutzername und Passwort? ${a.abgelehnt ?? ""}`.trim());
-    if (nichtErreichbar(text)) throw new Hinweis("Diese Adresse erreiche ich nicht. Stimmt sie?");
-    throw new Hinweis(`Die Anmeldung hat nicht geklappt. (${kurz(e)})`);
+    if (abgelehnt(text)) throw new Hinweis(spr`${a.url ? a.name : "Der Server"} hat die Anmeldung abgelehnt. Stimmen Benutzername und Passwort? ${a.abgelehnt ?? ""}`.trim());
+    if (nichtErreichbar(text)) throw new Hinweis(spr`Diese Adresse erreiche ich nicht. Stimmt sie?`);
+    throw new Hinweis(spr`Die Anmeldung hat nicht geklappt. (${kurz(e)})`);
   }
 }
 
@@ -382,7 +400,7 @@ export async function caldavAuswahl(roh: unknown) {
   const bekannt = (await merkerLesen<CaldavKalender[]>("caldav_kalender")) ?? [];
   const ids = Array.isArray(roh) ? roh.map(String) : [];
   const gewaehlt = bekannt.filter((k) => ids.includes(k.id));
-  if (!gewaehlt.length) throw new Hinweis("Wähl mindestens einen Kalender aus. Wenn Alfred keinen lesen soll, trenn das Konto.");
+  if (!gewaehlt.length) throw new Hinweis(spr`Wähl mindestens einen Kalender aus. Wenn Alfred keinen lesen soll, trenn das Konto.`);
   const vorher = { CALDAV_KALENDER: env("CALDAV_KALENDER") };
   envSetzen({ CALDAV_KALENDER: gewaehlt.map((k) => k.id).join(",") });
   try {
@@ -394,19 +412,19 @@ export async function caldavAuswahl(roh: unknown) {
     return { kalender: gewaehlt.length, heute: Array.isArray(termine) ? termine.length : 0 };
   } catch (e) {
     envSetzen(vorher);
-    throw new Hinweis(`Die Kalender lassen sich gerade nicht lesen. (${kurz(e)})`);
+    throw new Hinweis(spr`Die Kalender lassen sich gerade nicht lesen. (${kurz(e)})`);
   }
 }
 
 /** Die Liste der Kalender neu holen, z. B. nachdem ein neuer angelegt wurde. Die Auswahl bleibt. */
 export async function caldavNeuLaden() {
-  if (!env("CALDAV_URL")) throw new Hinweis("Es ist kein Kalender-Konto angemeldet.");
+  if (!env("CALDAV_URL")) throw new Hinweis(spr`Es ist kein Kalender-Konto angemeldet.`);
   try {
     const kalender = await caldavListe(quelle("kalender-caldav"));
     await merkerSetzen("caldav_kalender", kalender);
     return { kalender: kalender.length };
   } catch (e) {
-    throw new Hinweis(`Die Liste lässt sich gerade nicht holen. (${kurz(e)})`);
+    throw new Hinweis(spr`Die Liste lässt sich gerade nicht holen. (${kurz(e)})`);
   }
 }
 
@@ -477,14 +495,14 @@ async function kontoKalenderStand(google: string[]) {
   const liste = angemeldet ? (await merkerLesen<KontoKalender[]>("konto_kalender")) ?? [] : [];
   // Beim ersten Mal sind die Kalender angehakt, die Alfred schon liest: Dann muss Kim nur noch die übrigen dazunehmen
   const an = (id: string) => gewaehlt.length ? gewaehlt.includes(id) : google.includes(id);
-  return { angemeldet, gewaehlt: gewaehlt.length, kalender: liste.map((k) => ({ id: k.id, name: k.haupt ? "Dein Hauptkalender" : k.name, an: an(k.id) })) };
+  return { angemeldet, gewaehlt: gewaehlt.length, kalender: liste.map((k) => ({ id: k.id, name: k.haupt ? spr`Dein Hauptkalender` : k.name, an: an(k.id) })) };
 }
 
 /** Festlegen, welche Kalender aus Kims Konto Alfred liest. Alle anderen sieht er nicht. */
 export async function kontoKalenderAuswahl(roh: unknown) {
   const { q, token } = kontoKalenderPfade();
-  if (!q) throw new Hinweis("In alfred.json fehlt die Quelle „kalender-konto“. Die Vorlage dafür steht in alfred.beispiel.json.");
-  if (!existsSync(token)) throw new Hinweis("Melde dich zuerst unter „Aufgabenliste“ bei Google an.");
+  if (!q) throw new Hinweis(spr`In alfred.json fehlt die Quelle „kalender-konto“. Die Vorlage dafür steht in alfred.beispiel.json.`);
+  if (!existsSync(token)) throw new Hinweis(spr`Melde dich zuerst unter „Aufgabenliste“ bei Google an.`);
   const bekannt = (await merkerLesen<KontoKalender[]>("konto_kalender")) ?? [];
   const ids = Array.isArray(roh) ? roh.map(String) : [];
   const gewaehlt = bekannt.filter((k) => ids.includes(k.id));
@@ -510,14 +528,14 @@ export async function kontoKalenderAuswahl(roh: unknown) {
     return { kalender: gewaehlt.length, heute: termine };
   } catch (e) {
     envSetzen(vorher);
-    throw new Hinweis(`Die Kalender lassen sich gerade nicht lesen. (${kurz(e)})`);
+    throw new Hinweis(spr`Die Kalender lassen sich gerade nicht lesen. (${kurz(e)})`);
   }
 }
 
 /** Die Liste der Kalender neu holen, etwa wenn Kim in Google einen dazubekommen hat. */
 export async function kontoKalenderNeu() {
   const { q, token } = kontoKalenderPfade();
-  if (!q || !existsSync(token)) throw new Hinweis("Melde dich zuerst unter „Aufgabenliste“ bei Google an.");
+  if (!q || !existsSync(token)) throw new Hinweis(spr`Melde dich zuerst unter „Aufgabenliste“ bei Google an.`);
   try {
     // Ältere Anmeldungen liegen noch ohne Zugangsschlüssel da: dann einen holen, statt Kim neu anmelden zu lassen
     const roh = JSON.parse(readFileSync(token, "utf8")) as { normal?: { access_token?: string; refresh_token?: string } };
@@ -529,7 +547,7 @@ export async function kontoKalenderNeu() {
     const liste = await kontoKalenderListe(q);
     await merkerSetzen("konto_kalender", liste);
     return { kalender: liste.length };
-  } catch (e) { throw new Hinweis(`Die Liste lässt sich gerade nicht holen. (${kurz(e)})`); }
+  } catch (e) { throw new Hinweis(spr`Die Liste lässt sich gerade nicht holen. (${kurz(e)})`); }
 }
 
 function aufgabenPfade() {
@@ -586,14 +604,14 @@ async function aufgabenStand() {
 
 /** Schritt 1: Client-ID und Schlüssel des eigenen OAuth-Clients ablegen. Wer mag, fügt stattdessen den Inhalt der heruntergeladenen Datei ein. */
 export async function aufgabenClientSetzen(roh: Record<string, unknown>) {
-  if (!aufgabenPfade().q) throw new Hinweis("In alfred.json fehlt die Quelle „aufgaben“. Die Vorlage dafür steht in alfred.beispiel.json.");
+  if (!aufgabenPfade().q) throw new Hinweis(spr`In alfred.json fehlt die Quelle „aufgaben“. Die Vorlage dafür steht in alfred.beispiel.json.`);
   let id = String(roh.client_id ?? "").trim(), schluessel = String(roh.client_secret ?? "").trim();
   if (id.startsWith("{")) {
     try { const j = JSON.parse(id); const c = j.installed ?? j.web ?? j; id = String(c.client_id ?? ""); schluessel = String(c.client_secret ?? ""); }
-    catch { throw new Hinweis("Den Inhalt der Datei konnte ich nicht lesen. Kopier ihn bitte ganz, von der ersten bis zur letzten Klammer."); }
+    catch { throw new Hinweis(spr`Den Inhalt der Datei konnte ich nicht lesen. Kopier ihn bitte ganz, von der ersten bis zur letzten Klammer.`); }
   }
-  if (!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(id)) throw new Hinweis("Die Client-ID sieht nicht richtig aus. Sie endet auf .apps.googleusercontent.com.");
-  if (!/^[A-Za-z0-9_-]{16,}$/.test(schluessel)) throw new Hinweis("Der Clientschlüssel fehlt oder sieht nicht richtig aus. Er beginnt meist mit GOCSPX-.");
+  if (!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(id)) throw new Hinweis(spr`Die Client-ID sieht nicht richtig aus. Sie endet auf .apps.googleusercontent.com.`);
+  if (!/^[A-Za-z0-9_-]{16,}$/.test(schluessel)) throw new Hinweis(spr`Der Clientschlüssel fehlt oder sieht nicht richtig aus. Er beginnt meist mit GOCSPX-.`);
   const { client, token } = aufgabenPfade();
   geheimSchreiben(client, { installed: { client_id: id, client_secret: schluessel, redirect_uris: ["http://localhost"],
     auth_uri: GOOGLE_ANMELDUNG, token_uri: "https://oauth2.googleapis.com/token" } });
@@ -619,17 +637,17 @@ export async function aufgabenAnmelden(roh: unknown) {
   const { q, token } = aufgabenPfade();
   const client = aufgabenClient();
   const anmeldung = await merkerLesen<{ state: string }>("aufgaben_anmeldung");
-  if (!q || !client || !anmeldung) throw new Hinweis("Trag zuerst Client-ID und Clientschlüssel ein.");
+  if (!q || !client || !anmeldung) throw new Hinweis(spr`Trag zuerst Client-ID und Clientschlüssel ein.`);
   const eingabe = String(roh ?? "").trim();
   let code = eingabe;
   if (/^https?:\/\//i.test(eingabe)) {
     let u: URL;
-    try { u = new URL(eingabe); } catch { throw new Hinweis("Die Adresse konnte ich nicht lesen. Kopier sie bitte ganz aus der Adresszeile."); }
-    if (u.searchParams.get("error")) throw new Hinweis(u.searchParams.get("error") === "access_denied" ? "Google meldet: Die Anmeldung wurde abgebrochen. Klick den Link noch einmal an und stimm zu." : `Google meldet einen Fehler (${u.searchParams.get("error")}).`);
-    if (u.searchParams.get("state") !== anmeldung.state) throw new Hinweis("Diese Adresse gehört zu einem älteren Versuch. Klick den Link oben noch einmal an und kopier die neue Adresse.");
+    try { u = new URL(eingabe); } catch { throw new Hinweis(spr`Die Adresse konnte ich nicht lesen. Kopier sie bitte ganz aus der Adresszeile.`); }
+    if (u.searchParams.get("error")) throw new Hinweis(u.searchParams.get("error") === "access_denied" ? spr`Google meldet: Die Anmeldung wurde abgebrochen. Klick den Link noch einmal an und stimm zu.` : spr`Google meldet einen Fehler (${u.searchParams.get("error")}).`);
+    if (u.searchParams.get("state") !== anmeldung.state) throw new Hinweis(spr`Diese Adresse gehört zu einem älteren Versuch. Klick den Link oben noch einmal an und kopier die neue Adresse.`);
     code = u.searchParams.get("code") ?? "";
   }
-  if (!/^[A-Za-z0-9/_.-]{20,}$/.test(code)) throw new Hinweis("In der Adresse fehlt der Code von Google. Kopier bitte die ganze Adresse aus der Adresszeile, sie beginnt mit http://127.0.0.1:8765/.");
+  if (!/^[A-Za-z0-9/_.-]{20,}$/.test(code)) throw new Hinweis(spr`In der Adresse fehlt der Code von Google. Kopier bitte die ganze Adresse aus der Adresszeile, sie beginnt mit http://127.0.0.1:8765/.`);
   let antwort: { refresh_token?: string; scope?: string; error?: string; error_description?: string };
   try {
     const r = await fetch(env("GOOGLE_TOKEN_URL", "https://oauth2.googleapis.com/token"), {
@@ -638,11 +656,11 @@ export async function aufgabenAnmelden(roh: unknown) {
       signal: AbortSignal.timeout(20_000),
     });
     antwort = await r.json() as typeof antwort;
-  } catch { throw new Hinweis("Google ist gerade nicht erreichbar. Versuch es gleich noch einmal."); }
-  if (antwort.error === "invalid_grant") throw new Hinweis("Google nimmt diesen Code nicht mehr an. Er gilt nur einmal und nur kurz. Klick den Link oben noch einmal an und kopier die neue Adresse.");
-  if (antwort.error === "invalid_client") throw new Hinweis("Google kennt Client-ID oder Clientschlüssel nicht. Trag beide noch einmal ein (Schritt 1 neu beginnen).");
-  if (antwort.error || !antwort.refresh_token) throw new Hinweis(`Google hat keinen dauerhaften Zugang herausgegeben${antwort.error ? ` (${antwort.error})` : ""}. Klick den Link oben noch einmal an und stimm dem Zugriff auf die Aufgaben zu.`);
-  if (antwort.scope && !antwort.scope.split(" ").includes(GOOGLE_RECHT)) throw new Hinweis("Bei der Anmeldung fehlte der Haken für die Aufgaben. Klick den Link oben noch einmal an und lass den Zugriff auf Google Tasks angehakt.");
+  } catch { throw new Hinweis(spr`Google ist gerade nicht erreichbar. Versuch es gleich noch einmal.`); }
+  if (antwort.error === "invalid_grant") throw new Hinweis(spr`Google nimmt diesen Code nicht mehr an. Er gilt nur einmal und nur kurz. Klick den Link oben noch einmal an und kopier die neue Adresse.`);
+  if (antwort.error === "invalid_client") throw new Hinweis(spr`Google kennt Client-ID oder Clientschlüssel nicht. Trag beide noch einmal ein (Schritt 1 neu beginnen).`);
+  if (antwort.error || !antwort.refresh_token) throw new Hinweis(spr`Google hat keinen dauerhaften Zugang herausgegeben${antwort.error ? ` (${antwort.error})` : ""}. Klick den Link oben noch einmal an und stimm dem Zugriff auf die Aufgaben zu.`);
+  if (antwort.scope && !antwort.scope.split(" ").includes(GOOGLE_RECHT)) throw new Hinweis(spr`Bei der Anmeldung fehlte der Haken für die Aufgaben. Klick den Link oben noch einmal an und lass den Zugriff auf Google Tasks angehakt.`);
   geheimSchreiben(token, { type: "authorized_user", client_id: client.client_id, client_secret: client.client_secret, refresh_token: antwort.refresh_token });
   try {
     const listen = await aufgabenListen(q);
@@ -658,8 +676,8 @@ export async function aufgabenAnmelden(roh: unknown) {
     rmSync(token, { force: true });
     const text = (e as Error).message;
     if (/has not been used in project|is disabled|accessNotConfigured/i.test(text))
-      throw new Hinweis("Angemeldet, aber im Google-Projekt ist die „Google Tasks API“ noch ausgeschaltet. Schalte sie ein: https://console.cloud.google.com/apis/library/tasks.googleapis.com Danach den Link oben noch einmal anklicken.");
-    throw new Hinweis(`Angemeldet, aber die Aufgabenlisten lassen sich nicht lesen. (${kurz(e)})`);
+      throw new Hinweis(spr`Angemeldet, aber im Google-Projekt ist die „Google Tasks API“ noch ausgeschaltet. Schalte sie ein: https://console.cloud.google.com/apis/library/tasks.googleapis.com Danach den Link oben noch einmal anklicken.`);
+    throw new Hinweis(spr`Angemeldet, aber die Aufgabenlisten lassen sich nicht lesen. (${kurz(e)})`);
   }
 }
 
@@ -745,14 +763,14 @@ async function kontoKalenderAnmelden(client: { client_id: string; client_secret:
 /** Schritt 3: festlegen, welche Listen Alfred liest. Alle anderen bleiben für ihn unsichtbar. */
 export async function aufgabenAuswahl(roh: unknown, eigene?: unknown) {
   const { q } = aufgabenPfade();
-  if (!q) throw new Hinweis("In alfred.json fehlt die Quelle „aufgaben“.");
+  if (!q) throw new Hinweis(spr`In alfred.json fehlt die Quelle „aufgaben“.`);
   // Erst die eigene Liste an- oder abschalten (wenn die Seite danach fragt), dann die Listen zum Lesen
   if (typeof eigene === "boolean" && konfig().spiegel) await aufgabenEigene(eigene);
   const eigeneId = env("GOOGLE_SPIEGELLISTE");
   const bekannt = (await merkerLesen<Aufgabenliste[]>("aufgaben_listen")) ?? [];
   const ids = Array.isArray(roh) ? roh.map(String) : [];
   const gewaehlt = bekannt.filter((l) => ids.includes(l.id) && l.id !== eigeneId);
-  if (!gewaehlt.length && !eigeneId) throw new Hinweis("Wähl mindestens eine Liste aus oder lass Alfred eine eigene führen. Wenn {{er}} gar nichts mit Google Tasks tun soll, trenn die Verbindung.");
+  if (!gewaehlt.length && !eigeneId) throw new Hinweis(spr`Wähl mindestens eine Liste aus oder lass Alfred eine eigene führen. Wenn {{er}} gar nichts mit Google Tasks tun soll, trenn die Verbindung.`);
   let offen = 0;
   try {
     await einmal(q.server, async (aufruf) => {
@@ -763,7 +781,7 @@ export async function aufgabenAuswahl(roh: unknown, eigene?: unknown) {
         offen += teil.length;
       }
     });
-  } catch (e) { throw new Hinweis(`Die Listen lassen sich gerade nicht lesen. (${kurz(e)})`); }
+  } catch (e) { throw new Hinweis(spr`Die Listen lassen sich gerade nicht lesen. (${kurz(e)})`); }
   envSetzen({ GOOGLE_AUFGABENLISTEN: gewaehlt.map((l) => l.id).join(",") });
   log(`Einrichtung: ${gewaehlt.length} Aufgabenlisten freigegeben${eigeneId ? ", eigene Liste an" : ""}`);
   return { listen: gewaehlt.length, offen, eigene: !!eigeneId };
@@ -773,7 +791,7 @@ export async function aufgabenAuswahl(roh: unknown, eigene?: unknown) {
  * Aus: Alfred schreibt nichts mehr hinein. Die Liste selbst bleibt bei Google stehen. */
 async function aufgabenEigene(an: boolean) {
   const { q, token } = aufgabenPfade();
-  if (!q || !existsSync(token)) throw new Hinweis("Google Tasks ist nicht angemeldet.");
+  if (!q || !existsSync(token)) throw new Hinweis(spr`Google Tasks ist nicht angemeldet.`);
   const bisher = env("GOOGLE_SPIEGELLISTE");
   if (an === !!bisher) return;
   let id = "";
@@ -788,7 +806,7 @@ async function aufgabenEigene(an: boolean) {
         listen.push({ id, name: EIGENE_LISTE });
       }
       await merkerSetzen("aufgaben_listen", listen);
-    } catch (e) { throw new Hinweis(`Die Liste „${EIGENE_LISTE}“ lässt sich gerade nicht anlegen. (${kurz(e)})`); }
+    } catch (e) { throw new Hinweis(spr`Die Liste „${EIGENE_LISTE}“ lässt sich gerade nicht anlegen. (${kurz(e)})`); }
   }
   // Abschalten: Alfred nimmt seine Punkte wieder aus der Liste. Einschalten: Was er früher gespiegelt hat, gehört zu einer
   // alten Liste. Ohne diesen Schnitt hielte er es in der neuen für abgehakt
@@ -801,12 +819,12 @@ async function aufgabenEigene(an: boolean) {
 /** Die Liste der Aufgabenlisten neu holen, z. B. nachdem eine neue angelegt wurde. Die Auswahl bleibt. */
 export async function aufgabenNeuLaden() {
   const { q, token } = aufgabenPfade();
-  if (!q || !existsSync(token)) throw new Hinweis("Google Tasks ist nicht angemeldet.");
+  if (!q || !existsSync(token)) throw new Hinweis(spr`Google Tasks ist nicht angemeldet.`);
   try {
     const listen = await aufgabenListen(q);
     await merkerSetzen("aufgaben_listen", listen);
     return { listen: listen.length };
-  } catch (e) { throw new Hinweis(`Die Liste lässt sich gerade nicht holen. (${kurz(e)})`); }
+  } catch (e) { throw new Hinweis(spr`Die Liste lässt sich gerade nicht holen. (${kurz(e)})`); }
 }
 
 // ── Dokumente: Paperless ────────────────────────────────────────────────────
@@ -815,9 +833,9 @@ export async function aufgabenNeuLaden() {
 export async function paperless(roh: Record<string, unknown>) {
   const q = quelle("paperless");
   const url = String(roh.url ?? "").trim().replace(/\/+$/, "");
-  if (!/^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s'"]*)?$/.test(url)) throw new Hinweis("Die Adresse sieht nicht richtig aus. Sie beginnt mit http:// oder https://, zum Beispiel http://192.168.1.20:8000.");
+  if (!/^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s'"]*)?$/.test(url)) throw new Hinweis(spr`Die Adresse sieht nicht richtig aus. Sie beginnt mit http:// oder https://, zum Beispiel http://192.168.1.20:8000.`);
   const token = String(roh.token ?? "").trim();
-  if (!/^[A-Za-z0-9]{20,}$/.test(token)) throw new Hinweis("Der Token sieht nicht richtig aus. Er ist eine lange Zeile aus Buchstaben und Zahlen.");
+  if (!/^[A-Za-z0-9]{20,}$/.test(token)) throw new Hinweis(spr`Der Token sieht nicht richtig aus. Er ist eine lange Zeile aus Buchstaben und Zahlen.`);
   const vorher = { PAPERLESS_URL: env("PAPERLESS_URL"), PAPERLESS_TOKEN: env("PAPERLESS_TOKEN") };
   envSetzen({ PAPERLESS_URL: url, PAPERLESS_TOKEN: token });
   try {
@@ -829,10 +847,10 @@ export async function paperless(roh: Record<string, unknown>) {
   } catch (e) {
     envSetzen(vorher);
     const text = (e as Error).message;
-    if (abgelehnt(text) || /\b403\b|forbidden|invalid token/i.test(text)) throw new Hinweis("Paperless hat den Token abgelehnt. Stimmt er, und darf dieser Benutzer Dokumente ansehen?");
-    if (nichtErreichbar(text)) throw new Hinweis("Unter dieser Adresse erreiche ich Paperless nicht. Stimmt sie, und ist der Rechner an?");
-    if (/\b406\b/.test(text)) throw new Hinweis("Dieses Paperless ist für den Anschluss zu alt (es braucht Version 2.16 oder neuer).");
-    throw new Hinweis(`Paperless lässt sich gerade nicht lesen. (${kurz(e)})`);
+    if (abgelehnt(text) || /\b403\b|forbidden|invalid token/i.test(text)) throw new Hinweis(spr`Paperless hat den Token abgelehnt. Stimmt er, und darf dieser Benutzer Dokumente ansehen?`);
+    if (nichtErreichbar(text)) throw new Hinweis(spr`Unter dieser Adresse erreiche ich Paperless nicht. Stimmt sie, und ist der Rechner an?`);
+    if (/\b406\b/.test(text)) throw new Hinweis(spr`Dieses Paperless ist für den Anschluss zu alt (es braucht Version 2.16 oder neuer).`);
+    throw new Hinweis(spr`Paperless lässt sich gerade nicht lesen. (${kurz(e)})`);
   }
 }
 
@@ -866,7 +884,7 @@ export async function trennen(was: unknown) {
       AND eintrag_id IN (SELECT id FROM eintrag WHERE quelle = 'haushalt')`);
     await db.query("DELETE FROM zustand WHERE schluessel IN ('haushalt_tabelle','haushalt_verstanden')");
     spiegelnBald();
-  } else throw new Hinweis("Das kenne ich nicht.");
+  } else throw new Hinweis(spr`Das kenne ich nicht.`);
   log(`Einrichtung: ${was} getrennt`);
   return { getrennt: was };
 }
@@ -904,11 +922,11 @@ export async function haushaltErlauben() {
 /** Den Link zur Tabelle prüfen (Alfred liest sie einmal) und speichern. */
 export async function haushaltSetzen(adresse: unknown) {
   const id = tabellenId(adresse);
-  if (!id) throw new Hinweis("Das sieht nicht nach dem Link zu einer Google-Tabelle aus. Er beginnt mit https://docs.google.com/spreadsheets/d/…");
-  if (!tabellenRecht()) throw new Hinweis("Alfred darf noch keine Tabellen lesen. Melde dich dafür zuerst einmal neu bei Google an.");
+  if (!id) throw new Hinweis(spr`Das sieht nicht nach dem Link zu einer Google-Tabelle aus. Er beginnt mit https://docs.google.com/spreadsheets/d/…`);
+  if (!tabellenRecht()) throw new Hinweis(spr`Alfred darf noch keine Tabellen lesen. Melde dich dafür zuerst einmal neu bei Google an.`);
   let t;
   try { t = await tabelleLesen(id); } catch (e) { throw new Hinweis((e as Error).message); }
-  if (!t.zeilen.length) throw new Hinweis(`In „${t.titel}“ steht auf dem ersten Blatt nichts außer der Kopfzeile.`);
+  if (!t.zeilen.length) throw new Hinweis(spr`In „${t.titel}“ steht auf dem ersten Blatt nichts außer der Kopfzeile.`);
   envSetzen({ HAUSHALT_TABELLE: id });
   log("Einrichtung: Haushaltstabelle verbunden");
   haushaltGleich();
@@ -918,7 +936,7 @@ export async function haushaltSetzen(adresse: unknown) {
 /** „Bist du diese Woche mit … dran?“ Daraus folgt, welche der beiden Wochen gerade ist. */
 export async function haushaltWoche(ich: boolean) {
   const p = (await pflichten()).liste.find((x) => x.v.wer === "wochenweise" && x.v.meine_woche !== "keine");
-  if (!p) throw new Hinweis("In der Tabelle wechselt nichts wochenweise, oder Alfred hat sie noch nicht ganz gelesen.");
+  if (!p) throw new Hinweis(spr`In der Tabelle wechselt nichts wochenweise, oder Alfred hat sie noch nicht ganz gelesen.`);
   const diese = ich ? p.v.meine_woche : p.v.meine_woche === "erste" ? "zweite" : "erste";
   const mo = montag(heute());
   envSetzen({ HAUSHALT_WOCHE1: diese === "erste" ? mo : plusTage(mo, -7) });

@@ -1,6 +1,6 @@
 {
-  "hinweis": "Konfiguration für eine Vorführung mit erfundenen Daten. BEISPIEL ist firma oder zuhause.",
-  "mcpServers": { "beispiel": { "command": "node", "args": ["--experimental-strip-types", "--no-warnings", "/app/beispiele/mcp-vorfuehrung.ts", "${BEISPIEL}"] } },
+  "hinweis": "Konfiguration für eine Vorführung mit erfundenen Daten. BEISPIEL ist firma, zuhause oder home.",
+  "mcpServers": { "beispiel": { "command": "node", "args": ["--experimental-strip-types", "--no-warnings", "/app/beispiele/mcp-vorfuehrung.ts", "${BEISPIEL}", "${ALFRED_ZEITZONE}"] } },
   "quellen": [
     { "name": "mail", "art": "eingang", "server": "beispiel", "erstlauf_tage": 30, "auswerten_tage": 30,
       "liste": { "tool": "mails", "args": { "seit": "{seit}" }, "eintraege": "eintraege", "id": "id" },

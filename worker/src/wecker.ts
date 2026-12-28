@@ -3,7 +3,7 @@
 // zeigt laufende Timer am Licht des Geräts und gibt ihm zur Zeit Bescheid. Es klingelt dann, bis jemand „Stopp“ sagt (oder
 // 15 Minuten lang), danach sagt Alfred, wofür es war. Ist das Gerät zur Zeit nicht verbunden, schreibt Alfred über Telegram.
 // Das Modell sagt nur, was gemeint ist (Dauer, Uhrzeit, Tag, wofür). Die Zeit rechnet Alfred selbst aus.
-import { berlin, datumLang, db, heute, log, plusTage, tageZwischen, uhrzeit } from "./grundlagen.ts";
+import { TZ, ortszeit, datumLang, db, heute, log, plusTage, tageZwischen, uhrzeit, spr, englisch, gebiet, uhrText, tagWort, wochentagName } from "./grundlagen.ts";
 import { anstossen } from "./satellit.ts";
 
 export type Art = "timer" | "wecker";
@@ -17,7 +17,9 @@ const HOECHSTENS = 10;                 // so viele dürfen zugleich gestellt sei
 export const NACHT_ENDE = "04:00";     // bis dahin ist „morgen“ noch der kommende Morgen
 export const VERPASST_NACH = 3 * 60;   // Sekunden: Hat das Gerät bis dahin nicht geklingelt, schreibt Alfred (die Brücke klingelt höchstens 90 s zu spät)
 
-const menge = (n: number, eins: string, viele: string, ein: string) => (n === 1 ? `${ein} ${eins}` : `${n} ${viele}`);
+const EINHEIT_EN: Record<string, string> = { Sekunde: "second", Minute: "minute", Stunde: "hour" };
+const menge = (n: number, eins: string, viele: string, ein: string) =>
+  englisch() ? (n === 1 ? `one ${EINHEIT_EN[eins]}` : `${n} ${EINHEIT_EN[eins]}s`) : n === 1 ? `${ein} ${eins}` : `${n} ${viele}`;
 
 /** Eine Dauer in Worten: "12 Minuten", "eine Stunde und 5 Minuten", "40 Sekunden". `dativ` für "in einer Minute". */
 export function dauerText(sekunden: number, dativ = false): string {
@@ -26,29 +28,29 @@ export function dauerText(sekunden: number, dativ = false): string {
   if (s < 60) return menge(s, "Sekunde", "Sekunden", ein);
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   return [h ? menge(h, "Stunde", "Stunden", ein) : "", m ? menge(m, "Minute", "Minuten", ein) : "", r && !h ? menge(r, "Sekunde", "Sekunden", ein) : ""]
-    .filter(Boolean).join(" und ");
+    .filter(Boolean).join(spr` und `);
 }
 
 /** "7:15 Uhr", "15 Uhr" lässt die Stimme dann richtig klingen (fuersOhr macht daraus "7 Uhr 15"). */
-const uhr = (d: Date) => { const z = uhrzeit(d); return `${Number(z.slice(0, 2))}:${z.slice(3)} Uhr`; };
+const uhr = (d: Date) => uhrText(uhrzeit(d));
 
 /** "heute um 18:30 Uhr", "morgen um 7:15 Uhr", "am Samstag um 8:00 Uhr". */
 export function wannText(um: Date, jetzt = new Date()): string {
   const n = tageZwischen(heute(jetzt), heute(um));
   // Ab einer Woche ist der Wochentag allein nicht mehr eindeutig: „am Mittwoch, den 6. Januar“
-  const datum = n < 7 ? "" : `, den ${new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "Europe/Berlin" }).format(um)}`;
-  const tag = n === 0 ? "heute" : n === 1 ? "morgen" : n === 2 ? "übermorgen" : `am ${WOCHENTAG[new Date(heute(um) + "T12:00:00Z").getUTCDay()]}${datum}`;
-  return `${tag} um ${uhr(um)}`;
+  const datum = n < 7 ? "" : spr`, den ${new Intl.DateTimeFormat(gebiet(), { day: "numeric", month: "long", timeZone: TZ }).format(um)}`;
+  const tag = n === 0 ? spr`heute` : n === 1 ? spr`morgen` : n === 2 ? spr`übermorgen` : spr`am ${wochentagName(new Date(heute(um) + "T12:00:00Z").getUTCDay())}${datum}`;
+  return spr`${tag} um ${uhr(um)}`;
 }
 
 /** Der Tag ("JJJJ-MM-TT") zu dem, was Kim sagt ("morgen", "Samstag"). Ohne Tag: das nächste Mal, dass es `zeit` ist.
  * Ein Wochentag, der heute ist, meint heute, wenn die Zeit noch kommt, sonst nächste Woche. Unbekanntes: null.
  * Nach Mitternacht meint „morgen“ den Morgen nach dem Schlafen, also heute („Weck mich morgen um sieben“). */
 export function zielTag(roh: unknown, zeit: string, jetzt = new Date()): string | null {
-  const tag = heute(jetzt), w = String(roh ?? "").trim().toLowerCase().replace("ue", "ü");
-  if (!w) return berlin(tag, zeit) > jetzt ? tag : plusTage(tag, 1);
+  const tag = heute(jetzt), w = tagWort(roh).toLowerCase().replace(/^uebermorgen$/, "übermorgen");
+  if (!w) return ortszeit(tag, zeit) > jetzt ? tag : plusTage(tag, 1);
   if (w === "heute") return tag;
-  if (w === "morgen") return uhrzeit(jetzt) < NACHT_ENDE && berlin(tag, zeit) > jetzt ? tag : plusTage(tag, 1);
+  if (w === "morgen") return uhrzeit(jetzt) < NACHT_ENDE && ortszeit(tag, zeit) > jetzt ? tag : plusTage(tag, 1);
   if (w === "übermorgen") return plusTage(tag, 2);
   // Ein bestimmter Tag als JJJJ-MM-TT (Gesprächskern): „am Abend vor dem 20. Februar“ ist kein Wochentag
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w);
@@ -60,7 +62,7 @@ export function zielTag(roh: unknown, zeit: string, jetzt = new Date()): string 
   const wt = WOCHENTAG.findIndex((x) => x.toLowerCase() === w);
   if (wt < 0) return null;
   let n = (wt - new Date(tag + "T12:00:00Z").getUTCDay() + 7) % 7;
-  if (n === 0 && berlin(tag, zeit) <= jetzt) n = 7;
+  if (n === 0 && ortszeit(tag, zeit) <= jetzt) n = 7;
   return plusTage(tag, n);
 }
 
@@ -68,35 +70,35 @@ export function zielTag(roh: unknown, zeit: string, jetzt = new Date()): string 
 export function zeitpunkt(w: Wunsch, jetzt = new Date()): Date | string {
   if (w.art !== "wecker") {
     const s = Math.round(Number(w.sekunden));
-    if (!Number.isFinite(s) || s <= 0) return "Wie lange soll der Timer laufen?";
-    if (s > 86_400) return "Länger als einen Tag läuft bei mir kein Timer. Sag mir lieber, an welchem Tag und um wie viel Uhr.";
+    if (!Number.isFinite(s) || s <= 0) return spr`Wie lange soll der Timer laufen?`;
+    if (s > 86_400) return spr`Länger als einen Tag läuft bei mir kein Timer. Sag mir lieber, an welchem Tag und um wie viel Uhr.`;
     return new Date(jetzt.getTime() + s * 1000);
   }
   const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(w.uhrzeit ?? "").trim());
-  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return "Um wie viel Uhr soll ich klingeln?";
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return spr`Um wie viel Uhr soll ich klingeln?`;
   const zeit = `${m[1].padStart(2, "0")}:${m[2]}`;
   const ziel = zielTag(w.tag, zeit, jetzt);
-  if (!ziel) return "An welchem Tag soll ich klingeln?";
-  const um = berlin(ziel, zeit);
-  return um > jetzt ? um : `Heute um ${uhr(um)} ist schon vorbei.`;
+  if (!ziel) return spr`An welchem Tag soll ich klingeln?`;
+  const um = ortszeit(ziel, zeit);
+  return um > jetzt ? um : spr`Heute um ${uhr(um)} ist schon vorbei.`;
 }
 
 /** Das „wofür“ so, wie Alfred es sagt: kurz, ohne Zeichen, die im Chat etwas bedeuten. Schreibt das Modell eine Erklärung dazu
  * („den Aufbruch/das Aufwachen? *Hinweis: …“), gilt nur der Anfang, und wird es zu lang, lieber gar nichts. */
 export function stichwort(roh: unknown): string {
-  const t = String(roh ?? "").split(/[/*?(\[\r\n]/)[0].replace(/<[^>]*>?/g, " ").replace(/&/g, "und").replace(/^für\s+/i, "").replace(/[.!,;:]+$/, "").replace(/\s+/g, " ").trim();
+  const t = String(roh ?? "").split(/[/*?(\[\r\n]/)[0].replace(/<[^>]*>?/g, " ").replace(/&/g, "und").replace(/^(für|for)\s+/i, "").replace(/[.!,;:]+$/, "").replace(/\s+/g, " ").trim();
   // Verlangt ist ein Hauptwort mit Artikel („die Nudeln“). „dich“ oder „dich wecken“ ist keins: Dann lieber ohne
-  if (!/^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|mein\w*|dein\w*|sein\w*|ihr\w*|unser\w*)\s/i.test(t)) return "";
+  if (!/^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|mein\w*|dein\w*|sein\w*|ihr\w*|unser\w*|the|an?|my|your|his|her|our|their)\s/i.test(t)) return "";
   // „den Wecker“ ist kein Anlass, sondern das Klingeln selbst (das Modell hat es einmal so hingeschrieben)
-  if (/\b(wecker|timer|bescheid|klingel\w*|weck\w*)\b/i.test(t)) return "";
+  if (/\b(wecker|timer|bescheid|klingel\w*|weck\w*|alarm|wake\w*|ring\w*)\b/i.test(t)) return "";
   return t.length > 50 || t.split(" ").length > 6 ? "" : t;
 }
 
-const fuer = (x: { wofuer: string }) => (x.wofuer ? ` für ${x.wofuer}` : "");
+const fuer = (x: { wofuer: string }) => (x.wofuer ? spr` für ${x.wofuer}` : "");
 
 /** So nennt Alfred einen gestellten: "der Timer für die Nudeln bis 18:42 Uhr", "der Wecker morgen um 7:15 Uhr". */
 export function nennen(x: Wecker, jetzt = new Date()): string {
-  return x.art === "timer" ? `der Timer${fuer(x)} bis ${uhr(x.um)}` : `der Wecker${fuer(x)} ${wannText(x.um, jetzt)}`;
+  return x.art === "timer" ? spr`der Timer${fuer(x)} bis ${uhr(x.um)}` : spr`der Wecker${fuer(x)} ${wannText(x.um, jetzt)}`;
 }
 
 /** Für das Modell: "Timer für die Nudeln: läuft noch 7 Minuten, bis 18:42 Uhr", "Wecker morgen um 7:15 Uhr". */
@@ -111,22 +113,22 @@ export function beschreiben(x: Wecker, jetzt = new Date()): string {
 
 /** Die Bestätigung: "Gern. Ich klingle in 12 Minuten, um 18:42 Uhr, für die Nudeln." */
 export function gestelltSatz(x: Wecker, jetzt = new Date()): string {
-  if (x.art === "wecker") return `Gern. Ich klingle ${wannText(x.um, jetzt)}${x.wofuer ? `, für ${x.wofuer}` : ""}.`;
+  if (x.art === "wecker") return spr`Gern. Ich klingle ${wannText(x.um, jetzt)}${x.wofuer ? spr`, für ${x.wofuer}` : ""}.`;
   const s = (x.um.getTime() - jetzt.getTime()) / 1000;
-  return `Gern. Ich klingle in ${dauerText(s, true)}${s >= 120 ? `, um ${uhr(x.um)}` : ""}${x.wofuer ? `, für ${x.wofuer}` : ""}.`;
+  return spr`Gern. Ich klingle in ${dauerText(s, true)}${s >= 120 ? spr`, um ${uhr(x.um)}` : ""}${x.wofuer ? spr`, für ${x.wofuer}` : ""}.`;
 }
 
 /** Was läuft: "Der Timer für die Nudeln läuft noch 7 Minuten, bis 18:42 Uhr." */
 export function laeuftSatz(liste: Wecker[], art: string | undefined, jetzt = new Date()): string {
   const passend = liste.filter((x) => x.art === art);
   const zeigen = (passend.length ? passend : liste).slice(0, 4);
-  if (!zeigen.length) return "Es läuft gerade kein Timer, und kein Wecker ist gestellt.";
+  if (!zeigen.length) return spr`Es läuft gerade kein Timer, und kein Wecker ist gestellt.`;
   const satz = (x: Wecker) => {
-    if (x.art === "wecker") return `Der Wecker${fuer(x)} klingelt ${wannText(x.um, jetzt)}.`;
+    if (x.art === "wecker") return spr`Der Wecker${fuer(x)} klingelt ${wannText(x.um, jetzt)}.`;
     const s = (x.um.getTime() - jetzt.getTime()) / 1000;
-    return `Der Timer${fuer(x)} läuft noch ${dauerText(s >= 60 ? Math.ceil(s / 60) * 60 : s)}${s >= 120 ? `, bis ${uhr(x.um)}` : ""}.`;
+    return spr`Der Timer${fuer(x)} läuft noch ${dauerText(s >= 60 ? Math.ceil(s / 60) * 60 : s)}${s >= 120 ? spr`, bis ${uhr(x.um)}` : ""}.`;
   };
-  const davor = art && !passend.length ? `Es läuft kein ${art === "timer" ? "Timer" : "Wecker"}. ` : "";
+  const davor = art && !passend.length ? spr`Es läuft kein ${art === "timer" ? spr`Timer` : spr`Wecker`}. ` : "";
   return davor + zeigen.map(satz).join(" ");
 }
 
@@ -149,8 +151,8 @@ export function gemeinte(liste: Wecker[], w: Wunsch, jetzt = new Date()): { welc
 
 /** Nach dem Klingeln: "Die Zeit für die Nudeln ist um." / "Guten Morgen. Es ist 7:16 Uhr, Zeit für den Zug." */
 export function klingelSatz(x: Pick<Wecker, "art" | "wofuer">, jetzt = new Date()): string {
-  if (x.art === "timer") return x.wofuer ? `Die Zeit für ${x.wofuer} ist um.` : "Die Zeit ist um.";
-  return `${uhrzeit(jetzt) < "11:00" ? "Guten Morgen. " : ""}Es ist ${uhr(jetzt)}${x.wofuer ? `, Zeit für ${x.wofuer}` : ""}.`;
+  if (x.art === "timer") return x.wofuer ? spr`Die Zeit für ${x.wofuer} ist um.` : spr`Die Zeit ist um.`;
+  return spr`${uhrzeit(jetzt) < "11:00" ? spr`Guten Morgen. ` : ""}Es ist ${uhr(jetzt)}${x.wofuer ? spr`, Zeit für ${x.wofuer}` : ""}.`;
 }
 
 // ── Datenbank ─────────────────────────────────────────────────────────────
@@ -171,21 +173,21 @@ export async function weckerWunsch(w: Wunsch, kanal: string, geraet: boolean, te
     return laeuftSatz(g.genannt ? g.welche : liste, w.art, jetzt);
   }
   if (w.tun === "loeschen") {
-    if (!liste.length) return "Es läuft gerade kein Timer, und kein Wecker ist gestellt.";
+    if (!liste.length) return spr`Es läuft gerade kein Timer, und kein Wecker ist gestellt.`;
     const { welche: weg, genannt } = gemeinte(liste, w, jetzt);
-    if (!weg.length) return `Das finde ich nicht unter dem, was gestellt ist. ${laeuftSatz(liste, undefined, jetzt)}`;
+    if (!weg.length) return spr`Das finde ich nicht unter dem, was gestellt ist. ${laeuftSatz(liste, undefined, jetzt)}`;
     if (weg.length > 1 && !genannt) {
       const n = weg.length === 2 ? "zwei" : String(weg.length);
-      return `Gestellt sind ${n}: ${weg.slice(0, 4).map((x) => nennen(x, jetzt)).join(", ").replace(/, ([^,]*)$/, " und $1")}. Welchen soll ich ausschalten?`;
+      return spr`Gestellt sind ${n}: ${weg.slice(0, 4).map((x) => nennen(x, jetzt)).join(", ").replace(/, ([^,]*)$/, spr` und $1`)}. Welchen soll ich ausschalten?`;
     }
     await db.query("UPDATE wecker SET erledigt = now(), wie = 'abgesagt' WHERE id = ANY($1) AND erledigt IS NULL", [weg.map((x) => x.id)]);
     log(`Wecker: ${weg.length} abgesagt`);
     anstossen();
-    return weg.length === 1 ? `Gut, ${nennen(weg[0], jetzt)} ist aus.` : `Gut, ${weg.length === 2 ? "beide sind" : `alle ${weg.length} sind`} aus.`;
+    return weg.length === 1 ? spr`Gut, ${nennen(weg[0], jetzt)} ist aus.` : spr`Gut, ${weg.length === 2 ? spr`beide sind` : spr`alle ${weg.length} sind`} aus.`;
   }
   const um = zeitpunkt(w, jetzt);
   if (typeof um === "string") return um;
-  if (liste.length >= HOECHSTENS) return `Es sind schon ${HOECHSTENS} gestellt. Sag mir erst, welcher wegkann.`;
+  if (liste.length >= HOECHSTENS) return spr`Es sind schon ${HOECHSTENS} gestellt. Sag mir erst, welcher wegkann.`;
   const art: Art = w.art === "wecker" ? "wecker" : "timer";
   const wofuer = stichwort(w.wofuer);
   const dauer = art === "timer" ? Math.round((um.getTime() - jetzt.getTime()) / 1000) : null;
@@ -195,7 +197,7 @@ export async function weckerWunsch(w: Wunsch, kanal: string, geraet: boolean, te
   anstossen();
   const satz = gestelltSatz(neu, jetzt);
   if (geraet) return satz;
-  return `${satz} Das Sprachgerät ist gerade nicht verbunden. ${telegram ? "Ist es das dann immer noch, schreibe ich dir." : "Klingeln kann ich nur dort."}`;
+  return spr`${satz} Das Sprachgerät ist gerade nicht verbunden. ${telegram ? spr`Ist es das dann immer noch, schreibe ich dir.` : spr`Klingeln kann ich nur dort.`}`;
 }
 
 /** Ein Timer über volle Stunden kann eine verhörte Uhrzeit sein: Aus „auf elf Uhr“ wird beim Hören „auf Elf Ruhe“ und daraus ein Timer über
@@ -238,6 +240,6 @@ export async function klingelText(roh: unknown): Promise<string | null> {
 export async function verpasste(): Promise<string[]> {
   const rows: Wecker[] = (await db.query(`UPDATE wecker SET erledigt = now(), wie = 'verpasst'
     WHERE erledigt IS NULL AND um < now() - make_interval(secs => $1) RETURNING id, art, um, dauer, wofuer`, [VERPASST_NACH])).rows;
-  return rows.map((x) => `${x.art === "timer" ? `Die Zeit${fuer(x)} ist um, der Timer lief bis ${uhr(x.um)}.` : `Dein Wecker für ${uhr(x.um)}${x.wofuer ? `, Zeit für ${x.wofuer}` : ""}.`} `
-    + "Das Sprachgerät war nicht verbunden, deshalb schreibe ich es dir hier.");
+  return rows.map((x) => `${x.art === "timer" ? spr`Die Zeit${fuer(x)} ist um, der Timer lief bis ${uhr(x.um)}.` : spr`Dein Wecker für ${uhr(x.um)}${x.wofuer ? `, Zeit für ${x.wofuer}` : ""}.`} `
+    + spr`Das Sprachgerät war nicht verbunden, deshalb schreibe ich es dir hier.`);
 }

@@ -26,23 +26,26 @@ RICHTLINIE="/etc/chromium/policies/managed/alfred-kiosk.json"
 ANFANG="# >>> alfred-kiosk (von kiosk/einrichten.sh gesetzt)"
 ENDE="# <<< alfred-kiosk"
 
+# Deutsch oder Englisch: erst nach der Sprache des Rechners, sobald Alfred antwortet nach der, in der das Brett steht
+SPRACHE="${ALFRED_SPRACHE:-${LC_ALL:-${LANG:-de}}}"
+t() { case "$SPRACHE" in de*) printf '%s' "$1" ;; *) printf '%s' "$2" ;; esac; }
 sag() { printf '\n== %s\n' "$*"; }
-ende() { printf '\nSo geht es nicht: %s\n' "$*" >&2; exit 1; }
+ende() { printf '\n%s: %s\n' "$(t "So geht es nicht" "This does not work")" "$*" >&2; exit 1; }
 
 block_raus() {
   [ -f "$AUTOSTART" ] || return 0
   sed -i "/^${ANFANG//\//\\/}\$/,/^${ENDE}\$/d" "$AUTOSTART"
 }
 
-[ "$(id -u)" -ne 0 ] || ende "Bitte als normaler Benutzer aufrufen, nicht mit sudo. Das Skript fragt selbst nach dem Passwort."
+[ "$(id -u)" -ne 0 ] || ende "$(t "Bitte als normaler Benutzer aufrufen, nicht mit sudo. Das Skript fragt selbst nach dem Passwort." "Please run this as a normal user, not with sudo. The script asks for the password itself.")"
 
 # ── Ausbauen ────────────────────────────────────────────────────────────────
 if [ "${1:-}" = "--weg" ]; then
   block_raus
   rm -rf "$ORDNER"
   sudo rm -f "$RICHTLINIE"
-  echo "Ausgebaut. Nach dem nächsten Neustart zeigt der Raspberry wieder den normalen Desktop."
-  echo "Die automatische Anmeldung bleibt an. Ausschalten: sudo raspi-config → System Options → Boot / Auto Login."
+  echo "$(t "Ausgebaut. Nach dem nächsten Neustart zeigt der Raspberry wieder den normalen Desktop." "Removed. After the next restart, the Raspberry Pi shows the normal desktop again.")"
+  echo "$(t "Die automatische Anmeldung bleibt an. Ausschalten: sudo raspi-config → System Options → Boot / Auto Login." "Automatic login stays on. To switch it off: sudo raspi-config → System Options → Boot / Auto Login.")"
   exit 0
 fi
 
@@ -52,11 +55,26 @@ SCHLUESSEL=""
 if [[ "$ADRESSE" =~ ^(https?://[A-Za-z0-9.-]+(:[0-9]+)?)(/fokus)?/?(\?schluessel=([A-Za-z0-9_-]+))?$ ]]; then
   ADRESSE="${BASH_REMATCH[1]}"; SCHLUESSEL="${BASH_REMATCH[5]}"
 else
-  ende "Als erste Angabe fehlt Alfreds Adresse. Auf Alfreds Rechner zeigt sie dir: scripts/alfred brett"
+  ende "$(t "Als erste Angabe fehlt Alfreds Adresse. Auf Alfreds Rechner zeigt sie dir: scripts/alfred brett" "The first argument has to be Alfred's address. On Alfred's computer, this shows it: scripts/alfred brett")"
 fi
 
-sag "Ist Alfred von hier aus erreichbar?"
+sag "$(t "Ist Alfred von hier aus erreichbar?" "Can Alfred be reached from here?")"
 if ! curl -fsS -o /dev/null --max-time 8 "$ADRESSE/gesund"; then
+  case "$SPRACHE" in de*) ;; *) cat >&2 <<TEXT
+
+Alfred does not answer at $ADRESSE from this Raspberry Pi. There are two ways:
+
+  1. In your home network, through the board's own door (port 3099, only the board, only with the key).
+     On Alfred's computer, set BRETT_TUER=0.0.0.0 in ~/.config/alfred/env, then run scripts/dc up -d worker.
+     After that, this shows the address with the key: scripts/alfred brett
+
+  2. Through Tailscale (then Alfred's main door on port 3098 works too):
+     curl -fsSL https://tailscale.com/install.sh | sh
+     sudo tailscale up
+
+Then run this script again.
+TEXT
+  exit 1 ;; esac
   cat >&2 <<TEXT
 
 Unter $ADRESSE antwortet Alfred von diesem Raspberry aus nicht. Es gibt zwei Wege:
@@ -75,39 +93,36 @@ TEXT
 fi
 SEITE_PRUEFEN="$ADRESSE/fokus"
 [ -z "$SCHLUESSEL" ] || SEITE_PRUEFEN="$SEITE_PRUEFEN?schluessel=$SCHLUESSEL"
-curl -fsSL -o /dev/null --max-time 8 -c /dev/null "$SEITE_PRUEFEN" \
-  || ende "Alfred antwortet, zeigt das Brett aber nicht. Stimmt der Schlüssel in der Adresse? Die ganze Adresse zeigt: scripts/alfred brett"
-echo "Ja."
+SEITE="$(curl -fsSL --max-time 8 -c /dev/null "$SEITE_PRUEFEN")" \
+  || ende "$(t "Alfred antwortet, zeigt das Brett aber nicht. Stimmt der Schlüssel in der Adresse? Die ganze Adresse zeigt: scripts/alfred brett" "Alfred answers but does not show the board. Is the key in the address right? This shows the whole address: scripts/alfred brett")"
+case "$SEITE" in *'<html lang="en"'*) SPRACHE=en ;; *'<html lang="de"'*) SPRACHE=de ;; esac
+echo "$(t Ja Yes)."
 
 # ── Programme ───────────────────────────────────────────────────────────────
-sag "Programme holen (Browser und die Helfer für das Display)"
+sag "$(t "Programme holen (Browser und die Helfer für das Display)" "Fetching programs (browser and the helpers for the display)")"
 sudo apt-get update
 sudo apt-get install -y chromium swayidle wlopm curl
 
 # ── Anmelden ohne Passwort, Desktop mit labwc ───────────────────────────────
 if command -v raspi-config >/dev/null; then
-  sag "Automatisch anmelden und in den Desktop starten"
+  sag "$(t "Automatisch anmelden und in den Desktop starten" "Log in automatically and start into the desktop")"
   sudo raspi-config nonint do_boot_behaviour B4
-  sudo raspi-config nonint do_wayland W2 || echo "(Hinweis: labwc ließ sich nicht umstellen. Auf aktuellem Raspberry Pi OS ist es schon die Vorgabe.)"
+  sudo raspi-config nonint do_wayland W2 || echo "$(t "(Hinweis: labwc ließ sich nicht umstellen. Auf aktuellem Raspberry Pi OS ist es schon die Vorgabe.)" "(Note: labwc could not be switched. On a current Raspberry Pi OS it is the default anyway.)")"
   # Bildschirmtastatur aus: Auf dem Brett wird nur getippt, nie geschrieben
   sudo raspi-config nonint do_squeekboard S3 || true
   # die eigene Bildschirmschonung von Raspberry Pi OS aus, sonst schalten zwei Stellen das Display
   sudo raspi-config nonint do_blanking 1 || true
 else
-  cat <<TEXT
-
-(Kein raspi-config gefunden, das ist also kein Raspberry Pi OS. Sorg bitte selbst dafür, dass sich der Rechner
- automatisch anmeldet und eine labwc-Sitzung startet. Der Rest unten gilt genauso.)
-TEXT
+  echo; echo "$(t "(Kein raspi-config gefunden, das ist also kein Raspberry Pi OS. Sorg bitte selbst dafür, dass sich der Rechner automatisch anmeldet und eine labwc-Sitzung startet. Der Rest unten gilt genauso.)" "(No raspi-config found, so this is not Raspberry Pi OS. Please make sure yourself that the computer logs in automatically and starts a labwc session. Everything below applies all the same.)")"
 fi
 
 # ── Browser: keine Übersetzen-Leiste ────────────────────────────────────────
-sag "Browser einstellen"
+sag "$(t "Browser einstellen" "Setting up the browser")"
 sudo mkdir -p "$(dirname "$RICHTLINIE")"
 printf '{ "TranslateEnabled": false }\n' | sudo tee "$RICHTLINIE" >/dev/null
 
 # ── Die eigenen Dateien ─────────────────────────────────────────────────────
-sag "Brett und Display-Wächter ablegen"
+sag "$(t "Brett und Display-Wächter ablegen" "Installing the board and the display watcher")"
 mkdir -p "$ORDNER" "$(dirname "$AUTOSTART")"
 
 ( umask 077; cat > "$ORDNER/einstellungen" <<TEXT
@@ -190,7 +205,7 @@ SKRIPT
 chmod +x "$ORDNER/brett.sh" "$ORDNER/schirm.sh"
 
 # ── Autostart der Desktop-Sitzung ───────────────────────────────────────────
-sag "In den Autostart eintragen"
+sag "$(t "In den Autostart eintragen" "Adding it to autostart")"
 touch "$AUTOSTART"
 block_raus
 # eine fremde swayidle-Zeile (Bildschirmschonung) stilllegen, nicht löschen
@@ -202,6 +217,18 @@ $ANFANG
 $ENDE
 TEXT
 
+case "$SPRACHE" in de*) ;; *) cat <<TEXT
+
+Done. Now restart:
+
+  sudo reboot
+
+After that, the Raspberry Pi shows the board: $ADRESSE/fokus
+You set when the display is on in Alfred: on the setup page, card “Display”.
+
+If something is not right, kiosk/README.md lists the usual causes.
+TEXT
+exit 0 ;; esac
 cat <<TEXT
 
 Fertig. Jetzt neu starten:
@@ -211,5 +238,5 @@ Fertig. Jetzt neu starten:
 Danach zeigt der Raspberry das Brett: $ADRESSE/fokus
 Wann das Display an ist, stellst du in Alfred ein: auf der Einrichtungsseite, Karte Display.
 
-Wenn etwas nicht stimmt, steht in kiosk/README.md, woran es meist liegt.
+Wenn etwas nicht stimmt, steht in kiosk/README.de.md, woran es meist liegt.
 TEXT

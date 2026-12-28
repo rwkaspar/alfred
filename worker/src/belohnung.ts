@@ -5,7 +5,7 @@
 // Die Punkte rechnet der Code aus dem, was schon da ist (erledigt_am, faellig, wichtigkeit, dringend), ohne eigene Tabelle. Den Satz zur
 // Feier schreibt das Modell im Hintergrund, jedes Mal neu. Das Brett hängt an der Wand: Ist die Sache vertraulich, nennt der Satz sie
 // nicht.
-import { db, env, heute, log, plusTage, uhrzeit, fest } from "./grundlagen.ts";
+import { TZ, db, env, heute, log, plusTage, uhrzeit, fest, spr } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
 import { feld, type Kandidat } from "./rangfolge.ts";
 
@@ -39,9 +39,9 @@ export function ueblicherTag(summen: number[]): number {
  * kommt nur, wenn diese Woche vorn liegt: Ein Satz, der zeigt, dass es weniger war, hilft niemandem beim Anfangen. */
 export function abendSatz(tag: { punkte: number; anzahl: number }, woche: number, vorwoche: number): string {
   const teile: string[] = [];
-  if (tag.punkte > 0) teile.push(`Heute ${tag.punkte} Punkte für ${tag.anzahl === 1 ? "eine erledigte Sache" : `${tag.anzahl} erledigte Dinge`}.`);
-  if (woche > tag.punkte) teile.push(`Diese Woche bisher ${woche} Punkte.`);
-  if (woche > vorwoche && vorwoche > 0) teile.push(`Das sind ${woche - vorwoche} mehr als letzte Woche um diese Zeit.`);
+  if (tag.punkte > 0) teile.push(spr`Heute ${tag.punkte} Punkte für ${tag.anzahl === 1 ? spr`eine erledigte Sache` : spr`${tag.anzahl} erledigte Dinge`}.`);
+  if (woche > tag.punkte) teile.push(spr`Diese Woche bisher ${woche} Punkte.`);
+  if (woche > vorwoche && vorwoche > 0) teile.push(spr`Das sind ${woche - vorwoche} mehr als letzte Woche um diese Zeit.`);
   return teile.length ? `🏅 ${teile.join(" ")}` : "";
 }
 
@@ -49,9 +49,9 @@ export function abendSatz(tag: { punkte: number; anzahl: number }, woche: number
 
 type Zeile = Erledigt & { id: number };
 const SPALTEN = `a.id, a.art, a.faellig, a.wichtig, a.wichtigkeit, a.dringend, a.vorlauf_tage, a.am_tag, a.vorziehbar, a.dauer_min,
-  (a.erledigt_am AT TIME ZONE 'Europe/Berlin')::date AS tag`;
+  (a.erledigt_am AT TIME ZONE '${TZ}')::date AS tag`;
 /** Berliner Mitternacht eines Tages, für Vergleiche mit erledigt_am. */
-const MITTERNACHT = (n: number) => `(($${n}::date)::timestamp AT TIME ZONE 'Europe/Berlin')`;
+const MITTERNACHT = (n: number) => `(($${n}::date)::timestamp AT TIME ZONE '${TZ}')`;
 
 /** Was erledigt ist: ab Mitternacht des Tages `von` bis vor dem Zeitpunkt `bis`. Wieder Geöffnetes zählt nicht mehr. */
 async function erledigt(von: string, bis: Date): Promise<Zeile[]> {
@@ -91,7 +91,7 @@ export async function abendText(tag = heute(), jetzt = new Date()): Promise<stri
 // ── Der Satz zur Feier ──────────────────────────────────────────────────────
 
 /** Wenn das Modell nicht antwortet: ein schlichter Satz. Nur Ersatz, sonst schreibt das Modell jedes Mal einen neuen. */
-export const ERSATZ = ["Erledigt. Sehr ordentlich.", "Wieder eine Sache weniger.", "Abgehakt. So gefällt mir das.", "Das wäre erledigt. Bravo."];
+export const ERSATZ = [spr`Erledigt. Sehr ordentlich.`, spr`Wieder eine Sache weniger.`, spr`Abgehakt. So gefällt mir das.`, spr`Das wäre erledigt. Bravo.`];
 
 export const LOB_FRAGE = () => fest`Du bist Alfred, ${env("ALFRED_CHARAKTER") === "schlicht" ? "{{ein freundlicher Assistent}}" : "{{ein britischer Butler}} mit trockenem Humor"}. Kim hat gerade eine seiner Aufgaben erledigt. Würdige das mit einem kurzen Satz, höchstens 14 Wörter, jedes Mal anders, warm und mit Stil, nie übertrieben, ohne „Super“ oder „Toll“, ohne Ausrufezeichen-Kaskaden und ohne Druck für das, was noch offen ist. Du duzt Kim, auch als Butler: „du“, nie „Sie“. Der Satz steht groß auf einem Bildschirm an der Wand, den alle im Haushalt sehen.
 thema: ein Wort, worum es bei der Aufgabe geht (zum Beispiel Haushalt, Einkauf, Familie, Arbeit, Gesundheit, Geld, Schulden).

@@ -1,5 +1,7 @@
 # Alfred: Anleitung
 
+[English](GUIDE.md)
+
 Alfred liest mit, was bei dir ankommt (Mail, Kalender, Aufgaben, Dokumente), sortiert es und sagt dir morgens, was heute wichtig ist: drei
 Dinge auf einmal, danach schiebt er nach. Er läuft bei dir zu Hause. Alfred ist eine Organisationshilfe, keine Therapie und kein Medizinprodukt.
 
@@ -21,7 +23,7 @@ Wiederfinden: `~/alfred/scripts/alfred adresse`
 
 ## Einrichten
 
-Die Seite führt dich durch. Die Reihenfolge ist egal, und alles außer der KI ist freiwillig.
+Die Seite führt dich durch. Die Reihenfolge ist egal, und alles außer der KI ist freiwillig. Ganz oben wählst du Sprache und Zeitzone.
 
 1. **Die KI:** Adresse des Rechners mit Ollama. Ist es derselbe, lass das Feld leer. Fehlt das Modell, lädt Alfred es.
 2. **Nachrichten:** Telegram, oder die App auf dem Handy (nächster Abschnitt).

@@ -1,13 +1,13 @@
 // Fragen an Alfred: Suche im Wissensspeicher (Vektoren und Volltext), der Denker formuliert nur.
 // Jede Antwort nennt ihre Quellen. Die Texte der Mails und Dokumente bleiben bei Alfred, heraus geht nur die Antwort.
-import { db, datumKurz, heute, vektoren, vektorText, fest } from "./grundlagen.ts";
+import { TZ, db, datumKurz, heute, vektoren, vektorText, fest, spr } from "./grundlagen.ts";
 import { denken } from "./denker.ts";
 import { ALLE } from "./einlesen.ts";
 
 export type Fundstelle = { nr: number; eintrag: number; titel: string; absender: string; quelle: string; datum: string; link: string | null; text: string; verbindung?: string };
 export type Antwort = { antwort: string; quellen: Omit<Fundstelle, "text">[]; gefunden: boolean };
 
-const NICHTS = "Dazu finde ich nichts in deinen Unterlagen.";
+const NICHTS = spr`Dazu finde ich nichts in deinen Unterlagen.`;
 
 /** Volltext mit ODER, damit auch Texte gefunden werden, in denen nur ein Teil der Wörter steht. */
 function oderAnfrage(frage: string): string {
@@ -28,7 +28,7 @@ export async function suchen(frage: string, anzahl = 5, wer: string[] = []): Pro
      voll AS (
        SELECT a.id, row_number() OVER (ORDER BY ts_rank(a.tsv, q) DESC) AS rang
        FROM abschnitt a, to_tsquery('german', $2) q WHERE a.tsv @@ q AND a.sichtbar_fuer && $4::text[] LIMIT 20)
-     SELECT a.text, e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE 'Europe/Berlin')::date AS datum,
+     SELECT a.text, e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE '${TZ}')::date AS datum,
             coalesce(1.0/(60+vek.rang),0) + coalesce(1.0/(60+voll.rang),0) AS punkte
      FROM abschnitt a
      JOIN eintrag e ON e.id = a.eintrag_id
@@ -58,7 +58,7 @@ export async function verwandt(funde: number[], anzahl = 2, wer: string[] = []):
   const rechte = [...new Set([...ALLE, ...wer])];
   // Zuerst die Linien, die Alfred selbst gezogen hat (verbinden.ts): Sie halten auch zusammen, was sich nicht ähnelt, und kennen den Grund
   const linien = await db.query(
-    `SELECT DISTINCT ON (e.id) e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE 'Europe/Berlin')::date AS datum, v.was, a.text
+    `SELECT DISTINCT ON (e.id) e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE '${TZ}')::date AS datum, v.was, a.text
      FROM verbindung v JOIN eintrag e ON e.id = CASE WHEN v.a = ANY($1::int[]) THEN v.b ELSE v.a END
      -- aus einem langen Vertrag die Stelle, die dem Fund am nächsten ist, nicht einfach den Anfang
      CROSS JOIN LATERAL (SELECT b.text, b.sichtbar_fuer FROM abschnitt b WHERE b.eintrag_id = e.id
@@ -71,7 +71,7 @@ export async function verwandt(funde: number[], anzahl = 2, wer: string[] = []):
   const schon = [...funde, ...mitGrund.map((x) => x.eintrag)];
   // Dann, was ähnlich ist. Je Fund die nächsten zwölf über den Index: Über alle Abschnitte verglichen dauerte es bei 15.000 Stück über zwei Sekunden
   const nah = mitGrund.length >= anzahl ? [] : (await db.query(
-    `SELECT DISTINCT ON (e.id) x.text, e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE 'Europe/Berlin')::date AS datum, x.abstand
+    `SELECT DISTINCT ON (e.id) x.text, e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE '${TZ}')::date AS datum, x.abstand
      FROM (SELECT DISTINCT ON (eintrag_id) embedding FROM abschnitt WHERE eintrag_id = ANY($1::bigint[]) AND embedding IS NOT NULL ORDER BY eintrag_id, nr) v
      CROSS JOIN LATERAL (SELECT a.text, a.eintrag_id, a.sichtbar_fuer, a.embedding <=> v.embedding AS abstand FROM abschnitt a WHERE a.embedding IS NOT NULL ORDER BY a.embedding <=> v.embedding LIMIT 12) x
      JOIN eintrag e ON e.id = x.eintrag_id

@@ -4,7 +4,7 @@
 // Abschaltbar: ALFRED_INTERNET=aus (so ist es ohne Eintrag).
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { env, log, merkerLesen, merkerSetzen } from "./grundlagen.ts";
+import { env, log, merkerLesen, merkerSetzen, spr, wochentagName, gebiet, englisch, datumKurz, uhrText } from "./grundlagen.ts";
 
 export const imNetzErlaubt = () => /^(an|ja|1)$/i.test(env("ALFRED_INTERNET", "aus").trim());
 const SUCHE = () => env("SUCHE_ADRESSE", "suche:8080");
@@ -30,7 +30,7 @@ export async function imNetzSuchen(roh: string, anzahl = 5, seiten = 2): Promise
   const suche = ohneEigenenNamen(roh);
   if (suche !== roh.trim()) log("Netzsuche: eigenen Namen weggelassen");
   if (!suche) return [];
-  const r = await fetch(`http://${SUCHE()}/search?format=json&language=de-DE&safesearch=1&q=${encodeURIComponent(suche.slice(0, 200))}`,
+  const r = await fetch(`http://${SUCHE()}/search?format=json&language=${gebiet()}&safesearch=1&q=${encodeURIComponent(suche.slice(0, 200))}`,
     { signal: AbortSignal.timeout(6000) });
   if (!r.ok) throw new Error(`Suche: HTTP ${r.status}`);
   const j = await r.json() as { results?: { title?: string; url?: string; content?: string; publishedDate?: string | null }[]; answers?: unknown[] };
@@ -77,7 +77,7 @@ async function seiteHolen(url: string, ms: number): Promise<string> {
     }
     const adressen = await lookup(ziel.hostname, { all: true });
     if (!adressen.length || adressen.some((a) => privat(a.address))) throw new Error("Adresse nicht erlaubt");
-    const r = await fetch(ziel, { redirect: "manual", signal: bis, headers: { "user-agent": "Mozilla/5.0 (compatible; Alfred)", "accept-language": "de-DE,de;q=0.9,en;q=0.5" } });
+    const r = await fetch(ziel, { redirect: "manual", signal: bis, headers: { "user-agent": "Mozilla/5.0 (compatible; Alfred)", "accept-language": englisch() ? `${gebiet()},en;q=0.9` : "de-DE,de;q=0.9,en;q=0.5" } });
     const weiter = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && weiter) { void r.body?.cancel().catch(() => {}); ziel = new URL(weiter, ziel); continue; }
     const art = r.headers.get("content-type") ?? "";
@@ -142,7 +142,7 @@ export async function ortFinden(name: string): Promise<Ort | null> {
 
 /** Orte dieses Namens, die bekanntesten zuerst. Hinaus geht nur der Name. */
 export async function orteSuchen(name: string, anzahl = 5): Promise<Ort[]> {
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name.slice(0, 80))}&count=${anzahl}&language=de&format=json`,
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name.slice(0, 80))}&count=${anzahl}&language=${englisch() ? "en" : "de"}&format=json`,
     { signal: AbortSignal.timeout(4000) });
   if (!r.ok) throw new Error(`Ortssuche: HTTP ${r.status}`);
   const treffer = ((await r.json()) as { results?: { name: string; admin1?: string; admin2?: string; country?: string; latitude: number; longitude: number }[] }).results ?? [];
@@ -189,31 +189,34 @@ export async function wetterHolen(ort: Ort): Promise<Wetterdaten> {
 
 /** Die Wetterschlüssel der WMO in Alltagsworten. */
 export function wetterWort(code: number | undefined): string {
-  const w: Record<number, string> = { 0: "klar", 1: "überwiegend klar", 2: "teils bewölkt", 3: "bedeckt", 45: "Nebel", 48: "Nebel mit Reif",
-    51: "leichter Nieselregen", 53: "Nieselregen", 55: "starker Nieselregen", 56: "gefrierender Nieselregen, glatt", 57: "gefrierender Nieselregen, glatt",
-    61: "leichter Regen", 63: "Regen", 65: "starker Regen", 66: "gefrierender Regen, glatt", 67: "gefrierender Regen, glatt",
-    71: "leichter Schneefall", 73: "Schneefall", 75: "starker Schneefall", 77: "Schneegriesel", 80: "leichte Regenschauer", 81: "Regenschauer",
-    82: "heftige Regenschauer", 85: "leichte Schneeschauer", 86: "Schneeschauer", 95: "Gewitter", 96: "Gewitter mit Hagel", 99: "Gewitter mit Hagel" };
-  return code === undefined ? "unbekannt" : w[code] ?? "unbekannt";
+  const w: Record<number, string> = { 0: spr`klar`, 1: spr`überwiegend klar`, 2: spr`teils bewölkt`, 3: spr`bedeckt`, 45: spr`Nebel`, 48: spr`Nebel mit Reif`,
+    51: spr`leichter Nieselregen`, 53: spr`Nieselregen`, 55: spr`starker Nieselregen`, 56: spr`gefrierender Nieselregen, glatt`, 57: spr`gefrierender Nieselregen, glatt`,
+    61: spr`leichter Regen`, 63: spr`Regen`, 65: spr`starker Regen`, 66: spr`gefrierender Regen, glatt`, 67: spr`gefrierender Regen, glatt`,
+    71: spr`leichter Schneefall`, 73: spr`Schneefall`, 75: spr`starker Schneefall`, 77: spr`Schneegriesel`, 80: spr`leichte Regenschauer`, 81: spr`Regenschauer`,
+    82: spr`heftige Regenschauer`, 85: spr`leichte Schneeschauer`, 86: spr`Schneeschauer`, 95: spr`Gewitter`, 96: spr`Gewitter mit Hagel`, 99: spr`Gewitter mit Hagel` };
+  return code === undefined ? spr`unbekannt` : w[code] ?? spr`unbekannt`;
 }
 
-const WOCHENTAG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+/** Maße, wie man sie dort sagt: in den USA Grad Fahrenheit, Meilen und Zoll, in Großbritannien Meilen. Gerechnet wird überall in Celsius. */
+const grad = (c: number | undefined | null) => (c === undefined || c === null ? "?" : String(Math.round(gebiet() === "en-US" ? c * 1.8 + 32 : c)));
+const tempo = (k: number | undefined | null) => (k === undefined || k === null ? "?" : englisch() ? `${Math.round(k * 0.6214)} mph` : `${Math.round(k)} km/h`);
+const nassText = (mm: number) => (gebiet() === "en-US" ? `${Math.max(0.01, Math.round(mm / 0.254) / 100)} in` : `${String(Math.round(mm * 10) / 10).replace(".", englisch() ? "." : ",")} mm`);
 
+const sonne = (t: string) => (gebiet() === "en-US" ? uhrText(t.slice(11)) : t.slice(11));
 /** Die Vorhersage als flache Liste, eine Zeile je Tag. `heute` ist Kims Tag (JJJJ-MM-TT). */
 export function wetterBlock(ort: Ort, w: Wetterdaten, heute: string): string {
-  const rund = (n: number | undefined) => (n === undefined || n === null ? "?" : String(Math.round(n)));
-  const zeilen = [`WETTER IN ${ort.name}${ort.gegend && ort.gegend !== ort.name ? `, ${ort.gegend}` : ""}${ort.land ? ` (${ort.land})` : ""}:`];
+  const zeilen = [spr`WETTER IN ${ort.name}${ort.gegend && ort.gegend !== ort.name ? `, ${ort.gegend}` : ""}${ort.land ? ` (${ort.land})` : ""}:`];
   const c = w.current;
-  if (c) zeilen.push(`Jetzt: ${rund(c.temperature_2m)} Grad, ${wetterWort(c.weather_code)}, Wind ${rund(c.wind_speed_10m)} km/h`);
+  if (c) zeilen.push(spr`Jetzt: ${grad(c.temperature_2m)} Grad, ${wetterWort(c.weather_code)}, Wind ${tempo(c.wind_speed_10m)}`);
   const d = w.daily;
   for (let i = 0; d && i < d.time.length; i++) {
-    const tag = d.time[i], wt = WOCHENTAG[new Date(`${tag}T12:00:00Z`).getUTCDay()], [, m, t] = tag.split("-");
-    const name = tag === heute ? `Heute, ${wt}` : i > 0 && d.time[i - 1] === heute ? `Morgen, ${wt}` : wt;
+    const tag = d.time[i], wt = wochentagName(new Date(`${tag}T12:00:00Z`).getUTCDay()), datum = englisch() ? datumKurz(tag).replace(/^\w+ /, "") : `${Number(tag.slice(8))}.${Number(tag.slice(5, 7))}.`;
+    const name = tag === heute ? spr`Heute, ${wt}` : i > 0 && d.time[i - 1] === heute ? spr`Morgen, ${wt}` : wt;
     const wahrsch = d.precipitation_probability_max[i];
-    const nass = d.precipitation_sum[i] >= 0.2 ? `${String(Math.round(d.precipitation_sum[i] * 10) / 10).replace(".", ",")} mm Niederschlag${wahrsch !== null && wahrsch !== undefined ? ` (Wahrscheinlichkeit ${wahrsch} %)` : ""}`
-      : "trocken";
-    zeilen.push(`${name} ${Number(t)}.${Number(m)}.: ${rund(d.temperature_2m_min[i])} bis ${rund(d.temperature_2m_max[i])} Grad, ${wetterWort(d.weather_code[i])}, ${nass}, `
-      + `Wind bis ${rund(d.wind_speed_10m_max[i])} km/h, Sonne ${d.sunrise[i].slice(11)} bis ${d.sunset[i].slice(11)} Uhr`);
+    const nass = d.precipitation_sum[i] >= 0.2 ? spr`${nassText(d.precipitation_sum[i])} Niederschlag${wahrsch !== null && wahrsch !== undefined ? spr` (Wahrscheinlichkeit ${wahrsch} %)` : ""}`
+      : spr`trocken`;
+    zeilen.push(spr`${`${name} ${datum}`}: ${grad(d.temperature_2m_min[i])} bis ${grad(d.temperature_2m_max[i])} Grad, ${wetterWort(d.weather_code[i])}, ${nass}, `
+      + spr`Wind bis ${tempo(d.wind_speed_10m_max[i])}, Sonne ${sonne(d.sunrise[i])} bis ${sonne(d.sunset[i])} Uhr`);
   }
   return zeilen.join("\n");
 }

@@ -1,66 +1,60 @@
-# Fokusbrett auf dem Raspberry Pi
+# The board on a Raspberry Pi
 
-Das Brett läuft als Dauer-Anzeige auf einem Raspberry Pi mit Touch-Display. Alfred selbst bleibt auf seinem Rechner,
-der Raspberry zeigt nur die Seite `/fokus`.
+[Deutsch](README.de.md)
 
-**Stand:** geprüft am 08.12.2026 auf einem Raspberry Pi 4 (8 GB) mit ANMITE 14" Touch-Display (1920×1200),
-Raspberry Pi OS Trixie, labwc 0.20, Chromium 156. Das Brett kommt nach dem Einschalten von selbst im Vollbild, und das
-Display geht außerhalb der eingestellten Zeiten nach der Ruhezeit aus.
+The board runs as a permanent display on a Raspberry Pi with a touch screen. Alfred himself stays on his machine, the Raspberry only shows the
+page `/fokus`.
 
-## Einrichten
+**Status:** tested on 8 December 2026 on a Raspberry Pi 4 (8 GB) with an ANMITE 14" touch display (1920×1200), Raspberry Pi OS Trixie, labwc 0.20,
+Chromium 156. After switching on, the board comes up by itself in full screen, and outside the times you set, the display turns off after the idle
+time.
 
-1. Raspberry Pi OS (64-bit) **mit Desktop** auf die Speicherkarte schreiben (Raspberry Pi Imager). Im Imager gleich
-   Benutzer, WLAN und SSH eintragen.
-2. Display anschließen: HDMI für das Bild, USB für die Berührung. Das Display braucht ein eigenes Netzteil,
-   der Raspberry Pi 4 gibt über USB zu wenig Strom ab.
-3. Auf Alfreds Rechner die Brett-Tür fürs Heimnetz öffnen (einmalig) und die Adresse holen:
+## Setup
+
+1. Write Raspberry Pi OS (64-bit) **with desktop** to the memory card (Raspberry Pi Imager). Enter user, Wi-Fi and SSH right there in the Imager.
+2. Connect the display: HDMI for the picture, USB for touch. The display needs its own power supply, the Raspberry Pi 4 doesn't provide enough
+   power over USB.
+3. On Alfred's machine, open the board's door for your home network (once) and get the address:
 
    ```bash
    echo 'BRETT_TUER=0.0.0.0' >> ~/.config/alfred/env && scripts/dc up -d worker
-   scripts/alfred brett        # zeigt die Adresse mit Schlüssel
+   scripts/alfred brett        # shows the address with the key
    ```
 
-   Die Brett-Tür (Port 3099) zeigt nur das Fokusbrett, und nur mit dem Schlüssel aus der Adresse. Die Einrichtungsseite
-   und alles andere bleiben auf Alfreds Rechner und im Tailnet. Wer den Raspberry lieber ins Tailnet holt, nimmt
-   stattdessen Alfreds große Tür: `http://100.64.0.10:3098`.
-4. `einrichten.sh` auf den Raspberry kopieren und dort aufrufen (Anführungszeichen nicht vergessen):
+   The board's door (port 3099) only shows the board, and only with the key from the address. The setup page and everything else are not
+   reachable there. If you prefer to have the Raspberry in your tailnet, use Alfred's main door instead: `http://100.64.0.10:3098`.
+4. Copy `einrichten.sh` to the Raspberry and run it there (don't forget the quotes):
 
    ```bash
    bash einrichten.sh 'http://192.168.178.20:3099/fokus?schluessel=…'
-   bash einrichten.sh --weg                                   # wieder ausbauen
+   bash einrichten.sh --weg                                   # remove it again
    ```
 
 5. `sudo reboot`.
-6. Am Display unten rechts auf „Einstellungen“ tippen und einstellen, wann es an ist. (Geht auch auf Alfreds
-   Einrichtungsseite in der Karte „Display“.)
+6. On the display, tap the settings at the bottom right and set when it should be on. (This also works on Alfred's setup page, on the card for the
+   display.)
 
-## Wie es sich verhält
+## How it behaves
 
-- Nach dem Einschalten meldet sich der Raspberry selbst an und zeigt das Brett im Vollbild. Ist Alfred noch nicht
-  erreichbar, wartet er und versucht es alle fünf Sekunden.
-- Im Kiosk-Modus (`?kiosk=1`) gibt es keinen Mauszeiger, keine Links nach draußen und kein Textfeld.
-- Wann das Display an ist, steht in Alfred und lässt sich direkt am Display stellen („Einstellungen“ unten rechts,
-  alles mit dem Finger) oder auf der Einrichtungsseite, Karte „Display“: eine Zeit für unter der Woche, eine
-  für das Wochenende, jeweils auch „aus“. Der Raspberry fragt das alle 30 Sekunden ab, eine Änderung gilt also gleich.
-- In diesen Zeiten bleibt das Display an. Außerhalb wird die Seite nach der eingestellten Ruhe schwarz, 20 Sekunden
-  später schaltet der Raspberry das Licht des Displays aus. Ein Tipp weckt beides, hakt aber nichts ab. Erst der
-  zweite Tipp zählt. Beginnt die nächste Zeit, geht das Display von selbst wieder an.
-- Der Raspberry selbst läuft durch (etwa 3 Watt). Nur so kann er auf den Tipp reagieren und morgens von selbst
-  angehen. Ein Raspberry Pi 4 kann sich nicht nach Uhrzeit selbst einschalten.
-- Stellt Alfred eine neue Fassung der Seite bereit, lädt das Brett sie von selbst nach.
+- After switching on, the Raspberry logs in by itself and shows the board in full screen. If Alfred can't be reached yet, it waits and tries again
+  every five seconds.
+- In kiosk mode (`?kiosk=1`) there is no mouse pointer, no links to the outside and no text field.
+- When the display is on is stored in Alfred and can be set right on the display (settings at the bottom right, everything with your finger) or on
+  the setup page: one time for weekdays, one for the weekend, each can also be off. The Raspberry checks this every 30 seconds, so a change applies
+  almost immediately.
+- During these times the display stays on. Outside of them the page turns black after the idle time you set, and 20 seconds later the Raspberry
+  turns off the display's light. One tap wakes both, but checks nothing off. Only the second tap counts. When the next period starts, the display
+  comes back on by itself.
+- The Raspberry itself keeps running (about 3 watts). Only then can it react to a tap and turn on by itself in the morning. A Raspberry Pi 4 can't
+  switch itself on at a given time.
+- When Alfred provides a new version of the page, the board reloads it by itself.
 
-## Wenn etwas nicht stimmt
+## If something is wrong
 
-| Was man sieht | Woran es meist liegt |
+| What you see | What it usually is |
 |---|---|
-| Display geht aus und sofort wieder an („No Signal“) | In `/boot/firmware/cmdline.txt` am Ende der Zeile ` vc4.force_hotplug=1` ergänzen, neu starten |
-| Display bleibt nach dem Tipp dunkel | Prüfen, ob das Display im Standby die Berührung noch weitergibt. Wenn nicht: in Alfred beide Zeiten auf 00:00 bis 23:59 stellen, dann bleibt das Display immer an |
-| Tippen kommt an der falschen Stelle an | Ein Display und ein Touch-Gerät erkennt Raspberry Pi OS selbst. Sonst in `~/.config/labwc/rc.xml` die Zeile `<touch deviceName="" mapToOutput="HDMI-A-1" mouseEmulation="yes" />` setzen (Name des Ausgangs: `wlr-randr`) |
-| Kurz der Desktop zu sehen, bevor das Brett kommt | Normal. Der Browser legt sich darüber |
-| Ein Fenster von Raspberry Pi OS liegt über dem Brett (Updates) | Einmal mit Maus oder Finger schließen. Dauerhaft weg geht es mit einer eigenen Sitzung ohne Desktop, siehe „Später“ |
-
-## Später
-
-- Ein fertiges Abbild zum Aufspielen: mit `rpi-image-gen` (Beispiel `webkiosk` von Raspberry Pi) oder, ohne Bauen,
-  mit einer `user-data`-Datei für den ersten Start.
-- Automatische Sicherheits-Updates (`unattended-upgrades` kennt die Paketquelle von Raspberry Pi nicht von selbst).
+| The display turns off and right back on ("No Signal") | Add ` vc4.force_hotplug=1` at the end of the line in `/boot/firmware/cmdline.txt` and reboot |
+| The display stays dark after a tap | Check whether the display still passes on touches in standby. If not, set both periods in Alfred to 00:00 to 23:59, then the display always stays on |
+| Taps land in the wrong place | Raspberry Pi OS recognizes one display and one touch device by itself. Otherwise add the line `<touch deviceName="" mapToOutput="HDMI-A-1" mouseEmulation="yes" />` to `~/.config/labwc/rc.xml` (name of the output: `wlr-randr`) |
+| The desktop is visible briefly before the board appears | Normal. The browser covers it |
+| A window of Raspberry Pi OS covers the board (updates) | Close it once with a mouse or your finger |

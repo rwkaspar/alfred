@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { extraText, fenster, naechstesMal, wachUm, wiederAn, type Anzeige } from "./anzeige.ts";
-import { berlin, db } from "./grundlagen.ts";
+import { ortszeit, db } from "./grundlagen.ts";
 
 test.after(() => db.end());
 
@@ -39,12 +39,12 @@ test("Wann das Display wieder angeht", () => {
 });
 
 test("Für eine Weile dunkel: Wieder an geht es zur nächsten eingestellten Zeit nach dem Ende (25.12.)", () => {
-  const freitag = berlin("2026-12-25", "10:06");
-  assert.deepEqual(wiederAn(A, berlin("2026-12-28", "00:00")), berlin("2026-12-28", "08:00"));
-  assert.deepEqual(wiederAn(A, berlin("2026-12-28", "12:00")), berlin("2026-12-28", "12:00"), "mitten in der Zeit: gleich");
-  assert.deepEqual(wiederAn(A, berlin("2026-12-26", "06:00")), berlin("2026-12-28", "08:00"), "am Wochenende bleibt es ohnehin aus");
+  const freitag = ortszeit("2026-12-25", "10:06");
+  assert.deepEqual(wiederAn(A, ortszeit("2026-12-28", "00:00")), ortszeit("2026-12-28", "08:00"));
+  assert.deepEqual(wiederAn(A, ortszeit("2026-12-28", "12:00")), ortszeit("2026-12-28", "12:00"), "mitten in der Zeit: gleich");
+  assert.deepEqual(wiederAn(A, ortszeit("2026-12-26", "06:00")), ortszeit("2026-12-28", "08:00"), "am Wochenende bleibt es ohnehin aus");
   assert.equal(wiederAn({ ...A, werktags: "" }, freitag), null);
-  const bis = (t: string, z: string, an = false) => ({ an, seit: freitag.getTime(), bis: berlin(t, z).getTime() });
+  const bis = (t: string, z: string, an = false) => ({ an, seit: freitag.getTime(), bis: ortszeit(t, z).getTime() });
   assert.equal(extraText(A, bis("2026-12-28", "06:00"), freitag), "Das Display bleibt dunkel und geht am Montag um 8:00 Uhr wieder an.");
   assert.equal(extraText(A, bis("2027-01-06", "06:00"), freitag), "Das Display bleibt dunkel und geht am Mittwoch, den 6. Januar um 8:00 Uhr wieder an.");
   assert.equal(extraText(A, bis("2026-12-25", "23:00", true), freitag), "Das Display bleibt an, bis heute um 23:00 Uhr.");

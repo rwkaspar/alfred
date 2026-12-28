@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { env, log } from "./grundlagen.ts";
+import { env, log, spr } from "./grundlagen.ts";
 
 export type ServerKonfig = {
   command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string>;
@@ -151,14 +151,14 @@ export async function googleZugangAus(pfad: string): Promise<string> {
   if (da && da.bis - Date.now() > 120_000) return da.schluessel;
   let a: { client_id?: string; client_secret?: string; refresh_token?: string } = {};
   try { a = JSON.parse(readFileSync(pfad, "utf8")); } catch { /* unten */ }
-  if (!a.refresh_token || !a.client_id) throw new Error("Die Google-Anmeldung fehlt. Melde dich in der Einrichtung unter „Aufgabenliste“ bei Google an.");
+  if (!a.refresh_token || !a.client_id) throw new Error(spr`Die Google-Anmeldung fehlt. Melde dich in der Einrichtung unter „Aufgabenliste“ bei Google an.`);
   const r = await fetch(env("GOOGLE_TOKEN_URL", "https://oauth2.googleapis.com/token"), {
     method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: a.refresh_token, client_id: a.client_id, client_secret: a.client_secret ?? "" }),
     signal: AbortSignal.timeout(20_000),
   });
   const j = await r.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string };
-  if (!j.access_token) throw new Error(`Google gibt keinen Zugang heraus (${j.error ?? `HTTP ${r.status}`}). Ist die Anmeldung zurückgezogen, bitte neu anmelden.`);
+  if (!j.access_token) throw new Error(spr`Google gibt keinen Zugang heraus (${j.error ?? `HTTP ${r.status}`}). Ist die Anmeldung zurückgezogen, bitte neu anmelden.`);
   zugaenge.set(pfad, { schluessel: j.access_token, bis: Date.now() + (j.expires_in ?? 3600) * 1000 });
   return j.access_token;
 }

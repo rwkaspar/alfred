@@ -1,6 +1,6 @@
 // Morgens der Tagesplan mit höchstens drei Dingen, abends der Rückblick. Dazu das Abhaken.
-import { db, datumKurz, datumLang, heute, log, plusTage, tageZwischen, uhrzeit, fest, nameBekannt } from "./grundlagen.ts";
-import { termineAm, zurueckmelden } from "./quellen.ts";
+import { TZ, db, datumKurz, datumLang, heute, log, plusTage, tageZwischen, uhrzeit, fest, nameBekannt, spr, gebiet, uhrText } from "./grundlagen.ts";
+import { istAusfall, termineAm, zurueckmelden } from "./quellen.ts";
 import { dreiDinge, festeZeit, sortiert, feld, type Kandidat } from "./rangfolge.ts";
 import { h, senden, type Taste } from "./telegram.ts";
 import { spiegelnBald } from "./spiegel.ts";
@@ -14,13 +14,13 @@ export type Ding = Kandidat & { link: string | null; stand: string; dauer_min: n
   um?: string | null; nachhaken?: boolean; vorher_min?: number };
 
 const SPALTEN = `a.id, a.art, a.titel, a.faellig, a.wichtig, a.wichtigkeit, a.dringend, a.vorlauf_tage, a.am_tag, a.vorziehbar, a.fuer, a.naechster_schritt, a.dauer_min, a.verschoben, a.verschoben_auf, a.vorgezogen_auf, a.stand, a.warum, a.wiederholung,
-  to_char(a.um, 'HH24:MI') AS um, a.nachhaken, a.vorher_min, (a.erstellt AT TIME ZONE 'Europe/Berlin')::date AS erstellt, e.link`;
+  to_char(a.um, 'HH24:MI') AS um, a.nachhaken, a.vorher_min, (a.erstellt AT TIME ZONE '${TZ}')::date AS erstellt, e.link`;
 
 /** Was offen ist. Ein Termin, dessen Tag vorbei ist, ist es nicht mehr: Sonst stünde ein Termin von gestern als überfällig ganz oben, und
  * Alfred erzählte von ihm, als käme er noch. */
 export async function offene(): Promise<Ding[]> {
   return (await db.query(`SELECT ${SPALTEN} FROM aufgabe a LEFT JOIN eintrag e ON e.id = a.eintrag_id WHERE a.stand = 'offen'
-    AND NOT (a.art = 'termin' AND a.faellig < (now() AT TIME ZONE 'Europe/Berlin')::date)`)).rows;
+    AND NOT (a.art = 'termin' AND a.faellig < (now() AT TIME ZONE '${TZ}')::date)`)).rows;
 }
 
 /** Die Uhrzeiten (HH:MM) der festen Termine von heute, die schon abgehakt oder gestrichen sind: Steht derselbe im Kalender, ist er damit
@@ -55,36 +55,36 @@ export type DatumArt = { am_tag?: boolean | null; vorziehbar?: boolean | null; w
  * ("heute dran, 8:00 Uhr, jeden Tag"). */
 export function faelligText(faellig: string | null, tag: string, wie?: DatumArt | null): string {
   const text = faelligNur(faellig, tag, wie), w = wie?.wiederholung;
-  const mitZeit = text && wie?.um ? `${text}, ${uhrKurz(wie.um)} Uhr` : text;
+  const mitZeit = text && wie?.um ? spr`${text}, ${uhrKurz(wie.um)} Uhr` : text;
   return mitZeit && istWiederholung(w) ? `${mitZeit}, ${WIE_OFT[w]}` : mitZeit;
 }
-/** "08:00" als "8:00". */
-export const uhrKurz = (um: string) => um.slice(0, 5).replace(/^0(\d)/, "$1");
+/** "08:00" als "8:00", für die USA "8:00 AM". */
+export const uhrKurz = (um: string) => (gebiet() === "en-US" ? uhrText(um.slice(0, 5)) : um.slice(0, 5).replace(/^0(\d)/, "$1"));
 function faelligNur(faellig: string | null, tag: string, wie?: DatumArt | null): string {
   if (!faellig) return "";
   const tage = tageZwischen(tag, faellig);
   // Ein Tag, an dem es dran ist, ist keine Frist. „fällig“ las sich wie eine Frist, auch für das Modell, das dann so davon sprach, obwohl
   // es nur geplant war. Geplant oder frühestens: Was nicht vorher geht, darf Alfred auch nicht zum Vorziehen anbieten
   if (wie?.am_tag) {
-    if (tage === 0) return "heute dran";
-    if (wie.vorziehbar) return tage < 0 ? `war für ${datumKurz(faellig)} geplant` : tage === 1 ? "für morgen geplant" : `geplant für ${datumKurz(faellig)}`;
-    return tage < 0 ? `seit ${datumKurz(faellig)} dran` : tage === 1 ? "erst ab morgen" : `erst ab ${datumKurz(faellig)}`;
+    if (tage === 0) return spr`heute dran`;
+    if (wie.vorziehbar) return tage < 0 ? spr`war für ${datumKurz(faellig)} geplant` : tage === 1 ? spr`für morgen geplant` : spr`geplant für ${datumKurz(faellig)}`;
+    return tage < 0 ? spr`seit ${datumKurz(faellig)} dran` : tage === 1 ? spr`erst ab morgen` : spr`erst ab ${datumKurz(faellig)}`;
   }
-  if (tage < 0) return `überfällig seit ${datumKurz(faellig)}`;
-  if (tage === 0) return "heute fällig";
-  if (tage === 1) return "morgen fällig";
-  return `fällig ${datumKurz(faellig)}`;
+  if (tage < 0) return spr`überfällig seit ${datumKurz(faellig)}`;
+  if (tage === 0) return spr`heute fällig`;
+  if (tage === 1) return spr`morgen fällig`;
+  return spr`fällig ${datumKurz(faellig)}`;
 }
 
 /** Alfreds Schätzung in Worten: "5 Min", "1 Std", "2 Std und mehr". Ohne Schätzung leer. */
 export function dauerText(minuten: number | null | undefined): string {
   if (!minuten) return "";
-  return minuten >= 120 ? "2 Std und mehr" : minuten >= 60 ? "1 Std" : `${minuten} Min`;
+  return minuten >= 120 ? spr`2 Std und mehr` : minuten >= 60 ? spr`1 Std` : spr`${minuten} Min`;
 }
 
 function dingZeilen(d: Ding, nr: number, tag: string): string {
   const titel = d.link ? `<a href="${h(d.link)}">${h(d.titel)}</a>` : h(d.titel);
-  const dazu = [faelligText(d.faellig, tag, d), d.dauer_min ? `etwa ${dauerText(d.dauer_min)}` : ""].filter(Boolean).map((t) => ` · ${t}`).join("");
+  const dazu = [faelligText(d.faellig, tag, d), d.dauer_min ? spr`etwa ${dauerText(d.dauer_min)}` : ""].filter(Boolean).map((t) => ` · ${t}`).join("");
   return `${nr}. <b>${titel}</b>${dazu}${d.naechster_schritt ? `\n    → ${h(d.naechster_schritt)}` : ""}`;
 }
 
@@ -98,49 +98,49 @@ export function termineMit(termine: string[] | null, feste: Pick<Ding, "um" | "t
 }
 
 export function morgenText(tag: string, termine: string[] | null, dinge: Ding[], sonstOffen: number): string {
-  const teile = [nameBekannt() ? fest`<b>Guten Morgen, Kim.</b> ${datumLang(tag)}` : `<b>Guten Morgen.</b> ${datumLang(tag)}`];
-  if (termine?.length) teile.push("<b>Termine</b>\n" + termine.map(h).join("\n"));
-  else if (termine) teile.push("Heute stehen keine Termine im Kalender.");
+  const teile = [nameBekannt() ? spr`<b>Guten Morgen, Kim.</b> ${datumLang(tag)}` : spr`<b>Guten Morgen.</b> ${datumLang(tag)}`];
+  if (termine?.length) teile.push(`<b>${spr`Termine`}</b>\n` + termine.map(h).join("\n"));
+  else if (termine) teile.push(spr`Heute stehen keine Termine im Kalender.`);
   if (dinge.length) {
-    const kopf = dinge.length === 1 ? "Eine Sache für heute" : dinge.length === 2 ? "Zwei Dinge für heute" : "Drei Dinge für heute";
+    const kopf = dinge.length === 1 ? spr`Eine Sache für heute` : dinge.length === 2 ? spr`Zwei Dinge für heute` : spr`Drei Dinge für heute`;
     teile.push(`<b>${kopf}</b>\n` + dinge.map((d, i) => dingZeilen(d, i + 1, tag)).join("\n"));
   } else {
-    teile.push("Für heute liegt nichts an. Wenn dir etwas einfällt, schreib es mir einfach.");
+    teile.push(spr`Für heute liegt nichts an. Wenn dir etwas einfällt, schreib es mir einfach.`);
   }
-  if (sonstOffen > 0) teile.push(`Sonst offen: ${sonstOffen}. Alles zeigt dir /offen.`);
+  if (sonstOffen > 0) teile.push(spr`Sonst offen: ${sonstOffen}. Alles zeigt dir /offen.`);
   return teile.join("\n\n");
 }
 
 /** Was morgen ansteht, für den Abend: Termine mit Uhrzeit und was morgen fällig
  * ist, damit nichts davon morgens überrascht. Höchstens fünf Zeilen. "" = morgen steht nichts an. */
 export function morgenBlock(termine: string[] | null, faellig: Ding[]): string {
-  const zeilen = [...(termine ?? []).filter((t) => !/gerade nicht erreichbar\)$/.test(t)).map((t) => `📅 ${h(t)}`),
-    ...faellig.map((d) => `⏳ ${h(d.titel)}${d.dauer_min ? ` · etwa ${dauerText(d.dauer_min)}` : ""}`)];
+  const zeilen = [...(termine ?? []).filter((t) => !istAusfall(t)).map((t) => `📅 ${h(t)}`),
+    ...faellig.map((d) => `⏳ ${h(d.titel)}${d.dauer_min ? spr` · etwa ${dauerText(d.dauer_min)}` : ""}`)];
   if (!zeilen.length) return "";
-  const mehr = zeilen.length > 5 ? `\n… und ${zeilen.length - 4} weitere` : "";
-  return `<b>Morgen</b>\n${zeilen.slice(0, zeilen.length > 5 ? 4 : 5).join("\n")}${mehr}`;
+  const mehr = zeilen.length > 5 ? spr`\n… und ${zeilen.length - 4} weitere` : "";
+  return spr`<b>Morgen</b>\n${zeilen.slice(0, zeilen.length > 5 ? 4 : 5).join("\n")}${mehr}`;
 }
 
-const KOPF_FREI = "Geht dir noch etwas im Kopf herum? Schreib es mir, ich sortiere es ein.";
+const KOPF_FREI = spr`Geht dir noch etwas im Kopf herum? Schreib es mir, ich sortiere es ein.`;
 
 /** `dazu` = was heute außer dem Plan noch erledigt wurde (z. B. was auf dem Fokusbrett nachgeschoben wurde). `morgen`: siehe morgenBlock.
  * `punkte`: der Satz mit den Punkten des Tages (belohnung.ts), leer = keiner. `rechner`: die Zeit am Rechner mit Alfreds Urteil
  * (amrechner.ts), leer = kein Fühler oder heute nichts gemeldet. */
 export function rueckblickText(dinge: Ding[], dazu = 0, morgen = "", punkte = "", rechner = ""): string {
   punkte = [punkte, rechner].filter(Boolean).join("\n\n");
-  const obendrauf = [dazu === 1 ? "Dazu hast du noch eine weitere Sache erledigt." : dazu > 1 ? `Dazu hast du noch ${dazu} weitere Dinge erledigt.` : "", punkte]
+  const obendrauf = [dazu === 1 ? spr`Dazu hast du noch eine weitere Sache erledigt.` : dazu > 1 ? spr`Dazu hast du noch ${dazu} weitere Dinge erledigt.` : "", punkte]
     .filter(Boolean).join("\n\n");
   const ende = `${morgen ? morgen + "\n\n" : ""}${KOPF_FREI}`;
   if (!dinge.length) {
-    const trotzdem = dazu === 1 ? " Eine Sache hast du trotzdem erledigt." : dazu > 1 ? ` ${dazu} Dinge hast du trotzdem erledigt.` : "";
-    return `<b>Rückblick</b>\n\nHeute stand nichts auf dem Plan.${trotzdem}\n\n${punkte ? punkte + "\n\n" : ""}${ende}`;
+    const trotzdem = dazu === 1 ? spr` Eine Sache hast du trotzdem erledigt.` : dazu > 1 ? spr` ${dazu} Dinge hast du trotzdem erledigt.` : "";
+    return spr`<b>Rückblick</b>\n\nHeute stand nichts auf dem Plan.${trotzdem}\n\n${punkte ? punkte + "\n\n" : ""}${ende}`;
   }
   const erledigt = dinge.filter((d) => d.stand === "erledigt").length;
   const zeilen = dinge.map((d) => `${d.stand === "erledigt" ? "✅" : d.stand === "verworfen" ? "✖️" : "⬜"} ${h(d.titel)}`);
   const schluss = dinge.every((d) => d.stand !== "offen")
-    ? "Alles geklärt. Schönen Abend!"
-    : "Was offen bleibt, kommt morgen wieder. Tipp es an, wenn es schon erledigt ist.";
-  return `<b>Rückblick</b> · ${erledigt} von ${dinge.length} erledigt\n\n${zeilen.join("\n")}\n\n${obendrauf ? obendrauf + "\n\n" : ""}${schluss}\n\n${ende}`;
+    ? spr`Alles geklärt. Schönen Abend!`
+    : spr`Was offen bleibt, kommt morgen wieder. Tipp es an, wenn es schon erledigt ist.`;
+  return spr`<b>Rückblick</b> · ${erledigt} von ${dinge.length} erledigt\n\n${zeilen.join("\n")}\n\n${obendrauf ? obendrauf + "\n\n" : ""}${schluss}\n\n${ende}`;
 }
 
 /** Je offenem Ding eine Zeile mit Tasten. Die Nummer passt zur Nachricht. */
@@ -148,8 +148,8 @@ export function tasten(dinge: Ding[], tag: string): Taste[][] {
   return dinge.map((d, i) => ({ d, nr: i + 1 }))
     .filter(({ d }) => d.stand === "offen" && !(d.verschoben_auf && d.verschoben_auf > tag))
     .map(({ d, nr }) => [
-      { text: `✅ ${nr} erledigt`, callback_data: `e:${d.id}` },
-      { text: "➡️ morgen", callback_data: `m:${d.id}` },
+      { text: spr`✅ ${nr} erledigt`, callback_data: `e:${d.id}` },
+      { text: spr`➡️ morgen`, callback_data: `m:${d.id}` },
       { text: "✖️ unwichtig", callback_data: `u:${d.id}` },
     ]);
 }
@@ -187,7 +187,7 @@ export async function rueckblickSenden() {
   const dinge = await dingeDesPlans(tag);
   const offen = dinge.filter((d) => d.stand === "offen" && !(d.verschoben_auf && d.verschoben_auf > tag));
   const dazu: number = (await db.query(
-    `SELECT count(*)::int AS n FROM aufgabe WHERE stand = 'erledigt' AND (erledigt_am AT TIME ZONE 'Europe/Berlin')::date = $1 AND NOT (id = ANY($2::int[]))`,
+    `SELECT count(*)::int AS n FROM aufgabe WHERE stand = 'erledigt' AND (erledigt_am AT TIME ZONE '${TZ}')::date = $1 AND NOT (id = ANY($2::int[]))`,
     [tag, dinge.map((d) => d.id)])).rows[0].n;
   // Was morgen ansteht: Termine mit Uhrzeit und was morgen fällig ist (nicht, was schon auf dem Plan von heute steht)
   const morgen = plusTage(tag, 1);
@@ -197,7 +197,7 @@ export async function rueckblickSenden() {
   // Die Zeit am Rechner (amrechner.ts), erst hier geladen: Die Datei hängt über anstupsen.ts an dieser
   const rechner = await import("./amrechner.ts").then((m) => m.abendText(tag)).catch(() => "");
   const nachricht = await senden(rueckblickText(dinge, dazu, block, await abendText(tag), rechner), offen.map((d) => [
-    { text: `✅ ${dinge.indexOf(d) + 1} erledigt`, callback_data: `e:${d.id}` },
+    { text: spr`✅ ${dinge.indexOf(d) + 1} erledigt`, callback_data: `e:${d.id}` },
     { text: "✖️ unwichtig", callback_data: `u:${d.id}` },
   ]));
   await db.query(
@@ -209,8 +209,8 @@ export async function rueckblickSenden() {
 export async function offenText(): Promise<string> {
   const tag = heute();
   const liste = sortiert(await offene(), tag, uhrzeit()) as Ding[];
-  if (!liste.length) return "Es ist nichts offen.";
-  const NAME = { 1: "Wichtig und dringend", 2: "Wichtig, hat Zeit", 3: "Dringend, weniger wichtig", 4: "Kann warten" } as const;
+  if (!liste.length) return spr`Es ist nichts offen.`;
+  const NAME = { 1: spr`Wichtig und dringend`, 2: spr`Wichtig, hat Zeit`, 3: spr`Dringend, weniger wichtig`, 4: spr`Kann warten` } as const;
   const teile: string[] = [];
   for (const f of [1, 2, 3, 4] as const) {
     const im = liste.filter((d) => feld(d, tag) === f).slice(0, 8);

@@ -19,7 +19,7 @@ function unmarkiert(datei: string, quelle: string): string[] {
       let eltern = n.parent;
       if (ts.isTemplateSpan(eltern)) eltern = eltern.parent;
       if (ts.isTemplateExpression(eltern)) eltern = eltern.parent;
-      if (!w && !(ts.isTaggedTemplateExpression(eltern) && eltern.tag.getText() === "fest"))
+      if (!w && !(ts.isTaggedTemplateExpression(eltern) && /^(fest|spr)$/.test(eltern.tag.getText())))
         aus.push(`${datei}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`);
     }
     ts.forEachChild(n, (k) => besuchen(k, w));

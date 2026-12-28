@@ -2,7 +2,7 @@
 // Was Kim hier ändert, merkt sich Alfred als Korrektur, wie bei einem Haken in Telegram: Was er aus der Ablage zurückholt, gilt beim
 // Einsortieren künftig als Beispiel für „war wichtig“, was er streicht, als „war unwichtig“. Ändert er Wichtigkeit oder Vorlauf, ist das
 // ein Beispiel fürs Schätzen.
-import { datumKurz, db, env, heute, merkerLesen, nutzerName, tageZwischen } from "./grundlagen.ts";
+import { TZ, datumKurz, db, env, heute, merkerLesen, nutzerName, tageZwischen, spr } from "./grundlagen.ts";
 import { anfangen, dringlichkeit, feld, punkte, stufe, vorlauf, VORLAEUFE, zurWahl, type Kandidat } from "./rangfolge.ts";
 import { aufgabeAendern, dauerText, faelligText, hakenZurueck, wiederHeute } from "./tagesplan.ts";
 import { pruefsumme } from "./text.ts";
@@ -19,8 +19,8 @@ type Zeile = Kandidat & {
   um: string | null; nachhaken: boolean; vorher_min: number; dazu?: { titel: string; was: string; link: string | null }[] | null;
 };
 const SPALTEN = `a.id, a.art, a.titel, a.faellig, a.wichtig, a.wichtigkeit, a.dringend, a.vorlauf_tage, a.am_tag, a.vorziehbar, a.fuer, a.warum, a.naechster_schritt, a.dauer_min, a.stand, a.modell, a.wiederholung,
-  to_char(a.um, 'HH24:MI') AS um, a.nachhaken, a.vorher_min, a.verschoben_auf, a.verschoben, (a.erstellt AT TIME ZONE 'Europe/Berlin')::date AS erstellt,
-  (a.erledigt_am AT TIME ZONE 'Europe/Berlin')::date AS erledigt_am, (a.geaendert AT TIME ZONE 'Europe/Berlin')::date AS geaendert,
+  to_char(a.um, 'HH24:MI') AS um, a.nachhaken, a.vorher_min, a.verschoben_auf, a.verschoben, (a.erstellt AT TIME ZONE '${TZ}')::date AS erstellt,
+  (a.erledigt_am AT TIME ZONE '${TZ}')::date AS erledigt_am, (a.geaendert AT TIME ZONE '${TZ}')::date AS geaendert,
   e.quelle, e.absender, e.titel AS betreff, e.link,
   (SELECT json_agg(json_build_object('titel', left(x.titel, 90), 'was', v.was, 'link', x.link) ORDER BY x.datum DESC) FROM verbindung v JOIN eintrag x ON x.id = CASE WHEN v.a = e.id THEN v.b ELSE v.a END
     WHERE (v.a = e.id OR v.b = e.id) AND x.sichtbar_fuer && '{alle}') AS dazu
@@ -31,11 +31,11 @@ const ABGELEGT = 150, ERLEDIGT = 100, GESTRICHEN = 60;   // so viele zeigt die S
 /** Woher eine Aufgabe stammt, in einem Wort. */
 export function herkunft(quelle: string | null): string {
   if (!quelle) return "";
-  if (quelle === "notiz" || quelle === "telegram") return "von dir";
-  if (quelle === "aufgaben") return "aus deiner Liste";
-  if (/mail|imap|gmail/i.test(quelle)) return "Mail";
-  if (/paperless|dokument/i.test(quelle)) return "Dokument";
-  if (/kalender|caldav/i.test(quelle)) return "Kalender";
+  if (quelle === "notiz" || quelle === "telegram") return spr`von dir`;
+  if (quelle === "aufgaben") return spr`aus deiner Liste`;
+  if (/mail|imap|gmail/i.test(quelle)) return spr`Mail`;
+  if (/paperless|dokument/i.test(quelle)) return spr`Dokument`;
+  if (/kalender|caldav/i.test(quelle)) return spr`Kalender`;
   return quelle;
 }
 
@@ -43,23 +43,23 @@ export function herkunft(quelle: string | null): string {
 export function datumAusSeite(roh: unknown): string | null {
   if (roh === null || roh === undefined || roh === "") return null;
   const t = String(roh);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) throw new Hinweis("Das Datum verstehe ich nicht.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) throw new Hinweis(spr`Das Datum verstehe ich nicht.`);
   const d = new Date(`${t}T12:00:00Z`);
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t) throw new Hinweis("Dieses Datum gibt es nicht.");
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t) throw new Hinweis(spr`Dieses Datum gibt es nicht.`);
   return t;
 }
 
 /** Ein Titel aus der Seite: ohne Zeilenumbrüche, nicht leer, höchstens 200 Zeichen. */
 export function titelAusSeite(roh: unknown): string {
   const t = String(roh ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-  if (!t) throw new Hinweis("Da steht noch nichts.");
+  if (!t) throw new Hinweis(spr`Da steht noch nichts.`);
   return t;
 }
 
 /** Eine Stufe der Wichtigkeit aus der Seite: 1, 2 oder 3. */
 export function wichtigkeitAusSeite(roh: unknown): number {
   const n = Number(roh);
-  if (![1, 2, 3].includes(n)) throw new Hinweis("Diese Stufe kenne ich nicht.");
+  if (![1, 2, 3].includes(n)) throw new Hinweis(spr`Diese Stufe kenne ich nicht.`);
   return n;
 }
 
@@ -67,21 +67,21 @@ export function wichtigkeitAusSeite(roh: unknown): number {
 const ZUM_DATUM = ["bis", "am", "erst"];
 export function zumDatumAusSeite(roh: unknown): string {
   const w = typeof roh === "number" || (typeof roh === "string" && roh.trim()) ? ZUM_DATUM[Number(roh)] : undefined;
-  if (!w) throw new Hinweis("So kann ich das Datum nicht verstehen.");
+  if (!w) throw new Hinweis(spr`So kann ich das Datum nicht verstehen.`);
   return w;
 }
 
 /** Wie oft sich eine Aufgabe wiederholt, in der Reihenfolge der Seite: 0 = nie, dann WIEDERHOLUNGEN (wiederholung.ts). */
 export function wiederholungAusSeite(roh: unknown): Wiederholung | null {
   const n = Number(roh);
-  if (!Number.isInteger(n) || n < 0 || n > WIEDERHOLUNGEN.length) throw new Hinweis("So oft kann ich nichts wiederholen.");
+  if (!Number.isInteger(n) || n < 0 || n > WIEDERHOLUNGEN.length) throw new Hinweis(spr`So oft kann ich nichts wiederholen.`);
   return n === 0 ? null : WIEDERHOLUNGEN[n - 1];
 }
 /** Eine Uhrzeit von der Seite (Feld „Uhrzeit“): "" nimmt sie weg. */
 export function umAusSeite(roh: unknown): string | null {
   if (roh === null || String(roh).trim() === "") return null;
   const um = uhrzeitAus(roh);
-  if (!um) throw new Hinweis("Diese Uhrzeit verstehe ich nicht.");
+  if (!um) throw new Hinweis(spr`Diese Uhrzeit verstehe ich nicht.`);
   return um;
 }
 
@@ -93,29 +93,29 @@ export const darfWiederholen = (z: { quelle?: string | null; art: string; wieder
 /** Ein Vorlauf aus der Seite: eine der festen Stufen in Tagen. */
 export function vorlaufAusSeite(roh: unknown): number {
   const n = Number(roh);
-  if (!VORLAEUFE.includes(n)) throw new Hinweis("Diesen Vorlauf kenne ich nicht.");
+  if (!VORLAEUFE.includes(n)) throw new Hinweis(spr`Diesen Vorlauf kenne ich nicht.`);
   return n;
 }
 
 /** „1 Tag“, „3 Tage“, „1 Woche“, „2 Wochen“, „1 Monat“ */
 export const vorlaufText = (tage: number): string =>
-  tage >= 28 ? `${Math.round(tage / 30) || 1} Monat` : tage >= 7 && tage % 7 === 0 ? (tage === 7 ? "1 Woche" : `${tage / 7} Wochen`) : tage === 1 ? "1 Tag" : `${tage} Tage`;
+  tage >= 28 ? spr`${Math.round(tage / 30) || 1} Monat` : tage >= 7 && tage % 7 === 0 ? (tage === 7 ? "1 Woche" : spr`${tage / 7} Wochen`) : tage === 1 ? "1 Tag" : spr`${tage} Tage`;
 
 /** Warum etwas eilt oder Zeit hat, in einem Satz für die Seite. */
 export function dringText(k: Kandidat, tag: string): string {
   const d = dringlichkeit(k, tag);
-  if (k.art === "termin") return d === 3 ? "Der Termin ist heute." : "";
-  if (!k.faellig) return k.dringend ? "Jemand wartet darauf." : "Keine Frist.";
-  const tage = tageZwischen(tag, k.faellig), ab = anfangen(k)!, braucht = `braucht etwa ${vorlaufText(vorlauf(k))} Vorlauf`;
+  if (k.art === "termin") return d === 3 ? spr`Der Termin ist heute.` : "";
+  if (!k.faellig) return k.dringend ? spr`Jemand wartet darauf.` : spr`Keine Frist.`;
+  const tage = tageZwischen(tag, k.faellig), ab = anfangen(k)!, braucht = spr`braucht etwa ${vorlaufText(vorlauf(k))} Vorlauf`;
   // Ein Tag, an dem es dran ist, hat keinen Vorlauf (früher stand hier „braucht etwa 0 Tage Vorlauf“)
   if (k.am_tag) {
-    if (tage <= 0) return tage === 0 ? "Heute dran." : `Dran seit ${datumKurz(k.faellig)}`;
-    return k.vorziehbar ? `Geplant für ${datumKurz(k.faellig)}, früher ginge auch.` : `Geht erst ab ${datumKurz(k.faellig)}`;
+    if (tage <= 0) return tage === 0 ? spr`Heute dran.` : spr`Dran seit ${datumKurz(k.faellig)}`;
+    return k.vorziehbar ? spr`Geplant für ${datumKurz(k.faellig)}, früher ginge auch.` : spr`Geht erst ab ${datumKurz(k.faellig)}`;
   }
-  if (tage < 0) return `Überfällig seit ${datumKurz(k.faellig)}`;
-  if (tage === 0) return "Heute fällig.";
-  if (ab <= tag) return `Jetzt dran: fällig ${datumKurz(k.faellig)}, ${braucht}.`;
-  return `${d === 2 ? "Bald dran" : "Hat Zeit"}: anfangen ab ${datumKurz(ab)} (fällig ${datumKurz(k.faellig)}, ${braucht}).`;
+  if (tage < 0) return spr`Überfällig seit ${datumKurz(k.faellig)}`;
+  if (tage === 0) return spr`Heute fällig.`;
+  if (ab <= tag) return spr`Jetzt dran: fällig ${datumKurz(k.faellig)}, ${braucht}.`;
+  return spr`${d === 2 ? spr`Bald dran` : spr`Hat Zeit`}: anfangen ab ${datumKurz(ab)} (fällig ${datumKurz(k.faellig)}, ${braucht}).`;
 }
 
 /** Was die Seite zu einer Aufgabe zeigt. */
@@ -171,12 +171,12 @@ async function zeile(id: number) {
   const z = (await db.query(`SELECT a.id, a.titel, a.stand, a.art, a.wichtig, a.wichtigkeit, a.dringend, a.vorlauf_tage, a.am_tag, a.vorziehbar, a.fuer, a.dauer_min, a.faellig, a.naechster_schritt,
       a.wiederholung, to_char(a.um, 'HH24:MI') AS um, a.nachhaken, e.quelle
     FROM aufgabe a LEFT JOIN eintrag e ON e.id = a.eintrag_id WHERE a.id = $1`, [id])).rows[0];
-  if (!z) throw new Hinweis("Diese Aufgabe gibt es nicht mehr.");
+  if (!z) throw new Hinweis(spr`Diese Aufgabe gibt es nicht mehr.`);
   return z;
 }
 const idAusSeite = (roh: unknown) => {
   const id = Number(roh);
-  if (!Number.isInteger(id) || id <= 0) throw new Hinweis("Welche Aufgabe?");
+  if (!Number.isInteger(id) || id <= 0) throw new Hinweis(spr`Welche Aufgabe?`);
   return id;
 };
 
@@ -200,7 +200,7 @@ export async function aendern(b: Record<string, unknown>) {
     um: b.um === undefined ? (alt.um as string | null) : umAusSeite(b.um),
     nachhaken: b.nachhaken === undefined ? !!alt.nachhaken : b.nachhaken === true || Number(b.nachhaken) === 1,
   };
-  if (neu.wiederholung && neu.wiederholung !== alt.wiederholung && !darfWiederholen(alt)) throw new Hinweis("Diese Aufgabe kommt aus einer Liste oder Mail. Wiederholen stellst du dort ein.");
+  if (neu.wiederholung && neu.wiederholung !== alt.wiederholung && !darfWiederholen(alt)) throw new Hinweis(spr`Diese Aufgabe kommt aus einer Liste oder Mail. Wiederholen stellst du dort ein.`);
   // Eine Reihe ohne Datum fängt heute an
   if (neu.wiederholung && !neu.faellig) neu.faellig = heute();
   // Eine Uhrzeit ohne Tag meint heute (wie in auswerten.ts)
@@ -240,7 +240,7 @@ export const WAS = ["erledigt", "offen", "morgen", "heute", "streichen", "meins"
 export async function standSetzen(b: Record<string, unknown>) {
   const id = idAusSeite(b.id);
   const was = String(b.was ?? "") as (typeof WAS)[number];
-  if (!WAS.includes(was)) throw new Hinweis("Das kann ich mit einer Aufgabe nicht machen.");
+  if (!WAS.includes(was)) throw new Hinweis(spr`Das kann ich mit einer Aufgabe nicht machen.`);
   const alt = await zeile(id);
   if (was === "erledigt") { if (alt.stand === "offen") await aufgabeAendern(id, "erledigt", "liste"); }
   else if (was === "morgen") { if (alt.stand === "offen") await aufgabeAendern(id, "morgen", "liste"); }

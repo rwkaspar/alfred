@@ -2,7 +2,7 @@
 // Zugänge. Eine Sicherung, die still ausfällt, merkt man erst, wenn man sie braucht: Deshalb meldet Alfred sich, höchstens einmal am Tag.
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { ENV_DATEI, heute, log, merkerLesen, merkerSetzen } from "./grundlagen.ts";
+import { TZ, ENV_DATEI, heute, log, merkerLesen, merkerSetzen, spr, gebiet } from "./grundlagen.ts";
 import { erreichbar, senden } from "./telegram.ts";
 
 export type Bericht = { zeit: string; ok: boolean; grund?: string; bytes?: number; zweitkopie?: boolean };
@@ -15,9 +15,9 @@ export function bericht(datei = `${dirname(ENV_DATEI)}/sicherung.json`): Bericht
 /** Was mit der Sicherung nicht stimmt, in einem Satz, sonst "". Ohne Bericht gibt es keine Sicherung: Das sagt nur die Einrichtungsseite. */
 export function problem(b: Bericht | null, jetzt = Date.now()): string {
   if (!b) return "";
-  const wann = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Berlin" }).format(new Date(b.zeit));
-  if (!b.ok) return `Die Sicherung deiner Daten ist fehlgeschlagen (${b.grund || "Grund unbekannt"}, ${wann}).`;
-  return jetzt - Date.parse(b.zeit) > ZU_ALT_MS ? `Die letzte Sicherung deiner Daten ist von ${wann}. Seitdem lief keine mehr.` : "";
+  const wann = new Intl.DateTimeFormat(gebiet(), { weekday: "long", day: "numeric", month: "long", timeZone: TZ }).format(new Date(b.zeit));
+  if (!b.ok) return spr`Die Sicherung deiner Daten ist fehlgeschlagen (${b.grund || spr`Grund unbekannt`}, ${wann}).`;
+  return jetzt - Date.parse(b.zeit) > ZU_ALT_MS ? spr`Die letzte Sicherung deiner Daten ist von ${wann}. Seitdem lief keine mehr.` : "";
 }
 
 export function lage() {

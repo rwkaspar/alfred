@@ -1,0 +1,106 @@
+{
+  "hinweis": "Die Anbieter für Alfred auf Englisch, gleicher Aufbau wie anbieter.json.",
+  "mail": [
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "server": "imap.gmail.com",
+      "pruefstelle": "mx.google.com",
+      "ordner": "alle",
+      "leerzeichen_raus": true,
+      "muster": "^[A-Za-z]{16}$",
+      "adresse": "you@gmail.com",
+      "passwort": "App password (16 letters)",
+      "passwort_beispiel": "abcd efgh ijkl mnop",
+      "schritte": [
+        "Open https://myaccount.google.com/apppasswords. 2-Step Verification has to be on in your Google Account for this.",
+        "Enter “Alfred” as the name and click “Create”. Google shows you 16 letters.",
+        "Enter your Gmail address and the 16 letters here."
+      ],
+      "abgelehnt": "Your normal Google password doesn't work here, it has to be the app password with 16 letters."
+    },
+    {
+      "id": "icloud",
+      "name": "iCloud Mail",
+      "server": "imap.mail.me.com",
+      "adresse": "you@icloud.com",
+      "passwort": "App-specific password",
+      "schritte": [
+        "Open https://account.apple.com and create an app-specific password for “Alfred” under “Sign-In and Security”.",
+        "Enter your iCloud Mail address and that password here."
+      ],
+      "abgelehnt": "Your normal Apple password doesn't work here, it has to be an app-specific password."
+    },
+    {
+      "id": "yahoo",
+      "name": "Yahoo Mail",
+      "server": "imap.mail.yahoo.com",
+      "adresse": "you@yahoo.com",
+      "passwort": "App password",
+      "schritte": [
+        "Open https://login.yahoo.com/account/security and create an app password for “Alfred”.",
+        "Enter your Yahoo address and that password here."
+      ],
+      "abgelehnt": "Your normal Yahoo password doesn't work here, it has to be an app password."
+    },
+    {
+      "id": "anderer",
+      "name": "Another mailbox",
+      "server": "",
+      "adresse": "you@example.com",
+      "passwort": "Password",
+      "schritte": [
+        "Search your provider's help pages for “IMAP”. They give the name of the IMAP server, for example imap.provider.com. Some providers want you to switch IMAP on first.",
+        "Enter the IMAP server, your address and your password here.",
+        "Outlook.com, Hotmail and Microsoft 365 don't work yet: Microsoft no longer accepts passwords for this."
+      ],
+      "abgelehnt": "Some providers require a separate app password for this."
+    }
+  ],
+  "kalender": [
+    {
+      "id": "google",
+      "name": "Google Calendar",
+      "art": "google"
+    },
+    {
+      "id": "icloud",
+      "name": "iCloud",
+      "art": "caldav",
+      "url": "https://caldav.icloud.com",
+      "nutzer": "Apple Account (email address)",
+      "passwort": "App-specific password",
+      "schritte": [
+        "Open https://account.apple.com and create an app-specific password for “Alfred” under “Sign-In and Security”.",
+        "Enter the email address of your Apple Account and that password here. Then you choose which calendars Alfred may read."
+      ],
+      "abgelehnt": "Your normal Apple password doesn't work here, it has to be an app-specific password."
+    },
+    {
+      "id": "nextcloud",
+      "name": "Nextcloud",
+      "art": "caldav",
+      "url": "",
+      "url_beispiel": "https://cloud.example.com/remote.php/dav",
+      "nutzer": "Username",
+      "passwort": "App password",
+      "schritte": [
+        "In your Nextcloud, open “Settings” → “Security” and create an app password for “Alfred”.",
+        "Enter the address of your Nextcloud with /remote.php/dav at the end, your username and the app password here. Then you choose which calendars Alfred may read."
+      ]
+    },
+    {
+      "id": "caldav",
+      "name": "Another calendar",
+      "art": "caldav",
+      "url": "",
+      "url_beispiel": "https://dav.example.com",
+      "nutzer": "Username",
+      "passwort": "Password",
+      "schritte": [
+        "Search your provider's help pages for “CalDAV”. They give the address programs use to read the calendar.",
+        "Enter that address, your username and your password here. Then you choose which calendars Alfred may read."
+      ]
+    }
+  ]
+}

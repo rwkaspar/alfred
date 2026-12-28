@@ -14,6 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
+. scripts/worte
 ENVDATEI="$HOME/.config/alfred/env"
 wert() { { grep -E "^$1=" "$ENVDATEI" || true; } | tail -1 | cut -d= -f2-; }
 ORDNER="$(wert SICHERUNG_ORDNER)"; ORDNER="${ORDNER:-$HOME/backups/alfred}"
@@ -31,12 +32,12 @@ stand() { # ok(true|false) grund groesse zweitkopie(true|false)
 }
 
 sichern() {
-  local schritt="Datenbank" datei="$ORDNER/alfred-$stempel.dump" beiwerk="$ORDNER/alfred-$stempel-beiwerk.tar.gz" zweit=false
-  trap 'stand false "$schritt" 0 false; echo "$(date -Is) FEHLER bei: $schritt" >&2' ERR
+  local schritt; schritt="$(t Datenbank database)"; local datei="$ORDNER/alfred-$stempel.dump" beiwerk="$ORDNER/alfred-$stempel-beiwerk.tar.gz" zweit=false
+  trap 'stand false "$schritt" 0 false; echo "$(date -Is) $(t "FEHLER bei" "FAILED at"): $schritt" >&2' ERR
   scripts/dc exec -T db pg_dump -U alfred -Fc alfred > "$datei.neu"
   scripts/dc exec -T db pg_restore --list < "$datei.neu" > /dev/null
   mv "$datei.neu" "$datei"
-  schritt="Beiwerk"
+  schritt="$(t Beiwerk extras)"
   # Einkaufsliste (KitchenOwl, SQLite) und was in SICHERUNG_VOLUMES steht, liegen in eigenen Volumes. Fehlen sie, fehlt nur ihr Teil.
   # alfred.json enthält
   # keine Zugänge (dort stehen nur ${NAMEN})
@@ -48,7 +49,7 @@ sichern() {
     mv "$beiwerk.neu" "$beiwerk"
   fi
   if [ -n "$ZIEL" ]; then
-    schritt="zweiter Rechner"
+    schritt="$(t "zweiter Rechner" "second computer")"
     local rechner="${ZIEL%%:*}" dort="${ZIEL#*:}" f
     ssh -o BatchMode=yes -o ConnectTimeout=20 "$rechner" "umask 077; mkdir -p '$dort' && chmod 700 '$dort'"
     for f in "$datei" "$beiwerk"; do
@@ -61,19 +62,19 @@ sichern() {
     ssh -o BatchMode=yes "$rechner" "cd '$dort' && for m in 'alfred-????-??-??.dump' 'alfred-????-??-??-beiwerk.tar.gz'; do ls -1 \$m 2>/dev/null | sort -r | tail -n +$((DORT + 1)) | xargs -r rm -f --; done"
     zweit=true
   fi
-  schritt="Aufräumen"
+  schritt="$(t Aufräumen "cleaning up")"
   local m
   for m in 'alfred-????-??-??.dump' 'alfred-????-??-??-beiwerk.tar.gz'; do
     (cd "$ORDNER" && { ls -1 $m 2>/dev/null || true; } | sort -r | tail -n +$((HIER + 1)) | xargs -r rm -f --)
   done
   trap - ERR
   stand true "" "$(stat -c %s "$datei")" "$zweit"
-  echo "$(date -Is) gesichert: $(du -h "$datei" | cut -f1) Datenbank, $([ -f "$beiwerk" ] && du -h "$beiwerk" | cut -f1 || echo 0) Beiwerk, zweiter Rechner: $([ "$zweit" = true ] && echo ja || echo nein)"
+  echo "$(date -Is) $(t gesichert "backed up"): $(du -h "$datei" | cut -f1) $(t Datenbank database), $([ -f "$beiwerk" ] && du -h "$beiwerk" | cut -f1 || echo 0) $(t Beiwerk extras), $(t "zweiter Rechner" "second computer"): $([ "$zweit" = true ] && t ja yes || t nein no)"
 }
 
 pruefen() {
   local datei; datei="$(ls -1 "$ORDNER"/alfred-????-??-??.dump 2>/dev/null | sort | tail -1)"
-  [ -n "$datei" ] || { echo "Es gibt noch keine Sicherung." >&2; exit 1; }
+  [ -n "$datei" ] || { echo "$(t "Es gibt noch keine Sicherung." "There is no backup yet.")" >&2; exit 1; }
   local n="alfred-sicherung-probe"
   docker rm -f "$n" >/dev/null 2>&1 || true
   docker run -d --rm --name "$n" --network none -e POSTGRES_USER=alfred -e POSTGRES_PASSWORD=probe -e POSTGRES_DB=alfred pgvector/pgvector:pg17 >/dev/null
@@ -82,7 +83,7 @@ pruefen() {
   docker exec -i "$n" pg_restore -U alfred -d alfred --no-owner --exit-on-error < "$datei"
   # Nur Zahlen, nie Inhalte
   local zaehlen="SELECT string_agg(format('%s=%s', t, n), E'\n' ORDER BY t) FROM (SELECT c.relname t, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) c FROM %I', c.relname), false, true, '')))[1]::text n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='public' AND c.relkind='r') x"
-  echo "Tabelle: jetzt / in der Sicherung ($(basename "$datei"))"
+  echo "$(t "Tabelle: jetzt / in der Sicherung" "Table: now / in the backup") ($(basename "$datei"))"
   join -t= -a1 -a2 -e fehlt -o 0,1.2,2.2 <(scripts/dc exec -T db psql -U alfred -d alfred -qAt -c "$zaehlen" | sort -t= -k1,1) <(docker exec "$n" psql -U alfred -d alfred -qAt -c "$zaehlen" | sort -t= -k1,1) | awk -F= '{printf "  %-20s %8s / %s\n", $1, $2, $3}'
 }
 
@@ -90,14 +91,14 @@ case "${1:-}" in
   "") sichern ;;
   pruefen) pruefen ;;
   zurueck)
-    [ -f "${2:-}" ] || { echo "Welche Datei? Zum Beispiel: scripts/sichern zurueck $ORDNER/alfred-$stempel.dump" >&2; exit 1; }
+    [ -f "${2:-}" ] || { echo "$(t "Welche Datei? Zum Beispiel" "Which file? For example"): scripts/sichern zurueck $ORDNER/alfred-$stempel.dump" >&2; exit 1; }
     cat <<TEXT
-Zurückspielen ersetzt alles, was Alfred seitdem gelernt hat. So geht es:
+$(t "Zurückspielen ersetzt alles, was Alfred seitdem gelernt hat. So geht es:" "Restoring replaces everything Alfred has learned since then. This is how:")
   scripts/dc stop worker
-  scripts/sichern                     # erst den jetzigen Stand sichern
+  scripts/sichern                     # $(t "erst den jetzigen Stand sichern" "back up the current state first")
   scripts/dc exec -T db pg_restore -U alfred -d alfred --clean --if-exists --no-owner < "$2"
   scripts/dc up -d worker
 TEXT
     ;;
-  *) echo "Unbekannt: $1. Möglich: scripts/sichern | scripts/sichern pruefen | scripts/sichern zurueck <Datei>" >&2; exit 1 ;;
+  *) echo "$(t "Unbekannt: $1. Möglich" "Unknown: $1. Possible"): scripts/sichern | scripts/sichern pruefen | scripts/sichern zurueck <Datei>" >&2; exit 1 ;;
 esac

@@ -5,7 +5,7 @@
 // Ähnliche Titel sucht der Code über die Vektoren heraus. Nah heißt aber nicht gleich: „Bad putzen“ und „Küche putzen“ liegen näher
 // beieinander als „Staubsaugen“ und „Wohnung saugen“. Ob es dieselbe Sache ist, entscheidet das Modell mit
 // einer engen Frage, je Paar einmal. Ins Protokoll kommen nur Nummern.
-import { abstand, datumKurz, db, fest, heute, log, merkerLesen, merkerSetzen, vektoren } from "./grundlagen.ts";
+import { abstand, datumKurz, db, fest, heute, log, merkerLesen, merkerSetzen, vektoren, spr } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
 import { erreichbar, h, senden } from "./telegram.ts";
 
@@ -26,7 +26,7 @@ export const kommtInFrage = (z: Zeile, tag: string) => !(z.am_tag && !z.vorziehb
 export function wann(z: Zeile, tag: string): string {
   if (!z.dran) return "ohne Tag";
   if (z.dran <= tag) return z.dran === tag ? "heute dran" : `dran seit ${datumKurz(z.dran)}`;
-  return !z.am_tag ? `Frist bis ${datumKurz(z.dran)}` : z.vorziehbar ? `geplant für ${datumKurz(z.dran)}` : `erst am ${datumKurz(z.dran)}`;
+  return !z.am_tag ? `Frist bis ${datumKurz(z.dran)}` : z.vorziehbar ? spr`geplant für ${datumKurz(z.dran)}` : `erst am ${datumKurz(z.dran)}`;
 }
 
 export { abstand };

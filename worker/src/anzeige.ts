@@ -2,7 +2,7 @@
 // In diesen Zeiten bleibt es an. Außerhalb schläft es: Ein Tipp weckt es, nach `ruhe` Minuten ohne Berührung schläft es wieder.
 // Eingestellt wird das auf der Einrichtungsseite oder am Brett selbst (Einstellungen, auch am Touch-Display).
 // Das Brett (fokus.html) und der Raspberry (kiosk/) fragen es hier ab.
-import { berlin, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit } from "./grundlagen.ts";
+import { englisch, ortszeit, wochentagName, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit, spr } from "./grundlagen.ts";
 import { Hinweis } from "./einrichten.ts";
 import { angehalten, ende, morgens, type RuheWunsch } from "./anhalten.ts";
 import { festhalten } from "./geschehen.ts";
@@ -54,7 +54,7 @@ export function wiederAn(a: Anzeige, ab: Date): Date | null {
     const tag = plusTage(heute(ab), i), w = new Date(tag + "T12:00:00Z").getUTCDay();
     const f = fenster(w === 0 || w === 6 ? a.wochenende : a.werktags);
     if (!f) continue;
-    const um = berlin(tag, `${String(Math.floor(f[0] / 60)).padStart(2, "0")}:${String(f[0] % 60).padStart(2, "0")}`);
+    const um = ortszeit(tag, `${String(Math.floor(f[0] / 60)).padStart(2, "0")}:${String(f[0] % 60).padStart(2, "0")}`);
     if (um >= ab) return um;
   }
   return null;
@@ -75,14 +75,14 @@ export async function lage(jetzt = new Date()) {
 function zeiten(roh: unknown, wann: string): string {
   const text = String(roh ?? "").trim();
   if (!text) return "";
-  if (!fenster(text)) throw new Hinweis(`Die Zeit ${wann} stimmt so nicht. Sie braucht einen Anfang und ein späteres Ende, zum Beispiel 08:00 bis 22:00.`);
+  if (!fenster(text)) throw new Hinweis(spr`Die Zeit ${wann} stimmt so nicht. Sie braucht einen Anfang und ein späteres Ende, zum Beispiel 08:00 bis 22:00.`);
   return text;
 }
 
 export async function setzen(roh: Record<string, unknown>): Promise<Anzeige> {
   const ruhe = Math.round(Number(roh.ruhe));
-  if (!(ruhe >= 1 && ruhe <= 120)) throw new Hinweis("Die Minuten bis zum Schlafen liegen zwischen 1 und 120.");
-  const a: Anzeige = { werktags: zeiten(roh.werktags, "unter der Woche"), wochenende: zeiten(roh.wochenende, "am Wochenende"), ruhe };
+  if (!(ruhe >= 1 && ruhe <= 120)) throw new Hinweis(spr`Die Minuten bis zum Schlafen liegen zwischen 1 und 120.`);
+  const a: Anzeige = { werktags: zeiten(roh.werktags, spr`unter der Woche`), wochenende: zeiten(roh.wochenende, spr`am Wochenende`), ruhe };
   await merkerSetzen("anzeige", a);
   await merkerSetzen(EXTRA, null);   // Wer die Zeiten neu stellt, will, dass sie gelten
   return a;
@@ -91,10 +91,10 @@ export async function setzen(roh: Record<string, unknown>): Promise<Anzeige> {
 /** Was gerade anders ist als eingestellt, als Satz für die Einstellungen. Leer, wenn die Zeiten gelten. */
 export function extraText(a: Anzeige, e: Extra | null, jetzt = new Date()): string {
   if (!e) return "";
-  if (e.bis === null) return `Das Display bleibt ${e.an ? "an" : "dunkel"}, bis du etwas anderes sagst.`;
-  if (e.an) return `Das Display bleibt an, bis ${wannText(new Date(e.bis), jetzt)}.`;
+  if (e.bis === null) return spr`Das Display bleibt ${e.an ? spr`an` : spr`dunkel`}, bis du etwas anderes sagst.`;
+  if (e.an) return spr`Das Display bleibt an, bis ${wannText(new Date(e.bis), jetzt)}.`;
   const um = wiederAn(a, new Date(e.bis));
-  return um ? `Das Display bleibt dunkel und geht ${wannText(um, jetzt)} wieder an.` : "Das Display bleibt dunkel, bis du es antippst.";
+  return um ? spr`Das Display bleibt dunkel und geht ${wannText(um, jetzt)} wieder an.` : spr`Das Display bleibt dunkel, bis du es antippst.`;
 }
 
 let gefragt = 0;
@@ -111,26 +111,25 @@ export async function schirmWunsch(w: RuheWunsch & { tun?: string }, weg: string
     await merkerSetzen(EXTRA, e);
     await festhalten(weg, `Bildschirm ${an ? "an" : "aus"}`).catch((f) => log("Display, Gleichlauf:", (f as Error).message));
     log(`Display ${an ? "an" : "aus"} (${weg}), ${!e ? "wie eingestellt" : e.bis === null ? "ohne Ende" : `bis ${heute(new Date(e.bis))} ${uhrzeit(new Date(e.bis))}`}`);
-    const fehlt = Date.now() - gefragt > 3 * 60_000 ? " Gerade meldet sich allerdings kein Display bei mir, es ist wohl ausgeschaltet." : "";
+    const fehlt = Date.now() - gefragt > 3 * 60_000 ? spr` Gerade meldet sich allerdings kein Display bei mir, es ist wohl ausgeschaltet.` : "";
     return text + fehlt;
   };
   // „Mach ihn wieder an“, und nach den Zeiten ist er es ohnehin: Dann gelten einfach wieder die Zeiten
-  if (an && !genannt && wachUm(a, heute(jetzt), uhrzeit(jetzt))) return fertig(null, "Der Bildschirm ist wieder an.");
+  if (an && !genannt && wachUm(a, heute(jetzt), uhrzeit(jetzt))) return fertig(null, spr`Der Bildschirm ist wieder an.`);
   let bis: Date | null | string;
   if (an && !genannt) {
-    const abends = berlin(heute(jetzt), "22:00");
+    const abends = ortszeit(heute(jetzt), "22:00");
     bis = abends > jetzt ? abends : new Date(jetzt.getTime() + 3600_000);
   } else bis = ende(w, morgens(), jetzt);
   if (typeof bis === "string") return bis;
   const e: Extra = { an, seit: jetzt.getTime(), bis: bis ? bis.getTime() : null };
-  const satz = extraText(a, e, jetzt).replace(/^Das Display/, "Der Bildschirm");
+  const satz = extraText(a, e, jetzt).replace(/^(Das|The) [Dd]isplay/, (_, a: string) => (a === "Das" ? "Der Bildschirm" : "The screen"));
   if (an) return fertig(e, satz);
-  return fertig(e, `${satz} Ein Tipp darauf weckt ihn kurz.${auchRuhe || await angehalten() ? "" : " Ich melde mich sonst weiter wie gewohnt."}`);
+  return fertig(e, spr`${satz} Ein Tipp darauf weckt ihn kurz.${auchRuhe || await angehalten() ? "" : spr` Ich melde mich sonst weiter wie gewohnt.`}`);
 }
 
 /** Wann das Display das nächste Mal von selbst angeht, als "Mo 08:00". Für den Text auf der Einrichtungsseite. */
 export function naechstesMal(a: Anzeige, tag = heute(), zeit = uhrzeit()): string | null {
-  const KURZ = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
   for (let i = 0; i < 8; i++) {
     const t = plusTage(tag, i);
     const w = new Date(t + "T12:00:00Z").getUTCDay();
@@ -139,7 +138,7 @@ export function naechstesMal(a: Anzeige, tag = heute(), zeit = uhrzeit()): strin
     const jetzt = i === 0 ? minuten(zeit.slice(0, 2), zeit.slice(3, 5)) : -1;
     if (jetzt >= f[1]) continue;
     if (jetzt >= f[0]) return null;   // läuft gerade
-    return `${KURZ[w]} ${String(Math.floor(f[0] / 60)).padStart(2, "0")}:${String(f[0] % 60).padStart(2, "0")}`;
+    return `${wochentagName(w).slice(0, englisch() ? 3 : 2)} ${String(Math.floor(f[0] / 60)).padStart(2, "0")}:${String(f[0] % 60).padStart(2, "0")}`;
   }
   return null;
 }

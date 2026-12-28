@@ -115,6 +115,11 @@
   form.namensfeld label { display: block; font-size: .95rem; margin-bottom: .4rem; }
   form.namensfeld .zeile { display: flex; gap: .6rem; }
   form.namensfeld input { flex: 1 1 auto; max-width: 18rem; }
+  .sprachwahl { margin: 1.6rem 0; }
+  .sprachwahl > span { display: block; font-size: .95rem; margin-bottom: .5rem; }
+  .sprachwahl .wahl { margin: 0 0 .7rem; }
+  .sprachwahl label { display: flex; align-items: center; gap: .7rem; font-size: .95rem; flex-wrap: wrap; }
+  .sprachwahl select { flex: 0 1 18rem; min-width: 0; }
   .figurwahl { margin: 0 0 1.6rem; }
   .figurwahl > span { display: block; font-size: .95rem; margin-bottom: .5rem; }
   .figurwahl .figuren { display: flex; gap: .8rem; flex-wrap: wrap; }
@@ -137,6 +142,17 @@
 
   <ul class="weg" id="weg" aria-label="Fortschritt"></ul>
   <div id="ausfall" class="ausfall" hidden>Alfred antwortet gerade nicht. Ich versuche es weiter.</div>
+
+  <div class="sprachwahl" role="group" aria-labelledby="sprache-frage">
+    <span id="sprache-frage">Welche Sprache spricht {{dein Assistent}} mit dir?</span>
+    <div class="wahl">
+      <button type="button" data-landessprache="de" aria-pressed="false">Deutsch</button>
+      <button type="button" data-landessprache="en-GB" aria-pressed="false">English (UK)</button>
+      <button type="button" data-landessprache="en-US" aria-pressed="false">English (US)</button>
+    </div>
+    <label for="zeitzone">Deine Zeitzone <select id="zeitzone"></select></label>
+    <p class="leise" id="sprache-meldung" role="status"></p>
+  </div>
 
   <form class="namensfeld" data-name>
     <label for="name">Wie soll {{dein Assistent}} heißen?</label>
@@ -755,6 +771,7 @@ const zahlMehr = { aufgaben: (s) => s.aufgaben.eingelesen ? `${s.aufgaben.eingel
 let kiLud = false;
 function zeichnen(s) {
   stand = s;
+  landZeigen(s);
   const laedt = !!(s.ki && s.ki.holt && !s.ki.holt.fehler && s.ki.holt.prozent < 100);
   if (kiLud && !laedt && kiFund) ruf("/api/ki/pruefen", { adresse: kiFund.adresse }).then((f) => { kiFund = f; zeichnen(stand); }).catch(() => {});
   kiLud = laedt;
@@ -846,6 +863,45 @@ async function tun(karte, knopf, wartetext, arbeit) {
 }
 
 // ── Was die Knöpfe tun ─────────────────────────────────────────────────────
+
+// Sprache und Zeitzone. Wer Alfred zum ersten Mal öffnet, soll nichts einstellen müssen: Solange noch nichts verbunden ist, nimmt Alfred
+// die Zeitzone des Browsers, und seine Sprache, wenn niemand eine gewählt hat. Beides gilt nach einem kurzen Neustart.
+const HIER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+let landWechsel = false;
+async function landSetzen(daten) {
+  if (landWechsel) return;
+  landWechsel = true;
+  const meldung = $("#sprache-meldung");
+  try {
+    const a = await ruf("/api/landessprache", daten);
+    if (!a.neu) { landWechsel = false; return; }
+    meldung.textContent = "Gespeichert. Alfred startet kurz neu …";
+    // Warten, bis der neue antwortet, dann die Seite neu laden
+    await new Promise((r) => setTimeout(r, 2500));
+    for (let i = 0; i < 40; i++) {
+      if (await fetch("/api/stand", { cache: "no-store" }).then((r) => r.ok, () => false)) break;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    location.reload();
+  } catch (err) { meldung.textContent = err.message; landWechsel = false; }
+}
+function landZeigen(s) {
+  const l = s.landessprache;
+  if (!l || landWechsel) return;
+  for (const b of document.querySelectorAll("[data-landessprache]")) b.setAttribute("aria-pressed", String(b.dataset.landessprache === l.sprache));
+  const zone = $("#zeitzone");
+  if (!zone.options.length) {
+    const alle = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [];
+    for (const z of [...new Set([l.zeitzone, HIER_ZONE, ...alle].filter(Boolean))].sort()) zone.add(new Option(z.replace(/_/g, " "), z));
+  }
+  if (document.activeElement !== zone) zone.value = l.zeitzone;
+  if (s.telegram.da || s.mail.da || s.kalender.da || (l.spracheGewaehlt && l.zeitzoneGewaehlt)) return;
+  const browser = /^de\b/i.test(navigator.language) ? "de" : /^en-US$/i.test(navigator.language) ? "en-US" : "en-GB";
+  const sprache = l.spracheGewaehlt ? l.sprache : l.sprache === "de" || browser !== "de" ? browser : l.sprache;
+  landSetzen({ sprache, zeitzone: l.zeitzoneGewaehlt || !HIER_ZONE ? l.zeitzone : HIER_ZONE });
+}
+for (const b of document.querySelectorAll("[data-landessprache]")) b.addEventListener("click", () => landSetzen({ sprache: b.dataset.landessprache }));
+$("#zeitzone").addEventListener("change", (e) => landSetzen({ zeitzone: e.target.value }));
 
 // Die Figur: beide zum Ansehen, die gewählte nickt. Danach lädt die Seite neu, damit dort „er“ oder „sie“ steht.
 for (const knopf of document.querySelectorAll(".figurwahl button")) {

@@ -5,7 +5,7 @@ import { schonLos } from "./losgehen.ts";
 import { anhalten, angehaltenSatz, haltTaste, haltTasten, morgens, naechsterMorgen, weiter, weiterSatz } from "./anhalten.ts";
 import { wartendErledigen } from "./abschicken.ts";
 import { bauTaste, istBauTaste } from "./selbstbau.ts";
-import { db, env, heute, log, nutzerName } from "./grundlagen.ts";
+import { db, env, heute, log, nutzerName, spr } from "./grundlagen.ts";
 import { eintragSpeichern } from "./einlesen.ts";
 import { eintragAuswerten } from "./auswerten.ts";
 import { aufgabeAendern, dingNr, hakenZurueck, faelligText, morgenText, offenText, planRechnen, tasten, type Was } from "./tagesplan.ts";
@@ -24,7 +24,7 @@ import * as sprache from "./sprache.ts";
 import { beenden as auftragBeenden } from "./dauerauftrag.ts";
 import * as gedaechtnis from "./gedaechtnis.ts";
 
-export const HILFE = `Ich bin Alfred. Morgens um 6 schicke ich dir höchstens drei Dinge für heute, abends um 8 den Rückblick.
+export const HILFE = spr`Ich bin Alfred. Morgens um 6 schicke ich dir höchstens drei Dinge für heute, abends um 8 den Rückblick.
 
 • Schreib mir einfach, was dir einfällt („Morgen Oma anrufen“). Ich mache eine Aufgabe daraus.
 • Frag mich etwas („Wann ist der Elternabend?“). Ich antworte aus deinen Aufgaben und Unterlagen.
@@ -34,11 +34,11 @@ export const HILFE = `Ich bin Alfred. Morgens um 6 schicke ich dir höchstens dr
 • Mails an mich: Leite sie an deine Gmail-Adresse mit „+alfred“ vor dem @ weiter, oder gib ihnen in Gmail das Label „Alfred“. Ich kümmere mich dann darum.
 • /anhalten: Ich melde mich bis morgen früh nicht von selbst und erledige nichts von selbst. /weiter hebt das auf.`;
 
-export const NICHT_VERSTANDEN = "Das habe ich nicht verstanden. Sag es bitte noch einmal, oder schreib es mir.";
+export const NICHT_VERSTANDEN = spr`Das habe ich nicht verstanden. Sag es bitte noch einmal, oder schreib es mir.`;
 
 const h = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const WAS: Record<string, Was> = { e: "erledigt", m: "morgen", u: "unwichtig" };
-const QUITTUNG: Record<Was, string> = { erledigt: "Erledigt ✅", morgen: "Kommt morgen wieder ➡️", unwichtig: "Ist raus ✖️" };
+const QUITTUNG: Record<Was, string> = { erledigt: "Erledigt ✅", morgen: spr`Kommt morgen wieder ➡️`, unwichtig: "Ist raus ✖️" };
 
 export type Antwort = (text: string, tasten?: Taste[][]) => Promise<unknown>;
 /** Woher eine Nachricht kommt: unter welcher Kennung sie gespeichert wird und wie dieser Kanal den Plan von heute zeigt. */
@@ -64,7 +64,7 @@ async function druecken(daten: string, kanal: string): Promise<{ id: string; qui
   // „später“ unter einer Erinnerung (anstupsen.ts): zwei Stunden Ruhe für diese Sache, sonst bleibt alles, wie es ist
   if (kuerzel === "s" && /^\d+$/.test(id ?? "")) {
     const titel = await spaeter(Number(id));
-    return titel ? { id, quittung: `Kommt in zwei Stunden wieder ⏰ ${titel}` } : null;
+    return titel ? { id, quittung: spr`Kommt in zwei Stunden wieder ⏰ ${titel}` } : null;
   }
   // Eine Antwort, die Alfred in Telegram bereitgelegt hat (abschicken.ts): „senden“ oder „in Entwürfe“
   if ((kuerzel === "v" || kuerzel === "w") && /^\d+-[0-9a-z]+$/.test(id ?? "")) {
@@ -73,12 +73,12 @@ async function druecken(daten: string, kanal: string): Promise<{ id: string; qui
       return q ? { id, quittung: q } : null;
     } catch (e) {
       log("Abschicken:", (e as Error).message);
-      return { id, quittung: "Das ging gerade nicht. Der Text liegt weiter bereit, versuch es gleich noch einmal." };
+      return { id, quittung: spr`Das ging gerade nicht. Der Text liegt weiter bereit, versuch es gleich noch einmal.` };
     }
   }
   // „bin schon los“ unter einer Losgeh-Erinnerung (losgehen.ts): keine zweite für diesen Termin
   if (kuerzel === "l" && /^[0-9a-f]{10}$/.test(id ?? "")) {
-    return (await schonLos(id)) ? { id, quittung: "Gute Fahrt 🚗" } : null;
+    return (await schonLos(id)) ? { id, quittung: spr`Gute Fahrt 🚗` } : null;
   }
   // Bauen, Einspielen, Zurücknehmen unter einem Bauwunsch (selbstbau.ts). Ging es nicht (der Baumeister läuft nicht), bleiben die Tasten
   if (istBauTaste(kuerzel) && /^\d+$/.test(id ?? "")) {
@@ -95,19 +95,19 @@ async function druecken(daten: string, kanal: string): Promise<{ id: string; qui
   if (kuerzel === "o" && /^\d+$/.test(id ?? "")) {
     const z = (await db.query("SELECT titel, stand FROM aufgabe WHERE id = $1", [Number(id)])).rows[0];
     if (!z) return null;
-    if (z.stand !== "abgelegt") return { id, quittung: `Steht schon auf der Liste 📋 ${z.titel}` };
+    if (z.stand !== "abgelegt") return { id, quittung: spr`Steht schon auf der Liste 📋 ${z.titel}` };
     await standSetzen({ id: Number(id), was: "offen" });
-    return { id, quittung: `Steht jetzt auf der Liste 📋 ${z.titel}` };
+    return { id, quittung: spr`Steht jetzt auf der Liste 📋 ${z.titel}` };
   }
   // „Nicht mehr nötig“ unter der Nachricht zu einem Dauerauftrag (dauerauftrag.ts)
   if (kuerzel === "x" && /^\d+$/.test(id ?? "")) {
     const text = await auftragBeenden(id);
-    return text ? { id, quittung: "Gut, das lasse ich ab jetzt" } : null;
+    return text ? { id, quittung: spr`Gut, das lasse ich ab jetzt` } : null;
   }
   // „in 15 Min“ unter einer Erinnerung zur Uhrzeit (zurzeit.ts): Sie kommt in einer Viertelstunde wieder
   if (kuerzel === "n" && /^\d+$/.test(id ?? "")) {
     const titel = await pause(Number(id));
-    return titel ? { id, quittung: `Kommt in ${PAUSE_MIN} Minuten wieder ⏰ ${titel}` } : null;
+    return titel ? { id, quittung: spr`Kommt in ${PAUSE_MIN} Minuten wieder ⏰ ${titel}` } : null;
   }
   // „war etwas anderes“ unter „Auch abgehakt“ (zwilling.ts): wieder offen, und dieses Paar fragt Alfred nicht mehr
   if (kuerzel === "z" && /^\d+-\d+$/.test(id ?? "")) {
@@ -115,12 +115,12 @@ async function druecken(daten: string, kanal: string): Promise<{ id: string; qui
     const titel = await trennen(offen, fertig);
     if (!titel) return null;
     await hakenZurueck(offen, kanal);
-    return { id, quittung: `Wieder offen ↩️ ${titel}` };
+    return { id, quittung: spr`Wieder offen ↩️ ${titel}` };
   }
   // „fang an“ oder „mach weiter“: Alfred fragt in 15 Minuten nach und hält bis dahin still
   if (kuerzel === "a" && /^\d+$/.test(id ?? "")) {
     const titel = await anfangen(Number(id));
-    return titel ? { id, quittung: `Los geht's ▶️ Ich frag in 15 Minuten nach: ${titel}` } : null;
+    return titel ? { id, quittung: spr`Los geht's ▶️ Ich frag in 15 Minuten nach: ${titel}` } : null;
   }
   const was = WAS[kuerzel];
   const titel = was && /^\d+$/.test(id ?? "") ? await aufgabeAendern(Number(id), was, kanal) : null;
@@ -154,12 +154,12 @@ async function brainDump(text: string, antwort: Antwort, woher: Woher) {
     // Braucht ein Termin Vorbereitung, hat Alfred dazu eine zweite Aufgabe angelegt und sagt das gleich
     const fristDazu = d.vorbereitung_id ? faelligText(d.vorbereitung_bis || null, heute()) : "";
     const dazu = d.vorbereitung_id ? `\nDazu: <b>${h(d.vorbereitung)}</b>${fristDazu ? ` · ${fristDazu}` : ""}` : "";
-    if (d.art === "info" || d.art === "ablage") await antwort(`Notiert, ohne Aufgabe: <b>${h(d.titel)}</b>`);
+    if (d.art === "info" || d.art === "ablage") await antwort(spr`Notiert, ohne Aufgabe: <b>${h(d.titel)}</b>`);
     else await antwort(`Notiert: <b>${h(d.titel)}</b>${frist ? ` · ${frist}` : ""}${dazu}`, [[
-      { text: "✅ erledigt", callback_data: `e:${d.id}` }, { text: "✖️ doch nicht", callback_data: `u:${d.id}` }]]);
+      { text: "✅ erledigt", callback_data: `e:${d.id}` }, { text: spr`✖️ doch nicht`, callback_data: `u:${d.id}` }]]);
   } catch (e) {
     log("Brain Dump später auswerten:", (e as Error).message);
-    await antwort("Notiert. Einsortieren kann ich es gerade nicht, das hole ich beim nächsten Lauf nach.");
+    await antwort(spr`Notiert. Einsortieren kann ich es gerade nicht, das hole ich beim nächsten Lauf nach.`);
   }
   // Das Einsortieren hat dem Modell etwas anderes zu lesen gegeben. Kommt gleich die nächste Frage, soll es seinen Anfang schon wieder kennen
   void vorwaermen();
@@ -201,17 +201,17 @@ async function notizZurueck(satz: string, kanal: string): Promise<string> {
   const offen = (await db.query("SELECT id FROM aufgabe WHERE eintrag_id = $1 AND stand = 'offen' ORDER BY id", [e.id])).rows;
   if (!offen.length) {
     await db.query("DELETE FROM eintrag WHERE id = $1", [e.id]);
-    return "Die Notiz dazu ist gelöscht.";
+    return spr`Die Notiz dazu ist gelöscht.`;
   }
   const titel: string[] = [];
   for (const a of offen) {
     const t = await aufgabeAendern(a.id, "unwichtig", kanal);
     if (t) titel.push(t);
   }
-  return titel.length ? `Ist raus: ${titel.map(h).join(", ")}` : "";
+  return titel.length ? spr`Ist raus: ${titel.map(h).join(", ")}` : "";
 }
 
-const GEDAECHTNIS_ORT = "Was ich mir gemerkt habe, steht in der Einrichtung unter Gedächtnis. Dort kannst du jeden Satz einzeln löschen.";
+const GEDAECHTNIS_ORT = spr`Was ich mir gemerkt habe, steht in der Einrichtung unter Gedächtnis. Dort kannst du jeden Satz einzeln löschen.`;
 
 /** Kim möchte, dass Alfred etwas nicht mehr weiß. Dass er das will, hat das Modell aus dem Satz gelesen: Er meint das, was er
  * gerade eben gesagt hat (`eben`, dann geht auch die Notiz zurück, die Alfred daraus gemacht hat), oder bestimmte Tatsachen aus dem
@@ -227,19 +227,19 @@ async function vergissAntwort(ids: number[] | null, eben: boolean, woher: Woher,
   }
   if (eben) {
     const l = await gedaechtnis.vergissLetztes(woher.zeile);
-    if (!l) return "Da gibt es gerade nichts zurückzunehmen.";
+    if (!l) return spr`Da gibt es gerade nichts zurückzunehmen.`;
     const teile = l.wissen.map((w) => `Vergessen: ${h(w)}`);
     const notiz = await notizZurueck(l.satz, woher.kanal);
     if (notiz) teile.push(notiz);
-    return teile.length ? teile.join("\n") : "In Ordnung, das merke ich mir nicht.";
+    return teile.length ? teile.join("\n") : spr`In Ordnung, das merke ich mir nicht.`;
   }
-  if (ids === null) return `Dazu passen mehrere Sätze, da lösche ich lieber nichts auf Verdacht. ${GEDAECHTNIS_ORT}`;
+  if (ids === null) return spr`Dazu passen mehrere Sätze, da lösche ich lieber nichts auf Verdacht. ${GEDAECHTNIS_ORT}`;
   const weg: string[] = [];
   for (const id of ids) {
     const text = await gedaechtnis.vergessen(id);
     if (text) weg.push(`Vergessen: ${h(text)}`);
   }
-  return weg.length ? weg.join("\n") : `Dazu finde ich in meinem Gedächtnis nichts. ${GEDAECHTNIS_ORT}`;
+  return weg.length ? weg.join("\n") : spr`Dazu finde ich in meinem Gedächtnis nichts. ${GEDAECHTNIS_ORT}`;
 }
 
 export { wartetAufAntwort };
@@ -272,9 +272,9 @@ export async function verstehen(text: string, antwort: Antwort, woher: Woher) {
   const abhaken = text.match(ABHAKEN);
   if (abhaken) {
     const wort = (abhaken[2] ?? "erledigt").toLowerCase();
-    const was: Was = /morgen|später/.test(wort) ? "morgen" : /unwichtig|weg/.test(wort) ? "unwichtig" : "erledigt";
+    const was: Was = /morgen|später|tomorrow|later/.test(wort) ? "morgen" : /unwichtig|weg|unimportant|drop/.test(wort) ? "unwichtig" : "erledigt";
     const ding = await dingNr(Number(abhaken[1]));
-    if (!ding) { await antwort("Für heute habe ich keine Nummer " + abhaken[1] + "."); return; }
+    if (!ding) { await antwort(spr`Für heute habe ich keine Nummer ` + abhaken[1] + "."); return; }
     await aufgabeAendern(ding.id, was, woher.kanal);
     await antwort(`${QUITTUNG[was]} ${h(ding.titel)}`);
     return;
@@ -292,7 +292,7 @@ export async function verstehen(text: string, antwort: Antwort, woher: Woher) {
       const vergessen = weg ? await vergissAntwort(weg.ids, weg.eben, woher, text) : "";
       if (vergessen) satz?.(vergessen, true);
       const merk = notiz ? notiz.notiz.trim() || text : "";
-      if (merk) satz?.(merk.length <= 160 ? `Notiert: ${merk}` : "Notiert. Den Wortlaut findest du im Chat.", false);
+      if (merk) satz?.(merk.length <= 160 ? `Notiert: ${merk}` : spr`Notiert. Den Wortlaut findest du im Chat.`, false);
       if (gesagt) { gespraechWeiter(woher.kanal, davor, text, fuersOhr(gesagt.text, 400)); await antwort(gesagt.text, gesagt.tasten); }
       if (vergessen) await antwort(vergessen);
       // Notiert wird nur, was das Modell dafür herausgeschrieben hat: Der ganze Satz machte aus dem Wecker gleich noch eine Aufgabe
@@ -315,7 +315,7 @@ export async function verstehen(text: string, antwort: Antwort, woher: Woher) {
       const gleich = (s: string) => s.toLowerCase().replace(/[^a-zäöüß0-9]+/g, " ").trim();
       // Wer zuhört, erfährt gleich, dass es notiert ist. Das Einsortieren braucht das Modell noch einmal und läuft danach
       const kurz = davor && a.notiz ? a.notiz : text;
-      satz?.(kurz.length <= 160 ? `Notiert: ${kurz}` : "Notiert. Den Wortlaut findest du im Chat.", false);
+      satz?.(kurz.length <= 160 ? `Notiert: ${kurz}` : spr`Notiert. Den Wortlaut findest du im Chat.`, false);
       if (davor && a.notiz && gleich(a.notiz) !== gleich(text)) text = `${a.notiz}\n\nWörtlich: ${text}\nDavor gefragt: ${fragenBisher(davor)}`;
       // Ohne ausgeschriebene Notiz (das Modell hat "habe ich notiert" geantwortet) helfen die Fragen davor, den Satz zu verstehen
       else if (davor && !a.notiz) text = `${text}\n\nDavor gefragt: ${fragenBisher(davor)}`;
@@ -346,20 +346,20 @@ export async function verlauf() {
  * `zeichen` steht im Verlauf vor dem Text (das Mikrofon bei Gesprochenem). */
 export async function schreiben(roh: unknown, zeichen = "") {
   const text = String(roh ?? "").trim();
-  if (!text) throw new Hinweis("Da steht noch nichts.");
-  if (text.length > 2000) throw new Hinweis("Das ist zu lang für eine Nachricht. Bitte kürzer, oder in mehreren Teilen.");
+  if (!text) throw new Hinweis(spr`Da steht noch nichts.`);
+  if (text.length > 2000) throw new Hinweis(spr`Das ist zu lang für eine Nachricht. Bitte kürzer, oder in mehreren Teilen.`);
   const zeile = await merken("du", zeichen + text, null, "seite");
   const antwort: Antwort = (t, tasten) => merken("alfred", t, tasten, "seite");
   inArbeit++;
   void verstehen(text, antwort, { quelle: "notiz", quelle_id: `chat-${Date.now()}`, kanal: "chat", zeile })
-    .catch(async (e) => { log("Chat-Seite:", (e as Error).message); await antwort("Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal."); })
+    .catch(async (e) => { log("Chat-Seite:", (e as Error).message); await antwort(spr`Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal.`); })
     .finally(() => { inArbeit--; });
   return verlauf();
 }
 
 export async function taste(roh: unknown) {
   const r = await tasteDruecken(String(roh ?? ""), "chat");
-  return { quittung: r?.quittung ?? "Das finde ich nicht mehr.", ...(await verlauf()) };
+  return { quittung: r?.quittung ?? spr`Das finde ich nicht mehr.`, ...(await verlauf()) };
 }
 
 // ── Sprechen und Hören auf der Chat-Seite ───────────────────────────────────
@@ -398,13 +398,13 @@ async function gesprochenGanz(text: string, start: number, warten: number, warte
   const notiert = (s: string, weiter: boolean) => { if (!weiter) erste(s); };
   inArbeit++;
   void verstehen(text.slice(0, 2000), antwort, { quelle: "notiz", quelle_id: `geraet-${Date.now()}`, kanal: "geraet", zeile, satz: notiert })
-    .catch(async (e) => { log("Sprachgerät:", (e as Error).message); await antwort("Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal."); })
+    .catch(async (e) => { log("Sprachgerät:", (e as Error).message); await antwort(spr`Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal.`); })
     .finally(() => { inArbeit--; });
   const gesagt = await Promise.race([kommt, new Promise<string>((r) => setTimeout(() => r(""), frage ? wartenFrage : warten))]);
   // Woher eine Antwort stammt, steht im Chat. Vorgelesen wird nur die Antwort
   const satz = (gesagt && fuersOhr(gesagt.replace(QUELLEN_ZEILE, "")))
-    || (frage ? "Das dauert noch einen Moment. Es steht gleich im Chat."
-      : (text.length <= 120 && fuersOhr(`Notiert: ${text}`)) || "Notiert. Den Wortlaut findest du im Chat.");
+    || (frage ? spr`Das dauert noch einen Moment. Es steht gleich im Chat.`
+      : (text.length <= 120 && fuersOhr(`Notiert: ${text}`)) || spr`Notiert. Den Wortlaut findest du im Chat.`);
   const bedacht = Date.now();
   const wav = sprache.wav(await sprache.sprechen(satz));
   // Nur Zeiten, nie der Wortlaut
@@ -462,14 +462,14 @@ async function gesprochenWeiter(text: string, melde: (e: Record<string, unknown>
   const antwort: Antwort = async (t, tasten) => { await merken("alfred", t, tasten, ort.verlauf); erste(t); };
   inArbeit++;
   void verstehen(text.slice(0, 2000), antwort, { quelle: "notiz", quelle_id: `${ort.kanal}-${Date.now()}`, kanal: ort.kanal, satz: sprich, zeile })
-    .catch(async (e) => { log(`${ort.name}:`, (e as Error).message); await antwort("Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal."); })
+    .catch(async (e) => { log(`${ort.name}:`, (e as Error).message); await antwort(spr`Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal.`); })
     .finally(() => { inArbeit--; });
   let gesagt = await Promise.race([kommt, notiert, new Promise<string>((r) => setTimeout(() => r(""), frage ? wartenFrage : warten))]);
   if (!gesagt && antwortet) gesagt = await kommt;     // Alfred antwortet schon: dann auch zu Ende. Eine bestätigte Notiz wartet nicht
   if (!inhalt) {
     sprich((gesagt && gesagt.replace(QUELLEN_ZEILE, ""))
-      || (frage ? "Das dauert noch einen Moment. Es steht gleich im Chat."
-        : (text.length <= 120 && `Notiert: ${text}`) || "Notiert. Den Wortlaut findest du im Chat."), !!gesagt && !!imGespraech(ort.kanal));
+      || (frage ? spr`Das dauert noch einen Moment. Es steht gleich im Chat.`
+        : (text.length <= 120 && `Notiert: ${text}`) || spr`Notiert. Den Wortlaut findest du im Chat.`), !!gesagt && !!imGespraech(ort.kanal));
   }
   await reihe;
   melde({ ende: true });
@@ -481,13 +481,13 @@ async function gesprochenWeiter(text: string, melde: (e: Record<string, unknown>
 export async function vorlesen(roh: unknown): Promise<Buffer> {
   const id = Number(roh);
   const z = Number.isInteger(id) && id > 0 ? (await db.query("SELECT text FROM gespraech WHERE id = $1 AND von = 'alfred'", [id])).rows[0] : null;
-  if (!z) throw new Hinweis("Diese Nachricht finde ich nicht mehr.");
+  if (!z) throw new Hinweis(spr`Diese Nachricht finde ich nicht mehr.`);
   return sprache.wav(await sprache.sprechen(fuersOhr(z.text)));
 }
 
 /** Ein Satz zum Anhören einer Stimme, für die Einrichtungsseite. Ohne Angabe spricht die gewählte Stimme. */
 export async function stimmprobe(roh?: string | null): Promise<Buffer> {
   const name = String(roh ?? "").trim();
-  if (name && !(await sprache.lage()).stimmen.includes(name)) throw new Hinweis("Diese Stimme kennt Alfred nicht.");
-  return sprache.wav(await sprache.sprechen("Guten Tag. Ich bin Alfred. So klinge ich, wenn ich dir etwas vorlese.", name || undefined));
+  if (name && !(await sprache.lage()).stimmen.includes(name)) throw new Hinweis(spr`Diese Stimme kennt Alfred nicht.`);
+  return sprache.wav(await sprache.sprechen(spr`Guten Tag. Ich bin Alfred. So klinge ich, wenn ich dir etwas vorlese.`, name || undefined));
 }

@@ -3,7 +3,7 @@
 // erst am Morgen des Tages. Laut sagt er sie nicht: Was im Raum gesagt wird, hören auch andere, und laut nennt Alfred keine Termintitel.
 // Ändern kann er Kims Kalender nicht (nur lesen).
 import { createHash } from "node:crypto";
-import { datumKurz, heute, log, merkerLesen, merkerSetzen, tageZwischen, uhrzeit } from "./grundlagen.ts";
+import { datumKurz, heute, log, merkerLesen, merkerSetzen, tageZwischen, uhrzeit, spr } from "./grundlagen.ts";
 import { angehalten } from "./anhalten.ts";
 import { termineVon, ueberschneidungen, type Terminzeile } from "./quellen.ts";
 import { erreichbar, h, senden } from "./telegram.ts";
@@ -19,17 +19,17 @@ export const schluessel = ([a, b]: Paar): string =>
 /** "Heute", "Morgen", sonst "Mo 21.12.". */
 const tagWort = (tag: string, jetzt: Date) => {
   const n = tageZwischen(heute(jetzt), tag);
-  return n === 0 ? "Heute" : n === 1 ? "Morgen" : datumKurz(tag);
+  return n === 0 ? spr`Heute` : n === 1 ? spr`Morgen` : datumKurz(tag);
 };
 const wann = (t: Terminzeile) => uhrzeit(new Date(t.beginn!));
 
 /** Die Nachricht zu neuen Überschneidungen. */
 export function meldung(paare: Paar[], jetzt = new Date()): string {
   const zeilen = paare.slice(0, HOECHSTENS).map(([a, b]) =>
-    `• ${tagWort(a.tag, jetzt)}: ${wann(a)} ${h(a.titel ?? "Termin")} und ${wann(b)} ${h(b.titel ?? "Termin")}`);
-  const mehr = paare.length > HOECHSTENS ? `\n… und ${paare.length - HOECHSTENS} weitere` : "";
-  return `📅 <b>${paare.length === 1 ? "Zwei Termine überschneiden sich" : "Termine überschneiden sich"}</b>\n${zeilen.join("\n")}${mehr}\n` +
-    "Verschieben musst du selbst: In deinem Kalender ändere ich nichts.";
+    spr`• ${tagWort(a.tag, jetzt)}: ${wann(a)} ${h(a.titel ?? spr`Termin`)} und ${wann(b)} ${h(b.titel ?? spr`Termin`)}`);
+  const mehr = paare.length > HOECHSTENS ? spr`\n… und ${paare.length - HOECHSTENS} weitere` : "";
+  return `📅 <b>${paare.length === 1 ? spr`Zwei Termine überschneiden sich` : spr`Termine überschneiden sich`}</b>\n${zeilen.join("\n")}${mehr}\n` +
+    spr`Verschieben musst du selbst: In deinem Kalender ändere ich nichts.`;
 }
 
 /** Was neu ist: Überschneidungen, die noch nicht vorbei sind und noch nicht gemeldet wurden. */

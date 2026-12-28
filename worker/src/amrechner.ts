@@ -9,7 +9,7 @@
 // zeigt, gehört nicht an die Wand: Aufs Brett kommt davon nichts, denn dort sehen es alle.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { berlin, db, env, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit, fest } from "./grundlagen.ts";
+import { englisch, ortszeit, db, env, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit, fest, spr } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
 import { block as wissenBlock, fuerAntwort } from "./gedaechtnis.ts";
 import { BIS, STUFEN, VON, stufe } from "./anstupsen.ts";
@@ -97,8 +97,8 @@ export function ueblicheMinuten(jeTag: number[]): number {
 /** "45 Min.", "2 Std.", "3 Std. 10 Min." */
 export function dauer(minuten: number): string {
   const m = Math.max(0, Math.round(minuten));
-  if (m < 60) return `${m} Min.`;
-  return `${Math.floor(m / 60)} Std.${m % 60 ? ` ${m % 60} Min.` : ""}`;
+  if (m < 60) return spr`${m} Min.`;
+  return spr`${Math.floor(m / 60)} Std.${m % 60 ? spr` ${m % 60} Min.` : ""}`;
 }
 
 // ── Hinweise: Pause, Haltung, Trinken ───────────────────────────────────────
@@ -167,10 +167,10 @@ export function hinweisAngaben(art: Art, dabeiMin: number, heuteMin: number, uhr
 
 /** Wenn das Modell nicht antwortet: ein schlichter Satz. `{min}` sind die Minuten am Stück. */
 export const ERSATZ: Record<Art, string[]> = {
-  pause: ["Seit {min} Minuten am Stück. Zeit für fünf Minuten Pause: aufstehen, ein paar Schritte, ein Glas Wasser.",
-    "Eine kurze Pause wäre jetzt angebracht. Die Arbeit läuft nicht weg, versprochen."],
-  haltung: ["Zeit für einen Haltungswechsel: kurz aufstehen und strecken.", "Einmal die Haltung wechseln, bitte. Der Stuhl wird es verkraften."],
-  trinken: ["Ein Schluck Wasser wäre jetzt keine schlechte Idee.", "Darf ich an etwas zu trinken erinnern?"],
+  pause: [spr`Seit {min} Minuten am Stück. Zeit für fünf Minuten Pause: aufstehen, ein paar Schritte, ein Glas Wasser.`,
+    spr`Eine kurze Pause wäre jetzt angebracht. Die Arbeit läuft nicht weg, versprochen.`],
+  haltung: [spr`Zeit für einen Haltungswechsel: kurz aufstehen und strecken.`, spr`Einmal die Haltung wechseln, bitte. Der Stuhl wird es verkraften.`],
+  trinken: [spr`Ein Schluck Wasser wäre jetzt keine schlechte Idee.`, spr`Darf ich an etwas zu trinken erinnern?`],
 };
 export const ersatz = (art: Art, dabeiMin: number, i = Math.floor(Math.random() * 2)) =>
   ERSATZ[art][i % ERSATZ[art].length].replace("{min}", String(Math.round(dabeiMin)));
@@ -185,11 +185,11 @@ export function satzOk(roh: unknown): string | null {
 
 /** Die Fakten eines Tages als Text. `ueblich`: Minuten eines üblichen Tages (0 = noch keiner). */
 export function faktenText(b: Tagesbild, ueblich: number): string {
-  const lange = b.lange ? `${b.lange === 1 ? "ein Stück" : `${b.lange} Stücke`} ab ${LANG_MIN} Minuten (zusammen ${dauer(b.langeMinuten)}, das längste ${dauer(b.laengstes)})`
-    : `kein Stück ab ${LANG_MIN} Minuten (das längste ${dauer(b.laengstes)})`;
-  const pausen = b.pausen === 0 ? "keine Pause" : b.pausen === 1 ? "eine Pause" : `${b.pausen} Pausen`;
+  const lange = b.lange ? spr`${b.lange === 1 ? spr`ein Stück` : spr`${b.lange} Stücke`} ab ${LANG_MIN} Minuten (zusammen ${dauer(b.langeMinuten)}, das längste ${dauer(b.laengstes)})`
+    : spr`kein Stück ab ${LANG_MIN} Minuten (das längste ${dauer(b.laengstes)})`;
+  const pausen = b.pausen === 0 ? spr`keine Pause` : b.pausen === 1 ? spr`eine Pause` : spr`${b.pausen} Pausen`;
   // dauer() endet immer auf „Min.“ oder „Std.“: kein zweiter Punkt dahinter
-  return `${dauer(b.minuten)}, davon ${lange}, ${pausen}.${ueblich ? ` Ein üblicher Tag: ${dauer(ueblich)}` : ""}`;
+  return spr`${dauer(b.minuten)}, davon ${lange}, ${pausen}.${ueblich ? spr` Ein üblicher Tag: ${dauer(ueblich)}` : ""}`;
 }
 
 /** Der Block, den das Modell im Gespräch sieht (auskunft.ts), damit es auf „Hab ich heute gut gearbeitet?“ antworten kann. Leer, wenn
@@ -229,22 +229,22 @@ export function adresseAus(host: string | undefined): string | null {
  * für den Benutzer an, startet ihn und schickt einen Probe-Puls. `py`: der Fühler selbst (worker/fuehler/linux/fuehler.py). Alles
  * steht in Heredocs mit Anführungszeichen: Die Shell setzt darin nichts ein. */
 export function einrichtungsSkript(adresse: string, schluessel: string, py: string): string {
-  if (!/^[A-Za-z0-9_-]{16,}$/.test(schluessel)) throw new Error("Schlüssel ungültig");
-  if (!adresseAus(adresse.replace(/^http:\/\//, ""))) throw new Error("Adresse ungültig");
+  if (!/^[A-Za-z0-9_-]{16,}$/.test(schluessel)) throw new Error(spr`Schlüssel ungültig`);
+  if (!adresseAus(adresse.replace(/^http:\/\//, ""))) throw new Error(spr`Adresse ungültig`);
   if (/^ALFRED_(FUEHLER|ZUGANG)$/m.test(py)) throw new Error("Der Fühler enthält ein Heredoc-Ende");
   return `#!/bin/sh
 # Alfreds Fühler für Linux: meldet einmal in der Minute, ob an diesem Rechner gerade jemand arbeitet. Nur das: keine Fenster,
 # keine Programme, keine Inhalte. Entfernen: systemctl --user disable --now alfred-fuehler.service, dann die drei Orte unten löschen.
 set -eu
-command -v python3 >/dev/null 2>&1 || { echo "Für den Fühler braucht es python3. Bitte installieren und den Befehl noch einmal ausführen." >&2; exit 1; }
-command -v systemctl >/dev/null 2>&1 || { echo "Dieser Rechner hat kein systemd. Den Fühler gibt es bisher nur mit systemd." >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "${spr`Für den Fühler braucht es python3. Bitte installieren und den Befehl noch einmal ausführen.`}" >&2; exit 1; }
+command -v systemctl >/dev/null 2>&1 || { echo "${spr`Dieser Rechner hat kein systemd. Den Fühler gibt es bisher nur mit systemd.`}" >&2; exit 1; }
 ORT="\${XDG_DATA_HOME:-$HOME/.local/share}/alfred-fuehler"
 KONF="\${XDG_CONFIG_HOME:-$HOME/.config}/alfred-fuehler"
 DIENSTE="\${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$ORT" "$KONF" "$DIENSTE"
 umask 077
 cat > "$KONF/zugang.json" <<'ALFRED_ZUGANG'
-${JSON.stringify({ adresse, schluessel })}
+${JSON.stringify({ adresse, schluessel, ...(englisch() ? { sprache: "en" } : {}) })}
 ALFRED_ZUGANG
 chmod 600 "$KONF/zugang.json"
 umask 022
@@ -298,7 +298,7 @@ export async function neu(): Promise<{ id: number; schluessel: string }> {
 /** Ein Gerät trennen: Sein Schlüssel gilt nicht mehr, der Fühler hört beim nächsten Puls von selbst auf. Seine Zeiten bleiben. */
 export async function trennen(roh: unknown) {
   const id = Number(roh);
-  if (!Number.isInteger(id)) throw new Error("Dieses Gerät gibt es nicht.");
+  if (!Number.isInteger(id)) throw new Error(spr`Dieses Gerät gibt es nicht.`);
   await db.query("DELETE FROM fuehler WHERE id = $1", [id]);
   log(`Am Rechner: Gerät ${id} getrennt`);
   return lage();
@@ -314,7 +314,7 @@ export async function allesLoeschen() {
   return lage();
 }
 
-const WIE: Record<string, string> = { gnome: "misst über GNOME", screensaver: "misst über KDE", x11: "misst über X11", loginctl: "misst nur grob (loginctl)" };
+const WIE: Record<string, string> = { gnome: spr`misst über GNOME`, screensaver: spr`misst über KDE`, x11: spr`misst über X11`, loginctl: spr`misst nur grob (loginctl)` };
 
 /** Für die Karte auf der Einrichtungsseite: die Geräte und die Zeit von heute (die steht nur dort, nicht an der Wand). */
 export async function lage(jetzt = Date.now()) {
@@ -322,15 +322,15 @@ export async function lage(jetzt = Date.now()) {
     FROM fuehler ORDER BY id`)).rows as { id: number; name: string; wie: string; zuletzt: number | null; aktiv_um: number | null }[];
   const bild = tagesbild(await spannenAm(heute(new Date(jetzt))), jetzt);
   const stand = (x: typeof g[number]) => {
-    if (!x.zuletzt) return "wartet auf die erste Meldung";
+    if (!x.zuletzt) return spr`wartet auf die erste Meldung`;
     const z = Number(x.zuletzt);
-    if (jetzt - z < 3 * MIN) return x.aktiv_um && jetzt - Number(x.aktiv_um) < 2 * MIN ? "verbunden, gerade aktiv" : "verbunden, gerade Pause";
+    if (jetzt - z < 3 * MIN) return x.aktiv_um && jetzt - Number(x.aktiv_um) < 2 * MIN ? spr`verbunden, gerade aktiv` : spr`verbunden, gerade Pause`;
     const d = new Date(z);
-    return `zuletzt gemeldet ${heute(d) === heute(new Date(jetzt)) ? "heute" : `am ${heute(d).slice(8, 10)}.${heute(d).slice(5, 7)}.`} um ${uhrzeit(d)}`;
+    return spr`zuletzt gemeldet ${heute(d) === heute(new Date(jetzt)) ? spr`heute` : spr`am ${heute(d).slice(8, 10)}.${heute(d).slice(5, 7)}.`} um ${uhrzeit(d)}`;
   };
   return {
     da: g.some((x) => x.zuletzt),
-    geraete: g.map((x) => ({ id: x.id, name: x.name || "Neuer Rechner", wie: x.zuletzt ? WIE[x.wie] ?? "kann nicht messen, ob jemand da ist" : "",
+    geraete: g.map((x) => ({ id: x.id, name: x.name || spr`Neuer Rechner`, wie: x.zuletzt ? WIE[x.wie] ?? spr`kann nicht messen, ob jemand da ist` : "",
       stand: stand(x), wartet: !x.zuletzt })),
     heute: bild.minuten ? dauer(bild.minuten) : null,
   };
@@ -339,13 +339,13 @@ export async function lage(jetzt = Date.now()) {
 /** Die Spannen von Anfang des Tages `vonTag` bis vor den Tag `bisTag`. */
 async function spannenZwischen(vonTag: string, bisTag: string): Promise<Spanne[]> {
   const r = (await db.query(`SELECT extract(epoch FROM von) * 1000 AS von, extract(epoch FROM bis) * 1000 AS bis FROM am_rechner
-    WHERE bis >= $1 AND von < $2`, [berlin(vonTag), berlin(bisTag)])).rows as { von: string; bis: string }[];
+    WHERE bis >= $1 AND von < $2`, [ortszeit(vonTag), ortszeit(bisTag)])).rows as { von: string; bis: string }[];
   return r.map((x) => ({ von: Number(x.von), bis: Number(x.bis) }));
 }
 
 /** Spannen auf einen Tag beschnitten. */
 export function amTag(spannen: Spanne[], tag: string): Spanne[] {
-  const von = berlin(tag).getTime(), bis = berlin(plusTage(tag, 1)).getTime();
+  const von = ortszeit(tag).getTime(), bis = ortszeit(plusTage(tag, 1)).getTime();
   return spannen.filter((x) => x.bis >= von && x.von < bis).map((x) => ({ von: Math.max(von, x.von), bis: Math.min(bis, x.bis) }));
 }
 
@@ -476,7 +476,7 @@ export async function abendText(tag = heute(), jetzt = new Date()): Promise<stri
       const r = await denkenImHintergrund<{ urteil?: string }>(URTEIL_FRAGE(), `ANGABEN\n${urteilAngaben(bild, ueblich, erledigt)}`, URTEIL_SCHEMA, 90, 160, 2, 0.4);
       urteil = satzOk(r?.urteil);
     } catch (e) { log("Am Rechner, Urteil:", (e as Error).message); }
-    return `🖥 Am Rechner heute ${html(faktenText(bild, ueblich))}${urteil ? `\n${html(urteil)}` : ""}`;
+    return spr`🖥 Am Rechner heute ${html(faktenText(bild, ueblich))}${urteil ? `\n${html(urteil)}` : ""}`;
   } catch (e) {
     log("Am Rechner, Abend:", (e as Error).message);
     return "";

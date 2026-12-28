@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { anfangen, dreiDinge, dringlichkeit, feld, festeZeit, punkte, sortiert, vorlauf, zurWahl, type Kandidat } from "./rangfolge.ts";
-import { berlin, datumKurz, heute, plusTage, tageZwischen, uhrzeit } from "./grundlagen.ts";
+import { ortszeit, datumKurz, heute, plusTage, tageZwischen, uhrzeit } from "./grundlagen.ts";
 import { zerlegen, ausHtml, saeubern } from "./text.ts";
 import { amPfad, einsetzen } from "./mcp.ts";
 
@@ -72,8 +72,8 @@ test("Liegengebliebenes rutscht nach oben", () => {
 test("Zeit in Berlin", () => {
   assert.equal(heute(new Date("2026-12-06T23:30:00Z")), "2026-12-07");
   assert.equal(uhrzeit(new Date("2026-12-06T05:00:00Z")), "06:00");
-  assert.equal(berlin("2026-12-07", "06:00").toISOString(), "2026-12-07T05:00:00.000Z");
-  assert.equal(berlin("2026-07-01", "06:00").toISOString(), "2026-07-01T04:00:00.000Z");
+  assert.equal(ortszeit("2026-12-07", "06:00").toISOString(), "2026-12-07T05:00:00.000Z");
+  assert.equal(ortszeit("2026-07-01", "06:00").toISOString(), "2026-07-01T04:00:00.000Z");
   assert.equal(plusTage("2026-12-31", 1), "2027-01-01");
   assert.equal(tageZwischen("2026-12-07", "2026-12-15"), 8);
   assert.equal(datumKurz("2026-12-15"), "Di 15.12.");

@@ -9,7 +9,7 @@
 // Was Alfred tut, tut weiter der Code: Die Werkzeuge rufen dieselben Teile auf wie bisher (wecker.ts, abhaken.ts, einkauf.ts, anhalten.ts,
 // der Brain Dump für Notizen). Die Grenzen (nie zahlen, nie löschen, nichts zusagen, nichts an Fremde) liegen dort. GESPRAECH_KERN=alt
 // schaltet auf den früheren Weg zurück.
-import { db, env, fest, heute, log, markiert, merkerLesen } from "./grundlagen.ts";
+import { TZ, db, env, fest, heute, log, markiert, merkerLesen, spr, englisch } from "./grundlagen.ts";
 import { anlegen as auftragAnlegen, auftragBlock, beenden, gemeinter, NACHSEHEN, offene as offeneAuftraege, type Auftrag as Dauerauftrag, type Ergebnis, type Selbst } from "./dauerauftrag.ts";
 import { gespraechAktiv, gespraechAnwaermen, gespraechLaeuft, gespraechRunde, messung, type Aufruf, type Nachricht, type Werkzeug } from "./denker.ts";
 import { block, dazulernen, fuerAntwort, lehreAus, nachlesen, zusageAus, gelernt, gelerntBlock, gemeint } from "./gedaechtnis.ts";
@@ -124,7 +124,7 @@ async function willNurWissen(satz: string, davor: string): Promise<boolean> {
 }
 
 /** Sagt Alfreds Antwort, in den Unterlagen oder Mails stehe nichts? Das darf er nur sagen, wenn er gesucht hat. */
-export const behauptetNichts = (t: string): boolean => t.split(/(?<=[.!?])\s+/).some((s) => /\b(unterlagen|dokumente?n?|mails?)\b/i.test(s) && /\b(keine?n?|nichts|nicht)\b/i.test(s));
+export const behauptetNichts = (t: string): boolean => t.split(/(?<=[.!?])\s+/).some((s) => /\b(unterlagen|dokumente?n?|mails?|documents?|e-?mails?|files|records|papers|paperwork)\b/i.test(s) && /\b(keine?n?|nichts|nicht|no|not|nothing|none|neither|cannot)\b|n['’]t\b/i.test(s));
 
 /** Die Werkzeuge. Namen und Wörter so, wie das Modell sie von selbst schreiben würde. */
 export function werkzeuge(): Werkzeug[] {
@@ -200,7 +200,7 @@ export function werkzeuge(): Werkzeug[] {
       { nummer: { type: "integer", description: "die Nummer der Aufgabe in AUFGABEN" } }, ["nummer"]),
     ...(NETZ ? [
       fn("im_netz_suchen", "Im Internet nachsehen. Hinaus gehen nur die Suchwörter, nie etwas aus Kims Leben (keine Namen von Menschen, die er kennt, keine Beträge, nichts aus den ANGABEN).",
-        { suchwoerter: text("wenige Suchwörter auf Deutsch, wie man sie in eine Suchmaschine tippt") }, ["suchwoerter"]),
+        { suchwoerter: text(`wenige Suchwörter auf ${englisch() ? "Englisch" : "Deutsch"}, wie man sie in eine Suchmaschine tippt`) }, ["suchwoerter"]),
       fn("wetter", "Die Wettervorhersage für die nächsten Tage abrufen.", { ort: text("der Ort, nur sein Name. Leer lassen für Kims Wohnort") }),
       // Musik am Sprachgerät (musik.ts): Internetradio. Hinaus gehen nur Sendername oder Musikrichtung
       fn("musik", "Am Sprachgerät Musik spielen oder ausmachen. Alfred spielt Internetradio: einen Sender, den Kim nennt, oder einen passenden zur Musikrichtung.", {
@@ -230,7 +230,7 @@ async function angabenLesen(tag: string, thema: string) {
     offeneAuftraege().catch((e) => { log("Daueraufträge lesen:", (e as Error).message); return [] as Dauerauftrag[]; })]);
   const offen = Number((await db.query("SELECT count(*) AS n FROM aufgabe WHERE stand = 'offen'")).rows[0]?.n ?? 0);
   const { termine, demnaechst } = termineGeteilt(kal, tag);
-  const teile = [`Heute ist ${new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(new Date(`${tag}T12:00:00Z`))} (${tag}).`,
+  const teile = [`Heute ist ${new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: TZ }).format(new Date(`${tag}T12:00:00Z`))} (${tag}).`,
     kalenderBlock(tag), "FESTE TAGE (schon ausgerechnet):\n" + festtage(tag).join("\n"),
     kandidatenBlock(liste, tag).replace("AUFGABEN, DIE ALFRED ÄNDERN KANN:", `AUFGABEN (offen sind insgesamt ${offen}; die vorn auf dem Brett sind der Plan für heute):`)];
   if (termine?.length) teile.push("TERMINE HEUTE:\n" + termine.slice(0, 8).join("\n"));
@@ -288,7 +288,7 @@ function lageJetzt(uhr: string, gestellt: Wecker[], zumThema: string, halt: stri
 
 const SCHON_ERZAEHLT = fest`Das Morgengespräch hatte Kim heute schon.`;
 const NOCH_NICHT = fest`Das Morgengespräch hatte Kim heute noch nicht. Klingt sein nächster Satz wie ein Morgengruß, auch wenn das Gehör ihn verhört hat, erzählst du ihm seinen Tag mit "morgengespraech". Jeder andere Satz gilt wie immer.`;
-const STUMM = "Das kann ich gerade nicht beantworten, die KI zuhause antwortet nicht. Frag mich bitte gleich noch einmal.";
+const STUMM = spr`Das kann ich gerade nicht beantworten, die KI zuhause antwortet nicht. Frag mich bitte gleich noch einmal.`;
 const zahl = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : undefined);
 const wort = (x: unknown) => (typeof x === "string" ? x.trim() : x === undefined || x === null ? undefined : String(x).trim());
 
@@ -299,7 +299,7 @@ export function verbunden(teile: Teil[]): Teil[] {
   const aus: Teil[] = [];
   if (antworten.length === 1) aus.push(antworten[0]);
   else if (antworten.length) {
-    const VORN = /\s*Neu vorn auf dem Brett: „[^“]*“\./;
+    const VORN = /\s*(?:Neu vorn auf dem Brett: „[^“]*“|Next at the top of the board: “[^”]*”)\./;
     const letzter = antworten.findLastIndex((t) => VORN.test(t.text));
     const gesagt = new Set<string>(), texte: string[] = [];
     antworten.forEach((t, i) => {
@@ -361,7 +361,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
   const beiText = (t: string) => {
     if (!benutzt && !nachgesehen && t.trim()) { void eigeneSache(); if (!eigenKlar) return; }
     if (!satzFertig || still) return;
-    const saetze = ganzeSaetze(t, false, !/\b(ich|notiert)\b/i.test(t.slice(0, 60)));
+    const saetze = ganzeSaetze(t, false, !/\b(ich|notiert|I|noted)\b/i.test(t.slice(0, 60)));
     if (!gesagt && saetze.length && (behauptetTat(saetze[0]) || (!gesucht && behauptetNichts(saetze[0])))) { still = true; return; }
     while (gesagt < saetze.length) sag(saetze[gesagt++]);
   };
@@ -383,7 +383,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
     auftragWeg.add(a.id);
     getan = true;
     await beenden(a.id);
-    return fertig(`Gut, das lasse ich ab jetzt: ${h(a.text)}`);
+    return fertig(spr`Gut, das lasse ich ab jetzt: ${h(a.text)}`);
   };
   const alles = (dazu?: Teil): Auskunft => {
     const teile = verbunden([...erledigt, ...(dazu && !(dazu.art === "stumm" && erledigt.length) ? [dazu] : [])]);
@@ -442,7 +442,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         if (gerufen.has(schluessel) && NACHSEHEN.includes(a.function.name)) { offen = imKreis = true; log(`Kern: ${a.function.name} noch einmal genauso`); nachrichten.push({ role: "tool", tool_name: a.function.name, content: "Das hast du eben schon aufgerufen, das Ergebnis steht oben. Antworte jetzt mit dem, was du hast." }); continue; }
         gerufen.add(schluessel);
         // Von selbst nur mit dem, was der Auftrag erlaubt, auch wenn das Modell ein anderes nennt
-        if (selbst && !selbst.erlaubt(a.function.name)) { offen = true; nachrichten.push({ role: "tool", tool_name: a.function.name, content: "Das geht hier nicht." }); continue; }
+        if (selbst && !selbst.erlaubt(a.function.name)) { offen = true; nachrichten.push({ role: "tool", tool_name: a.function.name, content: spr`Das geht hier nicht.` }); continue; }
         selbst?.benutzt.push(a.function.name);
         const aus = await ausfuehren(a);
         if (typeof aus === "string") offen = true; else erledigt.push(aus);
@@ -482,7 +482,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
   async function dauerauftrag(gemeint: string, womit: string[], ersetzt?: Dauerauftrag): Promise<string | Teil> {
     const e = await auftragAnlegen(f, gespraechDavor, womit, ersetzt, vomGeraet ? "geraet" : kanal, gemeint).catch((e) => { log("Dauerauftrag:", (e as Error).message); return null; });
     if (!e) return fest`NICHT ANGELEGT, das hat gerade nicht geklappt. Sag das Kim.`;
-    if (e.art === "auftrag") { getan = beigebracht = true; if (ersetzt) auftragWeg.add(ersetzt.id); return fertig(h(`Mache ich. ${e.auftrag.text}`)); }
+    if (e.art === "auftrag") { getan = beigebracht = true; if (ersetzt) auftragWeg.add(ersetzt.id); return fertig(h(spr`Mache ich. ${e.auftrag.text}`)); }
     if (e.art === "unklar") return fertig(e.frage);
     if (e.art === "fehlt") { log("Kern: Dauerauftrag geht nicht"); return wuenschen(e.was); }
     // Woran Kim selbst denken muss, ist eine Aufgabe, auch eine regelmäßige: Die steht auf dem Brett, und er hakt sie ab
@@ -522,7 +522,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         if (!lernen) {
           const l = davor ? await lehreAus({ frage: davor.frage, antwort: davor.antwort, satz: f, kanal: "geraet" }).catch(() => null) : null;
           const t = l && (await dazulernen({ ...l, womit }, undefined, "geraet").catch(() => null));
-          if (!t) return fertig("Auf Dauer merke ich mir so etwas am Sprachgerät nur, wenn du vorher „Hey Alfred“ sagst.");
+          if (!t) return fertig(spr`Auf Dauer merke ich mir so etwas am Sprachgerät nur, wenn du vorher „Hey Alfred“ sagst.`);
           getan = beigebracht = true;
           return fertig(h(t));
         }
@@ -541,7 +541,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         const nr = auftraege[(zahl(x.nummer) ?? 0) - 1];
         if (wort(x.tun) === "beenden") {
           const weg = nr ?? gemeinter(f, auftraege) ?? (auftraege.length === 1 ? auftraege[0] : undefined);
-          if (!weg) return auftraege.length ? fest`NICHT BEENDET: Welcher aus DAUERAUFTRÄGE gemeint ist, ist nicht klar. Frag Kim danach.` : "Es gibt keinen Dauerauftrag, also ist auch keiner zu beenden.";
+          if (!weg) return auftraege.length ? fest`NICHT BEENDET: Welcher aus DAUERAUFTRÄGE gemeint ist, ist nicht klar. Frag Kim danach.` : spr`Es gibt keinen Dauerauftrag, also ist auch keiner zu beenden.`;
           return lassen(weg);
         }
         return dauerauftrag(String(wort(x.auftrag) ?? ""), String(wort(x.womit) ?? "").split(/[^a-z_]+/).filter((n) => werkzeuge().some((w) => w.function.name === n)), nr);
@@ -568,18 +568,18 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         // Ein Tag, den der Code nicht kennt („nächsten Donnerstag“): einmal zurück ans Modell, es hat den Kalender vor sich
         const wann = wort(x.wann);
         if (wann && !tagGeprueft && wort(x.tun) === "verschieben" && !tagAus(wann, tag, true)) {
-          tagGeprueft = true; tagFrage = "Auf welchen Tag soll ich das legen?"; log(`Kern: Tag unklar ${JSON.stringify(wann)}`);
+          tagGeprueft = true; tagFrage = spr`Auf welchen Tag soll ich das legen?`; log(`Kern: Tag unklar ${JSON.stringify(wann)}`);
           return `NICHT VERSCHOBEN: „${wann}“ ist kein Tag, den ich eintragen kann. Such ihn im KALENDER und ruf aufgabe_aendern noch einmal auf, mit dem Datum als JJJJ-MM-TT.`;
         }
         getan = true; tagFrage = "";
         return fertig(await abhakWunsch({ nummer: zahl(x.nummer), gemeint: wort(x.gemeint), tun: String(wort(x.tun) ?? ""), wann: wort(x.wann), weitere: wort(x.weitere), wiederholung: wort(x.wiederholung), auswahl: wort(x.auswahl) }, liste, kanal));
       }
-      case "einkaufsliste": getan = true; return fertig(EINKAUF ? await einkaufWunsch({ tun: String(wort(x.tun) ?? ""), dinge: wort(x.dinge) }) : "Eine Einkaufsliste führe ich nicht.");
+      case "einkaufsliste": getan = true; return fertig(EINKAUF ? await einkaufWunsch({ tun: String(wort(x.tun) ?? ""), dinge: wort(x.dinge) }) : spr`Eine Einkaufsliste führe ich nicht.`);
       case "lautstaerke": {
         getan = true;
         const wohin = x.leiser === true || x.leiser === "true" ? "leiser" : x.leiser === false || x.leiser === "false" ? "lauter" : String(wort(x.stimme) ?? "");
         const w = lautWunsch({ stimme: wohin, genannte_stufe: zahl(x.genannte_stufe), wie_sehr: wort(x.wie_sehr) });
-        return fertig(w ? lautstaerkeStellen(w) : wohin === "anderes" ? "Lauter oder leiser stellen kann ich nur das Sprachgerät." : "Lauter oder leiser?");
+        return fertig(w ? lautstaerkeStellen(w) : wohin === "anderes" ? spr`Lauter oder leiser stellen kann ich nur das Sprachgerät.` : spr`Lauter oder leiser?`);
       }
       case "ruhe": getan = true; log(`Kern: Ruhe ${JSON.stringify(x)}`); return fertig(await ruheWunsch({ art: wort(x.art), ...bisWunsch(x) }, kanal || "seite"));
       case "bildschirm": getan = true; log(`Kern: Bildschirm ${JSON.stringify(x)}`); return fertig(await schirmWunsch({ tun: wort(x.tun), ...bisWunsch(x) }, kanal || "seite", auchRuhe));
@@ -621,7 +621,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
           imNetz = await imNetzSuchen(String(wort(x.suchwoerter) ?? f));
           log(`Im Netz: ${imNetz.length} Treffer in ${Date.now() - los} ms, Text ${imNetz.reduce((n, t) => n + t.text.length, 0)} Zeichen`);
           return imNetz.length ? netzBlock(imNetz) : "Im Netz nichts gefunden.";
-        } catch (e) { log("Im Netz:", (e as Error).message); return "Ich komme gerade nicht ins Netz."; }
+        } catch (e) { log("Im Netz:", (e as Error).message); return spr`Ich komme gerade nicht ins Netz.`; }
       }
       case "wetter": {
         if (!NETZ) return "Ins Internet darf ich nicht.";
@@ -629,18 +629,18 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         const name = String(wort(x.ort) ?? "");
         try {
           const ort = name ? await ortFinden(name) : await wohnort();
-          if (!ort) return name ? `Einen Ort namens ${name} finde ich nicht.` : fest`Kims Wohnort ist nicht eingetragen (am Brett unter Einstellungen).`;
+          if (!ort) return name ? spr`Einen Ort namens ${name} finde ich nicht.` : fest`Kims Wohnort ist nicht eingetragen (am Brett unter Einstellungen).`;
           wetter = true;
           return wetterBlock(ort, await wetterHolen(ort), tag);
-        } catch (e) { log("Wetter:", (e as Error).message); return "Den Wetterdienst erreiche ich gerade nicht."; }
+        } catch (e) { log("Wetter:", (e as Error).message); return spr`Den Wetterdienst erreiche ich gerade nicht.`; }
       }
       case "musik": {
-        if (!NETZ) return "Ins Internet darf ich nicht, also auch kein Radio.";
+        if (!NETZ) return spr`Ins Internet darf ich nicht, also auch kein Radio.`;
         getan = true;
         return fertig(await musikTun(String(wort(x.tun) ?? ""), String(wort(x.sender) ?? ""), String(wort(x.stil) ?? "")));
       }
       case "uhrzeit_anderswo": return `UHRZEIT ANDERSWO (jetzt, eine Zeile je Gegend):\n${weltuhr()}`;
-      case "sprachgeraet": return geraetBlock() || "Das Sprachgerät hat sich noch nicht gemeldet.";
+      case "sprachgeraet": return geraetBlock() || spr`Das Sprachgerät hat sich noch nicht gemeldet.`;
       case "neue_faehigkeit": return wuenschen(String(wort(x.faehigkeit) ?? ""));
       case "arbeitstag": return (await import("./amrechner.ts").then((m) => m.gespraechBlock(tag)).catch(() => "")) || "Dazu weiß ich heute nichts.";
       default: return `Das Werkzeug ${a.function.name} gibt es nicht.`;
@@ -656,19 +656,19 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
     if (!getan && !selbst && behauptetTat(t)) return { art: "auftrag", notiz: "" };
     // Der Wecker ist nicht gestellt, die Antwort sagt aber, er sei es („Ich habe den Wecker für Donnerstagabend gestellt.“):
     // Dann gilt die Rückfrage des Weckers
-    if (weckerFrage && (behauptetTat(t) || /\b(ich habe?|habe? ich)\b[^.!?]*\bgestellt\b/i.test(t))) return fertig(weckerFrage);
+    if (weckerFrage && (behauptetTat(t) || /\b(ich habe?|habe? ich)\b[^.!?]*\bgestellt\b|\bI(?:['’]ve| have)?\s+(?:just |already |now )*set\b|\b(?:is|are) (?:now )?set\b/i.test(t))) return fertig(weckerFrage);
     if (!still) ende(t);
     if (!t) return { art: "stumm", text: STUMM };
-    if (wetter) return { art: "antwort", text: `${h(t)}\n\n<i>Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo.com</a></i>` };
+    if (wetter) return { art: "antwort", text: spr`${h(t)}\n\n<i>Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo.com</a></i>` };
     if (imNetz.length) {
       const genannt = imNetz.filter((x) => t.toLowerCase().includes(x.quelle.toLowerCase())).slice(0, 2);
       const quellen = (genannt.length ? genannt : imNetz.slice(0, 1)).map((x) => `<a href="${h(x.url)}">${h(x.quelle)}</a>`).join(", ");
-      return { art: "antwort", text: h(t) + `\n\n<i>Aus dem Netz: ${quellen}</i>` };
+      return { art: "antwort", text: h(t) + spr`\n\n<i>Aus dem Netz: ${quellen}</i>` };
     }
-    if (gesucht && stellen.length && !/\b(finde ich|ich finde)\b[^.]*\bnichts\b/i.test(t)) {
+    if (gesucht && stellen.length && !/\b(finde ich|ich finde)\b[^.]*\bnichts\b|\b(?:can['’]?t|cannot|could(?:n['’]t| not)|did(?:n['’]t| not)) find\b|\bfound nothing\b/i.test(t)) {
       const genannt = stellen.filter((s) => s.titel && t.toLowerCase().includes(s.titel.toLowerCase().split(/\s+/)[0])).slice(0, 2);
       const aus = (genannt.length ? genannt : stellen.slice(0, 1)).map((s) => (s.link ? `<a href="${h(s.link)}">${h(s.titel)}</a>` : h(s.titel))).join(", ");
-      return { art: "antwort", text: h(t) + `\n\n<i>Aus deinen Unterlagen: ${aus}</i>` };
+      return { art: "antwort", text: h(t) + spr`\n\n<i>Aus deinen Unterlagen: ${aus}</i>` };
     }
     return { art: "antwort", text: h(t) };
   }

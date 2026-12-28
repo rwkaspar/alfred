@@ -6,7 +6,7 @@
 // Was auf die Liste soll, sagt das Modell in einer eigenen Rückfrage (auskunft.ts). Wie es dort landet und was Alfred dazu sagt, macht
 // dieser Code.
 
-import { env, log } from "./grundlagen.ts";
+import { env, log, spr } from "./grundlagen.ts";
 import { aufrufen, konfig } from "./mcp.ts";
 import { h } from "./telegram.ts";
 
@@ -18,15 +18,15 @@ export const einkaufBereit = () => !!konfig().mcpServers?.[SERVER] && !!env("EIN
 /** Ein Ding für die Liste: der Name, wie er auf dem Zettel steht, und die Menge, wenn Kim eine nennt. */
 export type Ding = { name: string; menge: string };
 
-const MENGE = /^(\d+(?:[.,]\d+)?\s*(?:x|kg|kilo|g|gramm|l|liter|ml|stück|stk\.?|packungen?|pck\.?|packs?|flaschen?|dosen?|gläser|glas|becher|tüten?|beutel|bund|rollen?|kisten?|tafeln?|netze?)?|ein(?:e|en)?\s+(?:packung|flasche|dose|glas|becher|tüte|beutel|bund|rolle|kiste|tafel|netz|kilo|liter|stück)|zwei|drei|vier|fünf|sechs|zehn|zwölf)\s+(.+)$/i;
+const MENGE = /^(\d+(?:[.,]\d+)?\s*(?:x|kg|kilo|g|gramm|l|liter|ml|stück|stk\.?|packungen?|pck\.?|packs?|flaschen?|dosen?|gläser|glas|becher|tüten?|beutel|bund|rollen?|kisten?|tafeln?|netze?|(?:lbs?|pounds?|oz|ounces?|pints?|litres?|liters?|packets?|bottles?|cans?|tins?|jars?|bags?|boxes|box|loaves|loaf|rolls?|bunches|bunch|cartons?|dozen)(?:\s+of)?)?|(?:an?|one|two|three|four|five|six|ten|twelve)\s+(?:(?:pounds?|ounces?|pints?|litres?|liters?|packs?|packets?|bottles?|cans?|tins?|jars?|bags?|boxes|box|loaves|loaf|rolls?|bunches|bunch|cartons?|dozen|kilos?)(?:\s+of)?)|ein(?:e|en)?\s+(?:packung|flasche|dose|glas|becher|tüte|beutel|bund|rolle|kiste|tafel|netz|kilo|liter|stück)|zwei|drei|vier|fünf|sechs|zehn|zwölf)\s+(.+)$/i;
 
 /** Die Dinge aus der Antwort des Modells: durch Komma oder „und“ getrennt, je Ding Name und Menge („6 Eier“ → Eier, 6).
  * Leeres und Doppeltes fällt weg, höchstens zehn: Mehr sagt niemand in einem Satz, und ein Ausreißer soll die Liste nicht füllen. */
 export function dingeAus(text: unknown): Ding[] {
   const aus: Ding[] = [];
-  for (const roh of String(text ?? "").split(/\s*(?:,|;|\n|\bund\b|\bsowie\b)\s*/i)) {
+  for (const roh of String(text ?? "").split(/\s*(?:,|;|\n|\bund\b|\bsowie\b|\band\b)\s*/i)) {
     let t = roh.replace(/^[-•*\s]+|[.!?\s]+$/g, "").replace(/\s+/g, " ").trim();
-    if (!t || /^(keine|nichts|-)$/i.test(t)) continue;
+    if (!t || /^(keine|nichts|none|nothing|-)$/i.test(t)) continue;
     let menge = "";
     const klammer = t.match(/^(.+?)\s*\(([^)]{1,30})\)$/);
     if (klammer) { t = klammer[1]; menge = klammer[2].trim(); }
@@ -43,24 +43,24 @@ export function dingeAus(text: unknown): Ding[] {
 
 /** „Milch“, „Milch und Eier“, „Milch, Eier und Butter“ */
 export const aufzaehlen = (namen: string[]) =>
-  namen.length <= 1 ? (namen[0] ?? "") : `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}`;
+  namen.length <= 1 ? (namen[0] ?? "") : spr`${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}`;
 
 const mitMenge = (d: Ding) => (d.menge ? `${d.menge} ${d.name}` : d.name);
 
 /** Was Alfred sagt, nachdem er Dinge auf die Liste gesetzt hat. `schon` stand vorher schon drauf. */
 export function dazuSatz(neu: Ding[], schon: Ding[]): string {
   const teile: string[] = [];
-  if (neu.length) teile.push(`Steht auf der Einkaufsliste: ${aufzaehlen(neu.map((d) => h(mitMenge(d))))}.`);
-  if (schon.length) teile.push(`${aufzaehlen(schon.map((d) => h(d.name)))} ${schon.length === 1 ? "stand" : "standen"} schon drauf.`);
-  return teile.join(" ") || "Was soll auf die Einkaufsliste?";
+  if (neu.length) teile.push(spr`Steht auf der Einkaufsliste: ${aufzaehlen(neu.map((d) => h(mitMenge(d))))}.`);
+  if (schon.length) teile.push(spr`${aufzaehlen(schon.map((d) => h(d.name)))} ${schon.length === 1 ? spr`stand` : spr`standen`} schon drauf.`);
+  return teile.join(" ") || spr`Was soll auf die Einkaufsliste?`;
 }
 
 /** Was Alfred sagt, wenn Kim wissen will, was auf der Liste steht. */
 export function vorlesenSatz(liste: Ding[]): string {
-  if (!liste.length) return "Die Einkaufsliste ist leer.";
+  if (!liste.length) return spr`Die Einkaufsliste ist leer.`;
   const vorn = liste.slice(0, 12).map((d) => h(mitMenge(d)));
-  return liste.length === 1 ? `Auf der Einkaufsliste steht nur ${vorn[0]}.`
-    : `Auf der Einkaufsliste ${liste.length > 12 ? `stehen ${liste.length} Dinge, darunter` : "stehen"} ${aufzaehlen(vorn)}.`;
+  return liste.length === 1 ? spr`Auf der Einkaufsliste steht nur ${vorn[0]}.`
+    : spr`Auf der Einkaufsliste ${liste.length > 12 ? spr`stehen ${liste.length} Dinge, darunter` : spr`stehen`} ${aufzaehlen(vorn)}.`;
 }
 
 // ── Anschluss an KitchenOwl ─────────────────────────────────────────────────
@@ -73,9 +73,9 @@ async function liste(): Promise<number> {
   const fest = Number(env("EINKAUF_LISTE"));
   if (fest > 0) return (listeId = fest);
   const haushalte = ((await aufrufen(SERVER, "list_households")) as { items?: { id: number }[] }).items ?? [];
-  if (!haushalte.length) throw new Error("Alfreds Konto gehört zu keinem Haushalt");
+  if (!haushalte.length) throw new Error(spr`Alfreds Konto gehört zu keinem Haushalt`);
   const listen = ((await aufrufen(SERVER, "list_shoppinglists", { household_id: haushalte[0].id })) as { items?: { id: number }[] }).items ?? [];
-  if (!listen.length) throw new Error("Der Haushalt hat keine Einkaufsliste");
+  if (!listen.length) throw new Error(spr`Der Haushalt hat keine Einkaufsliste`);
   return (listeId = Math.min(...listen.map((l) => l.id)));
 }
 
@@ -110,13 +110,13 @@ export async function einkaufWunsch(w: EinkaufWunsch): Promise<string> {
       return vorlesenSatz(l);
     }
     const dinge = dingeAus(w.dinge);
-    if (!dinge.length) return "Was soll auf die Einkaufsliste?";
+    if (!dinge.length) return spr`Was soll auf die Einkaufsliste?`;
     const r = await einkaufDazu(dinge);
     log(`Einkaufsliste: ${r.neu.length} dazu, ${r.schon.length} standen schon drauf`);
     return dazuSatz(r.neu, r.schon);
   } catch (e) {
     log("Einkaufsliste:", (e as Error).message.slice(0, 200));
     listeId = null;
-    return "Die Einkaufsliste erreiche ich gerade nicht.";
+    return spr`Die Einkaufsliste erreiche ich gerade nicht.`;
   }
 }

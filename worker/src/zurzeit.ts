@@ -12,7 +12,7 @@
 // Alfred angehalten ist (anhalten.ts: „Kims eigene Timer und Wecker klingeln“). An den Kalender erinnert er dann nicht, wie beim Losgehen.
 // Das Anstupsen (anstupsen.ts) lässt solche Aufgaben an ihrem Tag in Ruhe, sonst käme „Tablette nehmen“ schon mittags. Laut am Sprachgerät
 // nur ab der Stufe „Dranbleiben“ und nie mit dem Titel: Was im Raum gesagt wird, hören auch andere.
-import { db, heute, log, merkerLesen, merkerSetzen, uhrzeit } from "./grundlagen.ts";
+import { db, heute, log, merkerLesen, merkerSetzen, uhrzeit, spr } from "./grundlagen.ts";
 import { erreichbar, h, senden, type Taste } from "./telegram.ts";
 import { abgehakteZeiten, uhrKurz } from "./tagesplan.ts";
 import { STUFEN, stufe } from "./anstupsen.ts";
@@ -68,22 +68,22 @@ export function wasJetzt(f: Fall, s: Stand | undefined, tag: string, jetztMin: n
 
 /** Der Text in Telegram. `jetztMin`: für „in 20 Minuten“, wenn die Erinnerung vor der Uhrzeit kommt. */
 export function text(f: Fall, was: "erinnern" | "jetzt" | "nachfragen", jetztMin: number): string {
-  const um = uhrKurz(f.um), titel = `<b>${h(f.titel)}</b>${f.auch ? ` (im Kalender: ${h(f.auch)})` : ""}`;
-  if (was === "nachfragen") return `⏰ Noch offen seit ${um} Uhr: ${titel}. Schon erledigt?`;
-  if (was === "jetzt") return `⏰ Jetzt, ${um} Uhr: ${titel}`;
+  const um = uhrKurz(f.um), titel = `<b>${h(f.titel)}</b>${f.auch ? spr` (im Kalender: ${h(f.auch)})` : ""}`;
+  if (was === "nachfragen") return spr`⏰ Noch offen seit ${um} Uhr: ${titel}. Schon erledigt?`;
+  if (was === "jetzt") return spr`⏰ Jetzt, ${um} Uhr: ${titel}`;
   const bis = minuten(f.um) - jetztMin;
-  return bis > 0 ? `⏰ Um ${um} Uhr: ${titel}. Noch ${bis} Minuten.` : `⏰ ${um} Uhr: ${titel}`;
+  return bis > 0 ? spr`⏰ Um ${um} Uhr: ${titel}. Noch ${bis} Minuten.` : spr`⏰ ${um} Uhr: ${titel}`;
 }
 
 /** Laut nie mit Titel. */
 export const lautText = (f: Fall, was: "erinnern" | "jetzt" | "nachfragen") =>
-  was === "nachfragen" ? `Deine Erinnerung von ${uhrKurz(f.um)} Uhr ist noch offen.`
-    : f.vorher_min !== WARTET_MIN ? typeof f.id === "string" ? `Um ${uhrKurz(f.um)} Uhr hast du einen Termin.` : `Deine Erinnerung für ${uhrKurz(f.um)} Uhr.`
-    : was === "jetzt" ? `Es ist ${uhrKurz(f.um)} Uhr, dein Termin fängt an.` : `Um ${uhrKurz(f.um)} Uhr hast du einen Termin.`;
+  was === "nachfragen" ? spr`Deine Erinnerung von ${uhrKurz(f.um)} Uhr ist noch offen.`
+    : f.vorher_min !== WARTET_MIN ? typeof f.id === "string" ? spr`Um ${uhrKurz(f.um)} Uhr hast du einen Termin.` : spr`Deine Erinnerung für ${uhrKurz(f.um)} Uhr.`
+    : was === "jetzt" ? spr`Es ist ${uhrKurz(f.um)} Uhr, dein Termin fängt an.` : spr`Um ${uhrKurz(f.um)} Uhr hast du einen Termin.`;
 
 /** Einen Termin aus dem Kalender hakt niemand ab: keine Tasten. */
 export const tastenFuer = (f: Fall): Taste[][] | undefined => typeof f.id === "string" ? undefined : [[
-  { text: "✅ erledigt", callback_data: `e:${f.id}` }, { text: `⏰ in ${PAUSE_MIN} Min`, callback_data: `n:${f.id}` }, { text: "➡️ morgen", callback_data: `m:${f.id}` }]];
+  { text: spr`✅ erledigt`, callback_data: `e:${f.id}` }, { text: spr`⏰ in ${PAUSE_MIN} Min`, callback_data: `n:${f.id}` }, { text: spr`➡️ morgen`, callback_data: `m:${f.id}` }]];
 
 /** Hat diese Aufgabe heute oder später ihre eigene Erinnerung? Dann lässt das Anstupsen sie in Ruhe. Liegt eine mit Uhrzeit hinter
  * ihrem Tag, erinnert das Anstupsen wie an alles andere, außer sie ist täglich: Dann ist sie heute wieder zur Uhrzeit dran. */
@@ -120,7 +120,7 @@ export function kalenderFaelle(termine: Terminzeile[], u: Urteile, weg: (ort: st
     if (!ruf && !mussHin(t, u, wegDa, jetzt)) return [];
     const beginn = Date.parse(t.beginn!), dauer = t.ende ? Math.round((Date.parse(t.ende) - beginn) / 60_000) : DANACH_MIN;
     return jetzt < beginn + Math.min(dauer || DANACH_MIN, DANACH_MIN) * 60_000
-      ? [{ id: `k:${beginn}:${t.titel ?? ""}`.slice(0, 80), titel: t.titel ?? "Termin", art: "termin", um: uhrzeit(new Date(beginn)), nachhaken: false, vorher_min: ruf ? WARTET_MIN : VORHER_MIN, dauer_min: dauer }]
+      ? [{ id: `k:${beginn}:${t.titel ?? ""}`.slice(0, 80), titel: t.titel ?? spr`Termin`, art: "termin", um: uhrzeit(new Date(beginn)), nachhaken: false, vorher_min: ruf ? WARTET_MIN : VORHER_MIN, dauer_min: dauer }]
       : [];
   });
 }

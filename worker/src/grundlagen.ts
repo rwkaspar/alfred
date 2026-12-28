@@ -1,4 +1,4 @@
-// Gemeinsames: Zugänge, Datenbank, Protokoll, Zeit (immer Europe/Berlin), Vektoren, Merker, Läufe.
+// Gemeinsames: Zugänge, Datenbank, Protokoll, Sprache, Zeit, Vektoren, Merker, Läufe.
 import { chmodSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import pg from "pg";
 
@@ -83,9 +83,48 @@ export function envSetzen(neu: Record<string, string>) {
 
 // ── Zeit ────────────────────────────────────────────────────────────────────
 
-const TZ = "Europe/Berlin";
+/** Die Zeitzone des Menschen (ALFRED_ZEITZONE, etwa „Europe/London“). Gilt ab dem Start, die Einrichtung startet Alfred dafür neu. Sie steht
+ * auch wörtlich in Datenbankabfragen, deshalb nur, was Intl als Zone kennt und aussieht wie eine. */
+export function zeitzoneGueltig(zone: string): boolean {
+  if (!/^[A-Za-z][A-Za-z0-9_+\-/]{1,50}$/.test(zone)) return false;
+  try { new Intl.DateTimeFormat("en", { timeZone: zone }); return true; } catch { return false; }
+}
+export const TZ = zeitzoneGueltig(env("ALFRED_ZEITZONE").trim()) ? env("ALFRED_ZEITZONE").trim() : "Europe/Berlin";
 const tagFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ });
 const zeitFormat = new Intl.DateTimeFormat("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+// ── In welcher Sprache Alfred redet ─────────────────────────────────────────
+// Geschrieben ist Alfred auf Deutsch, auch seine Anweisungen an das Modell. Für einen englischen Menschen (ALFRED_SPRACHE=en, en-GB, en-US)
+// bekommt das Modell einen Zusatz und antwortet auf Englisch (denker.ts). Alfreds feste Sätze stehen im Code mit spr`…` davor: Das Tag sucht
+// die englische Fassung in sprachen/en.json. Ein Test prüft, dass keine fehlt (sprachen.test.ts).
+export const englisch = (): boolean => /^en\b/i.test(env("ALFRED_SPRACHE").trim());
+/** Für Datum und Uhrzeit: „en-US“ schreibt „December 6“ und „5:00 PM“, „en-GB“ „6 December“ und „17:00“. */
+export const gebiet = (): string => (!englisch() ? "de-DE" : /^en[-_]us$/i.test(env("ALFRED_SPRACHE").trim()) ? "en-US" : "en-GB");
+const ENGLISCH: Record<string, string> = (() => {
+  try { return JSON.parse(readFileSync(new URL("../sprachen/en.json", import.meta.url), "utf8")); } catch { return {}; }
+})();
+/** Unter welchem Schlüssel ein Satz im Wörterbuch steht: der deutsche Text, an den Einsetzstellen {0}, {1} … */
+export const satzSchluessel = (teile: readonly string[]): string => teile.map((t, i) => (i < teile.length - 1 ? `${t}{${i}}` : t)).join("");
+/** Ein fester Satz von Alfred, in der Sprache des Menschen. Auf Deutsch dasselbe wie fest`…`. */
+export function spr(teile: TemplateStringsArray, ...werte: unknown[]): string {
+  const en = englisch() ? ENGLISCH[satzSchluessel(teile)] : undefined;
+  if (en === undefined) return fest(teile, ...werte);
+  return en.split(/\{(\d)\}/).map((t, i) => (i % 2 ? String(werte[Number(t)]) : markiert(t))).join("");
+}
+/** Was das Modell und die Menschen auf Englisch zu einem Tag sagen, in den Wörtern, mit denen Alfred rechnet. */
+const TAG_WORT: Record<string, string> = { today: "heute", tonight: "heute", tomorrow: "morgen", "day after tomorrow": "übermorgen", "the day after tomorrow": "übermorgen", monday: "Montag",
+  tuesday: "Dienstag", wednesday: "Mittwoch", thursday: "Donnerstag", friday: "Freitag", saturday: "Samstag", sunday: "Sonntag" };
+export const tagWort = (roh: unknown): string => { const w = String(roh ?? "").trim(); return TAG_WORT[w.toLowerCase().replace(/^on /, "")] ?? w; };
+const WOCHENTAGE_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], WOCHENTAGE_DE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+/** Der Name eines Wochentags (0 = Sonntag) in der Sprache des Menschen. */
+export const wochentagName = (n: number): string => (englisch() ? WOCHENTAGE_EN : WOCHENTAGE_DE)[((n % 7) + 7) % 7];
+/** Eine Uhrzeit zum Lesen und Vorlesen: „7:15 Uhr“, auf Englisch „7:15“ oder „7:15 AM“. `kurz` lässt im Deutschen volle Stunden ohne Minuten. */
+export function uhrText(zeit: string, kurz = false): string {
+  const [h, m] = zeit.split(":").map(Number);
+  if (!englisch()) return `${h}${kurz && !m ? "" : `:${String(m).padStart(2, "0")}`} Uhr`;
+  if (gebiet() === "en-US") return `${h % 12 || 12}${kurz && !m ? "" : `:${String(m).padStart(2, "0")}`} ${h < 12 ? "AM" : "PM"}`;
+  return `${h}:${String(m).padStart(2, "0")}`;
+}
 
 // ── Wie der Assistent heißt ───────────────────────────────────────────────
 // Der Name ist frei wählbar (Einrichtung). In Alfreds Texten steht „Alfred“; eingesetzt wird der gewählte Name dort,
@@ -111,7 +150,10 @@ export function assistentFigur(): Figur {
 const ALS_DAME: Record<string, string> = {
   er: "sie", ihn: "sie", ihm: "ihr", sein: "ihr", seine: "ihre", seinen: "ihren", seinem: "ihrem", seiner: "ihrer", seines: "ihres",
   Butler: "Hausdame", "ein Butler": "eine Hausdame", "ein britischer Butler": "eine britische Hausdame",
+  "your assistant": "your assistant",
   "ein freundlicher Assistent": "eine freundliche Assistentin", "dein Assistent": "deine Assistentin",
+  // Dieselben Wörter in den englischen Sätzen
+  he: "she", him: "her", his: "her", himself: "herself", butler: "housekeeper", "a British butler": "a British housekeeper",
 };
 export const FIGUR_WORT = /\{\{([^{}]{1,40})\}\}/g;
 /** Die Form eines markierten Worts für die Figur, oder null, wenn das Wort keins von Alfreds ist. „{{Er}}“ wird „Sie“. */
@@ -176,9 +218,9 @@ export function mitName(text: string, name = assistentName(), nutzer = nutzerNam
     .replace(/\bALFREDS\b/g, gen.toUpperCase()).replace(/\bALFRED\b/g, name.toUpperCase());
 }
 
-/** Tag in Berlin als "JJJJ-MM-TT". */
+/** Tag in der Zeitzone des Menschen als "JJJJ-MM-TT". */
 export const heute = (d = new Date()) => tagFormat.format(d);
-/** Uhrzeit in Berlin als "HH:MM". */
+/** Uhrzeit dort als "HH:MM". */
 export const uhrzeit = (d = new Date()) => zeitFormat.format(d);
 
 export function plusTage(tag: string, n: number): string {
@@ -191,18 +233,19 @@ export function plusTage(tag: string, n: number): string {
 export const tageZwischen = (a: string, b: string) =>
   Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86_400_000);
 
-/** Zeitpunkt für Tag und Uhrzeit in Berlin (Sommer- und Winterzeit). */
-export function berlin(tag: string, zeit = "00:00"): Date {
-  for (const versatz of ["+01:00", "+02:00"]) {
-    const d = new Date(`${tag}T${zeit}:00${versatz}`);
-    if (heute(d) === tag && uhrzeit(d) === zeit) return d;
-  }
-  return new Date(`${tag}T${zeit}:00+01:00`);
+/** Zeitpunkt für Tag und Uhrzeit in der Zeitzone des Menschen (Sommer- und Winterzeit). Rund um die Umstellung kommen zwei Abstände zur
+ * Weltzeit in Frage: Es gilt der, mit dem die Uhr dort wirklich so steht, bei zweien die Winterzeit. */
+export function ortszeit(tag: string, zeit = "00:00"): Date {
+  const welt = Date.parse(`${tag}T${zeit}:00Z`);
+  const abstand = (ms: number) => { const d = new Date(ms); return Date.parse(`${heute(d)}T${uhrzeit(d)}:00Z`) - ms; };
+  const moeglich = [...new Set([abstand(welt - 86_400_000), abstand(welt + 86_400_000)])].sort((a, b) => a - b).map((x) => new Date(welt - x));
+  return moeglich.find((d) => heute(d) === tag && uhrzeit(d) === zeit) ?? moeglich[0];
 }
 
-/** "Di 15.12." */
+/** "Di 15.12.", auf Englisch "Tue 15 Dec" */
 export function datumKurz(tag: string): string {
   const d = new Date(tag + "T12:00:00Z");
+  if (englisch()) return new Intl.DateTimeFormat(gebiet(), { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(d).replace(",", "");
   const wt = new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: "UTC" }).format(d).replace(".", "");
   return `${wt} ${d.getUTCDate()}.${d.getUTCMonth() + 1}.`;
 }
@@ -230,9 +273,9 @@ export function kalenderBlock(tag: string, wochen = 4): string {
   return `KALENDER (heute ist ${WT_KURZ[wochentag(tag)]} ${tag}):\n${zeilen.join("\n")}`;
 }
 
-/** "Sonntag, 6. Dezember" */
+/** "Sonntag, 6. Dezember", auf Englisch "Sunday 6 December" oder "Sunday, December 6" */
 export const datumLang = (tag: string) =>
-  new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(tag + "T12:00:00Z"));
+  new Intl.DateTimeFormat(gebiet(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(tag + "T12:00:00Z"));
 
 // ── Vektoren (bge-m3) ───────────────────────────────────────
 

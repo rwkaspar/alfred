@@ -2,7 +2,7 @@
 // Alfred legt zusammen, was er dazu weiß: den Plan von heute, die Dinge zum Thema, Fundstellen aus den Unterlagen.
 // Der Denker formuliert daraus nur die Antwort. Die Angaben bleiben im Haus, heraus geht nur die Antwort.
 // Alfred merkt sich dabei den letzten Wortwechsel: Was Kim gleich danach sagt, versteht er als Teil des Gesprächs.
-import { db, datumKurz, datumLang, env, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, uhrzeit as hhmm, fest } from "./grundlagen.ts";
+import { TZ, db, datumKurz, datumLang, env, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, uhrzeit as hhmm, fest, spr, wochentagName, englisch, gebiet } from "./grundlagen.ts";
 import { denken, anwaermen, denkenStrom, gespraechAktiv, gespraechLaeuft, messung } from "./denker.ts";
 import { block, fuerAntwort, gemeint } from "./gedaechtnis.ts";
 import { suchen, type Fundstelle } from "./fragen.ts";
@@ -38,8 +38,8 @@ export type Wechsel = { frage: string; antwort: string; frueher?: { frage: strin
 type Lage = { dinge: Kandidat[]; weitere: Kandidat[]; sonst: number; termine: string[] | null; demnaechst?: string[] | null; geschickt: string[] | null; haushalt?: string };
 
 /** Wo Alfred nachgesehen hat, wenn er nichts findet. Der Kalender gehört dazu, wenn er eingerichtet ist. */
-const nichts = (kalender: boolean) => `Dazu finde ich nichts, weder in deinen Aufgaben${kalender ? ", im Kalender" : ""} noch in deinen Unterlagen.`;
-const STUMM = "Das kann ich gerade nicht beantworten, die KI zuhause antwortet nicht. Frag mich bitte gleich noch einmal.";
+const nichts = (kalender: boolean) => spr`Dazu finde ich nichts, weder in deinen Aufgaben${kalender ? spr`, im Kalender` : ""} noch in deinen Unterlagen.`;
+const STUMM = spr`Das kann ich gerade nicht beantworten, die KI zuhause antwortet nicht. Frag mich bitte gleich noch einmal.`;
 const FELD = { 1: "wichtig und dringend", 2: "wichtig, hat Zeit", 3: "dringend, weniger wichtig", 4: "kann warten" } as const;
 const h = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -62,7 +62,7 @@ export const TAG_NOCH_NICHT = fest`Den Tag hat Alfred Kim heute noch nicht erzä
 
 export const SYSTEM = fest`Du bist Alfred, Kims Organisationshilfe. Kim spricht mit dir wie mit einem Menschen, der ihm zur Hand geht.
 ${env("ALFRED_CHARAKTER", "butler") === "schlicht" ? "" : CHARAKTER}Das bist du:
-- Du läufst bei Kim zuhause auf seinen eigenen Rechnern. Kim lebt in Deutschland.
+- Du läufst bei Kim zuhause auf seinen eigenen Rechnern. ${TZ === "Europe/Berlin" ? fest`Kim lebt in Deutschland.` : fest`Kims Zeitzone ist ${TZ}.`}
 - Du führst seine Aufgaben, schickst ihm morgens höchstens drei Dinge für heute und abends einen Rückblick, hältst fest, was er dir sagt, und merkst dir, was er dir über sich erzählt.
 - Unter ALFRED LIEST MIT steht die Liste dessen, worauf du Zugriff hast. Darin suchst du bei jeder Frage: Was zu Kims Satz passt, steht unter UNTERLAGEN.
 - Du kannst Timer und Wecker stellen (absicht "wecker"). Klingeln tut das Sprachgerät, danach sagst du, wofür es war.
@@ -109,7 +109,7 @@ ${EINKAUF ? fest`- "einkauf", wenn etwas auf die Einkaufsliste soll oder Kim wis
 - "wecker", wenn es um einen Timer, einen Wecker oder ein Klingeln nach einer Dauer oder zu einer Uhrzeit geht, egal mit welchen Worten: stellen ("Stell einen Timer auf zehn Minuten", "Sag mir in zwanzig Minuten Bescheid", "Weck mich morgen um Viertel nach sieben", "Erinnere mich um drei an den Anruf"), oder löschen und ausschalten ("Lösch den Timer", "Der Wecker kann weg"). Dann bleibt "antwort" leer: Was genau, fragt Alfred dich gleich noch einmal. Was gestellt ist und wie lange es noch dauert, steht unter GESTELLT. Fragen danach ("Wie lange noch?", "Wann klingelt mein Wecker?") beantwortest du daraus als "antwort", genau mit den Zeiten, die dort stehen. Einen Timer oder Wecker zu löschen ist nie "vergessen". Eine Erinnerung an einen Tag ohne Uhrzeit ("Erinnere mich morgen an die Steuer") ist ein "auftrag".
 - "nachsehen", wenn die Antwort in Kims Dokumenten, Mails oder Notizen stehen müsste (eine Rechnung, ein Vertrag, ein Brief, ein Betrag, eine Frist, wann etwas war oder wieder fällig ist, wer was geschrieben hat) und unter UNTERLAGEN "noch nicht nachgesehen" steht. Dann bleibt "antwort" leer. Alfred sucht und fragt dich gleich noch einmal, dann mit den Fundstellen. Auch "nachsehen", wenn Kim wissen will, worum es bei einer seiner Aufgaben genau geht, was in der Mail oder dem Brief dazu steht oder was genau zu tun ist: Das steht nur im Original. Nie "nachsehen" bei allgemeinen Fragen, bei Datum und Uhrzeit, bei Fragen nach dir selbst und bei allem, was du aus dem Plan, den Aufgaben oder dem GEDÄCHTNIS beantworten kannst.
 - "ruhe", wenn Kim möchte, dass du dich eine Zeit lang nicht von selbst meldest und nichts von selbst erledigst, oder dass du damit wieder anfängst, egal mit welchen Worten ("Lass mich heute in Ruhe", "Halt mal alles an", "Bis morgen keine Erinnerungen mehr", "Gib mir zwei Stunden Ruhe", "Du kannst wieder loslegen", "Die Ruhe ist vorbei"). Dann bleibt "antwort" leer: Was genau, fragt Alfred dich gleich noch einmal. Leiser sprechen ist "lautstaerke". Erzählt Kim nur, was er selbst tut ("Ich mache jetzt Mittag"), ist das kein "ruhe".
-${NETZ ? fest`- "internet", wenn die Antwort aus dem Internet kommen muss: Aktuelles, Nachrichten, Ergebnisse, Preise, Öffnungszeiten, Veranstaltungen, oder Wissen, bei dem du dir nicht sicher bist. Dann bleibt "antwort" leer, und in "suche" stehen wenige Suchwörter auf Deutsch, so wie man sie in eine Suchmaschine tippt ("Louvre Öffnungszeiten", "Bundesliga Ergebnisse"). In die Suche kommt nichts aus Kims Leben: keine Namen von Menschen, die er kennt, keine Beträge, nichts aus den ANGABEN oder dem GEDÄCHTNIS. Nie "internet" bei Kims eigenen Dingen, bei Datum und Uhrzeit und bei dem, was du sicher weißt.
+${NETZ ? fest`- "internet", wenn die Antwort aus dem Internet kommen muss: Aktuelles, Nachrichten, Ergebnisse, Preise, Öffnungszeiten, Veranstaltungen, oder Wissen, bei dem du dir nicht sicher bist. Dann bleibt "antwort" leer, und in "suche" stehen wenige Suchwörter auf ${englisch() ? "Englisch" : "Deutsch"}, so wie man sie in eine Suchmaschine tippt ("Louvre Öffnungszeiten", "Bundesliga Ergebnisse"). In die Suche kommt nichts aus Kims Leben: keine Namen von Menschen, die er kennt, keine Beträge, nichts aus den ANGABEN oder dem GEDÄCHTNIS. Nie "internet" bei Kims eigenen Dingen, bei Datum und Uhrzeit und bei dem, was du sicher weißt.
 - "wetter", wenn Kim nach dem Wetter fragt (heute, morgen, am Wochenende, ob er einen Schirm braucht, ob es schneit). Dann bleibt "antwort" leer, und in "ort" steht der Ort, nach dem er fragt, nur sein Name ("Hamburg"). Nennt er keinen, nimm den Ort, an dem er wohnt, aus dem GEDÄCHTNIS. Weißt du auch den nicht, lass "ort" weg.
 ` : ""}- "vergessen", wenn Kim möchte, dass du etwas nicht mehr weißt, dir etwas nicht merkst oder etwas zurücknimmst, egal mit welchen Worten ("Das mit dem Zahnarzt stimmt nicht mehr, streich das", "Das geht dich nichts an", "Lösch wieder, was du über meinen Kaffee weißt", "Das eben war Unsinn", "Merk dir das bitte nicht", "Nimm das zurück"). Eine Bitte, etwas aus deinem Wissen zu löschen oder zu streichen, ist nie ein "auftrag". Dann bleibt "antwort" leer. Meint Kim das, was er unmittelbar davor gesagt hat ("das", "das eben", "das gerade", "das Letzte"), steht in "vergiss" das Wort "eben". Meint er etwas Bestimmtes ("das mit dem Zahnarzt"), steht in "vergiss" in zwei, drei Wörtern, worum es geht ("Zahnarzt"). Den Satz dazu sucht Alfred selbst. Achte auf das "nicht": "Merk dir das" ist ein "auftrag", "Merk dir das nicht" und "Das brauchst du dir nicht zu merken" sind "vergessen" mit "eben". Umgekehrt ist "Vergiss nicht, …" ein "auftrag". Auch kein "vergessen" sind "Ich habe vergessen, …", die Redensart "Das kannst du vergessen" und das Löschen eines Timers oder Weckers (das ist "wecker").
 - "belege" sind die Nummern der UNTERLAGEN, aus denen die Antwort stammt. Stammt sie nicht aus den UNTERLAGEN, gibt es das Feld nicht.
@@ -142,7 +142,7 @@ type Roh = { absicht: string; antwort: string; notiz?: string; belege?: number[]
 export function lesen(json: string): Roh {
   try { return JSON.parse(json) as Roh; } catch { /* unten weiter */ }
   const absicht = feldBisher(json, "absicht");
-  if (!absicht?.zu) throw new Error("Die Antwort des Modells ist nicht lesbar.");
+  if (!absicht?.zu) throw new Error(spr`Die Antwort des Modells ist nicht lesbar.`);
   const feld = (name: string) => feldBisher(json, name)?.text ?? "";
   return { absicht: absicht.text, antwort: feld("antwort"), notiz: feld("notiz"), vergiss: feld("vergiss"), ort: feld("ort"), suche: feld("suche") };
 }
@@ -161,8 +161,20 @@ export function ostern(jahr: number): string {
 export function festtage(tag: string, anzahl = 9): string[] {
   const jahr = Number(tag.slice(0, 4));
   const alle: [string, string][] = [];
+  // Der n-te Wochentag eines Monats (n = -1: der letzte): So liegen die meisten Feiertage in Großbritannien und den USA
+  const nter = (j: number, monat: number, wt: number, n: number) => {
+    const erster = `${j}-${String(monat).padStart(2, "0")}-01`, ab = (wt - new Date(`${erster}T12:00:00Z`).getUTCDay() + 7) % 7;
+    const tage = [0, 1, 2, 3, 4].map((i) => plusTage(erster, ab + 7 * i)).filter((d) => d.slice(5, 7) === erster.slice(5, 7));
+    return n > 0 ? tage[n - 1] : tage[tage.length - 1];
+  };
   for (const j of [jahr, jahr + 1]) {
     const o = ostern(j);
+    if (englisch()) {
+      alle.push([`${j}-01-01`, "New Year's Day"], [plusTage(o, -2), "Good Friday"], [o, "Easter Sunday"], [`${j}-12-24`, "Christmas Eve"], [`${j}-12-25`, "Christmas Day"], [`${j}-12-31`, "New Year's Eve"]);
+      if (gebiet() === "en-US") alle.push([nter(j, 1, 1, 3), "Martin Luther King Jr. Day"], [nter(j, 2, 1, 3), "Presidents' Day"], [nter(j, 5, 1, -1), "Memorial Day"], [`${j}-07-04`, "Independence Day"], [nter(j, 9, 1, 1), "Labor Day"], [nter(j, 11, 4, 4), "Thanksgiving"]);
+      else if (TZ === "Europe/London") alle.push([plusTage(o, 1), "Easter Monday"], [nter(j, 5, 1, 1), "Early May bank holiday"], [nter(j, 5, 1, -1), "Spring bank holiday"], [nter(j, 8, 1, -1), "Summer bank holiday"], [`${j}-12-26`, "Boxing Day"]);
+      continue;
+    }
     alle.push([`${j}-01-01`, "Neujahr"], [plusTage(o, -2), "Karfreitag"], [o, "Ostersonntag"], [plusTage(o, 1), "Ostermontag"],
       [`${j}-05-01`, "Tag der Arbeit"], [plusTage(o, 39), "Christi Himmelfahrt"], [plusTage(o, 49), "Pfingstsonntag"], [plusTage(o, 50), "Pfingstmontag"],
       [`${j}-10-03`, "Tag der Deutschen Einheit"], [`${j}-12-24`, "Heiligabend"], [`${j}-12-25`, "Erster Weihnachtstag"], [`${j}-12-31`, "Silvester"]);
@@ -263,8 +275,8 @@ export function angaben(tag: string, lage: Lage, dinge: { d: Zeile; platz: numbe
  * Die Uhrzeit steht hier hinten, weil sie sich jede Minute ändert. */
 export function wortwechsel(satz: string, davor?: Wechsel | null, uhr = "", jetzt = new Date(), gesprochen = false, tagNochNicht = false): string {
   // Geht es um Uhrzeiten, steht die Weltuhr dabei. Nur bei der bloßen Frage nach der Uhrzeit hier nicht: Sie kostet beim Lesen eine halbe Sekunde
-  const zeit = /\b(uhr|uhrzeit|spät|zeit|zeitverschiebung|zeitzone)\b/i.test(`${davor?.frage ?? ""} ${satz}`)
-    && !(!davor && /^(und\s+)?(wie spät|wie ?viel uhr)(\s+(ist es|haben wir|ist|es|jetzt|gerade|denn|bitte|eigentlich))*\s*\??$/i.test(satz.trim()));
+  const zeit = /\b(uhr|uhrzeit|spät|zeit|zeitverschiebung|zeitzone|time|o['’]?clock|time ?zone)\b/i.test(`${davor?.frage ?? ""} ${satz}`)
+    && !(!davor && /^(und\s+)?(wie spät|wie ?viel uhr)(\s+(ist es|haben wir|ist|es|jetzt|gerade|denn|bitte|eigentlich))*\s*\??$|^(and\s+)?what(?:['’]?s| is)?(?: the)? time(?: is it)?(?: now| please)*\s*\??$/i.test(satz.trim()));
   const bisher = davor ? [...(davor.frueher ?? []), davor] : [];
   return (bisher.length ? fest`GESPRÄCH BISHER:\n` + bisher.map((w) => fest`Kim: ${w.frage.slice(0, 500)}\nAlfred: ${w.antwort.slice(0, 500)}\n`).join("") + "\n" : "")
     + (uhr ? `Es ist jetzt ${uhr}.\n` : "") + (uhr && zeit ? `UHRZEIT ANDERSWO:\n${weltuhr(jetzt)}\n\n` : "")
@@ -275,11 +287,10 @@ export function wortwechsel(satz: string, davor?: Wechsel | null, uhr = "", jetz
 const KALENDER_MS = 1500;
 /** So viele Tage ab heute kennt Alfred im Gespräch („Wann ist mein nächster Termin mit …?“ ging mit nur heute nicht). */
 export const KALENDER_TAGE = 31;
-const WOCHENTAG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 /** "Freitag 18.12. (in 8 Tagen)": Mit Wochentag allein hielt das Modell den Freitag in einer Woche für morgen */
 const tagMitAbstand = (d: string, tag: string) => {
   const n = Math.round((Date.parse(`${d}T12:00:00Z`) - Date.parse(`${tag}T12:00:00Z`)) / 86_400_000);
-  return `${WOCHENTAG[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${d.slice(8, 10)}.${d.slice(5, 7)}. (${n === 1 ? "morgen" : n === 2 ? "übermorgen" : `in ${n} Tagen`})`;
+  return `${wochentagName(new Date(`${d}T12:00:00Z`).getUTCDay())} ${d.slice(8, 10)}.${d.slice(5, 7)}. (${n === 1 ? "morgen" : n === 2 ? "übermorgen" : `in ${n} Tagen`})`;
 };
 /** Die Termine aus dem Kalender getrennt: heute (nur Uhrzeit und Titel) und die Tage danach, jede Zeile mit Wochentag, Datum und
  * Abstand. Sind morgen oder übermorgen frei, steht das ausdrücklich da: Sonst nimmt das Modell den nächsten Tag, an dem etwas ist. */
@@ -314,10 +325,10 @@ export function termineKurz(tag: string, warten = KALENDER_MS): Promise<Terminze
 export async function lageLesen(thema: string, eintraege: number[], tag: string) {
   const alle = (await db.query(
     `SELECT a.id, a.art, a.titel, a.faellig, a.wichtig, a.wichtigkeit, a.dringend, a.vorlauf_tage, a.am_tag, a.vorziehbar, a.fuer, a.dauer_min, a.naechster_schritt, a.verschoben, a.verschoben_auf, a.stand, a.eintrag_id, a.wiederholung,
-            (a.erstellt AT TIME ZONE 'Europe/Berlin')::date AS erstellt,
+            (a.erstellt AT TIME ZONE '${TZ}')::date AS erstellt,
             to_char(a.um, 'HH24:MI') AS um, a.vorher_min,
-            CASE WHEN (a.erstellt AT TIME ZONE 'Europe/Berlin')::date = $1 THEN to_char(a.erstellt AT TIME ZONE 'Europe/Berlin', 'FMHH24:MI') END AS neu_um,
-            (coalesce(a.erledigt_am, a.geaendert) AT TIME ZONE 'Europe/Berlin')::date AS zuletzt
+            CASE WHEN (a.erstellt AT TIME ZONE '${TZ}')::date = $1 THEN to_char(a.erstellt AT TIME ZONE '${TZ}', 'FMHH24:MI') END AS neu_um,
+            (coalesce(a.erledigt_am, a.geaendert) AT TIME ZONE '${TZ}')::date AS zuletzt
      FROM aufgabe a WHERE a.stand = 'offen' OR a.geaendert > now() - interval '30 days'`, [tag])).rows as Zeile[];
   const rang = sortiert(alle.filter((d) => d.stand === "offen"), tag, hhmm()) as Zeile[];
   const platz = (d: Zeile) => rang.findIndex((r) => r.id === d.id) + 1;
@@ -335,12 +346,12 @@ export async function lageLesen(thema: string, eintraege: number[], tag: string)
 
 const um = (zone: string, jetzt: Date) => new Intl.DateTimeFormat("de-DE", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: false }).format(jetzt);
 
-/** Die Uhrzeit in Deutschland auf die Minute. */
-export const uhrzeit = (jetzt = new Date()): string => `${um("Europe/Berlin", jetzt)} Uhr (deutsche Zeit)`;
-/** Die volle Stunde in Deutschland als Zahl. Zum Vergleichen nie den Text von `uhrzeit` nehmen: Der heißt morgens "9:05" ohne
+/** Die Uhrzeit beim Menschen auf die Minute. */
+export const uhrzeit = (jetzt = new Date()): string => `${um(TZ, jetzt)} Uhr (${TZ === "Europe/Berlin" ? "deutsche Zeit" : `Ortszeit, ${TZ}`})`;
+/** Die volle Stunde beim Menschen als Zahl. Zum Vergleichen nie den Text von `uhrzeit` nehmen: Der heißt morgens "9:05" ohne
  * führende Null, und "9:05" kommt beim Textvergleich nach "14:00" (früher galt der Morgen so erst ab 10 Uhr als Morgen). */
 export const stundeJetzt = (jetzt = new Date()): number =>
-  Number.parseInt(new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "numeric", hourCycle: "h23" }).format(jetzt), 10);
+  Number.parseInt(new Intl.DateTimeFormat("de-DE", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }).format(jetzt), 10);
 
 // Mit Zeitverschiebungen verrechnet sich ein Sprachmodell leicht (es nimmt den Abstand vom Sommer auch im Winter). Deshalb steht für jede
 // Gegend schon da, wie spät es dort ist, Sommerzeit eingerechnet.
@@ -357,8 +368,9 @@ const ORTE: [string, string][] = [
 /** Wie spät es gerade anderswo ist, eine Zeile je Gegend. Steht nur da, wenn es im Satz um Uhrzeiten geht. */
 export function weltuhr(jetzt = new Date()): string {
   const tag = (zone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(jetzt);
-  const hier = tag("Europe/Berlin");
-  return ORTE.map(([name, zone]) => `- ${name}: ${um(zone, jetzt)} Uhr${tag(zone) > hier ? " (dort ist schon morgen)" : tag(zone) < hier ? " (dort ist noch gestern)" : ""}`).join("\n");
+  const hier = tag(TZ);
+  // Wer woanders lebt, fragt auch nach Deutschland
+  return (TZ === "Europe/Berlin" ? ORTE : [["Deutschland, Frankreich, Spanien, Italien, Polen", "Europe/Berlin"] as [string, string], ...ORTE]).map(([name, zone]) => `- ${name}: ${um(zone, jetzt)} Uhr${tag(zone) > hier ? " (dort ist schon morgen)" : tag(zone) < hier ? " (dort ist noch gestern)" : ""}`).join("\n");
 }
 
 const rund = (n: number) => (n < 20 ? String(n) : `rund ${Number(n.toPrecision(2))}`);
@@ -378,7 +390,7 @@ export async function liestMit(kalender: boolean): Promise<string> {
   if (!gelesen || Date.now() - gelesen.um > 10 * 60_000) {
     try {
       const r = (await db.query(
-        `SELECT quelle, count(*) AS n, to_char(min(datum) AT TIME ZONE 'Europe/Berlin', 'MM/YYYY') AS seit FROM eintrag GROUP BY quelle ORDER BY count(*) DESC`)).rows;
+        `SELECT quelle, count(*) AS n, to_char(min(datum) AT TIME ZONE '${TZ}', 'MM/YYYY') AS seit FROM eintrag GROUP BY quelle ORDER BY count(*) DESC`)).rows;
       const da = new Map(r.map((x) => [x.quelle as string, x]));
       // Welche Schlagwörter es in Paperless schon gibt (Auf „Welche weiteren Tags würdest du mir empfehlen?“ wusste Alfred
       // nicht, was schon da ist)
@@ -437,22 +449,26 @@ const GETAN = new RegExp([
   String.raw`\b(ich habe?|habe? ich)\b[^.!?]*\b(notiert|aufgenommen|eingetragen|angelegt|gespeichert|vorgemerkt|hinzugefügt|verschoben|vermerkt|aufgeschrieben|geändert|gelöscht|abgehakt|gestrichen|gemerkt)\b`,
   String.raw`\bich (notiere|merke mir|verschiebe|erinnere dich|trage\b[^.!?]*\bein|nehme\b[^.!?]*\bauf|schreibe\b[^.!?]*\bauf|lege\b[^.!?]*\ban)\b`,
   String.raw`^(ist|wird) (notiert|vorgemerkt|erledigt|gemacht)\b`, String.raw`^notiert\b`,
+  // Auf Englisch dasselbe: „I've added it“, „I'll move it“, „Noted“
+  String.raw`\bI(?:['’]ve| have)?\s+(?:just |already |now |also )*(?:noted|added|saved|recorded|stored|jotted|written (?:it|that|this) down|moved|postponed|rescheduled|changed|updated|deleted|removed|dropped|crossed|ticked|checked (?:it|that|this) off|marked|created|put|remembered)\b`,
+  String.raw`\bI(?:['’]ll| will| shall)\s+(?:just |now |gladly )*(?:note|remember|move|postpone|reschedule|remind you|add|write (?:it|that|this) down|put|mark|make a note)\b`,
+  String.raw`^(?:duly )?noted\b`, String.raw`^(?:it['’]?s|it is|that['’]?s|consider it) (?:noted|done|added|saved)\b`,
 ].join("|"), "i");
 
 /** Schreibt das Modell als Antwort, es habe etwas notiert oder geändert? Im Gespräch gibt Alfred nur Auskunft, getan hat er dabei
  * nichts. Der Satz war also ein Auftrag: Er wird notiert, und erst dann sagt Alfred "Notiert". */
 export const behauptetTat = (antwort: string): boolean => GETAN.test(antwort.trim());
 
-export const MOMENT = "Einen Moment, ich sehe in deinen Unterlagen nach.";
-export const NETZ_MOMENT = "Einen Moment, ich sehe im Netz nach.";
-export const WETTER_MOMENT = "Einen Moment, ich sehe nach dem Wetter.";
+export const MOMENT = spr`Einen Moment, ich sehe in deinen Unterlagen nach.`;
+export const NETZ_MOMENT = spr`Einen Moment, ich sehe im Netz nach.`;
+export const WETTER_MOMENT = spr`Einen Moment, ich sehe nach dem Wetter.`;
 /** Sätze, mit denen Alfred nur Bescheid gibt, dass er nachsieht. Sie sind noch keine Antwort: Danach muss die Antwort noch kommen. */
 /** Muss Alfred den Tag erst noch aufschreiben, sagt er das gleich, statt stumm zu warten. Einmal brauchte das Modell dafür
  * 52 Sekunden (der KI-Rechner war belegt), das Gerät gab nach 30 auf und sagte „Das dauert noch einen Moment. Es steht gleich im Chat.“ */
-export const MORGEN_MOMENT = "Einen Moment, ich fasse deinen Tag zusammen.";
+export const MORGEN_MOMENT = spr`Einen Moment, ich fasse deinen Tag zusammen.`;
 export const WARTESAETZE = new Set([MOMENT, NETZ_MOMENT, WETTER_MOMENT, MORGEN_MOMENT]);
 /** Die Zeile mit den Quellen unter einer Antwort. Gesprochen wird sie nie. */
-export const QUELLEN_ZEILE = /\n\n<i>(Aus deinen Unterlagen|Aus dem Netz|Wetterdaten):[\s\S]*$/;
+export const QUELLEN_ZEILE = /\n\n<i>(Aus deinen Unterlagen|Aus dem Netz|Wetterdaten|From your documents|From the internet|Weather data):[\s\S]*$/;
 
 /** Braucht die Antwort Kims Unterlagen? Das Modell sagt es mit der absicht "nachsehen". Sagt es stattdessen gleich, es finde
  * nichts, hat es nur noch nicht nachsehen lassen. Eine bloße Mitteilung (`mitteilung`, nach dem Sinn entschieden) wird ohne Suche notiert. */
@@ -462,8 +478,12 @@ export const willNachsehen = (a: { absicht: string; antwort?: string }, mitteilu
   return a.absicht === "antwort" && NICHTS_GESAGT.test(text) && !KEIN_FALL_FUERS_SUCHEN.test(text) && !mitteilung;
 };
 // So klingt es, wenn das Modell über Kims Dinge nichts weiß, ohne nachsehen zu lassen
-const NICHTS_GESAGT = /\b(finde ich (dazu |darüber )?nichts|nichts (dazu|darüber|davon|bekannt|vermerkt|hinterlegt)|keine (aufgabe|angaben?|informationen?|unterlagen?|notiz(en)?|rechnung|eintr[aä]ge?)\b|wei[sß] ich (leider )?nicht|ist mir nicht bekannt|steht (dazu )?nichts)/i;
-const KEIN_FALL_FUERS_SUCHEN = /verbindung nach draußen|lese ich nicht mit|dazu gibt es noch keine aufgabe/i;
+const NICHTS_GESAGT = /\b(finde ich (dazu |darüber )?nichts|nichts (dazu|darüber|davon|bekannt|vermerkt|hinterlegt)|keine (aufgabe|angaben?|informationen?|unterlagen?|notiz(en)?|rechnung|eintr[aä]ge?)\b|wei[sß] ich (leider )?nicht|ist mir nicht bekannt|steht (dazu )?nichts)|\bI (?:can['’]?t|cannot|could(?:n['’]t| not)|do(?:n['’]t| not)) (?:find|see|have) (?:any\w*|information|details|a record)\b|\b(?:there(?:['’]s| is| are)|I (?:find|see|have|found)) (?:nothing|no (?:task|information|document|record|note|invoice|entry|entries|detail|mention)s?)\b|\bI do(?:n['’]t| not) know\b|\bnot known to me\b/i;
+const KEIN_FALL_FUERS_SUCHEN = /verbindung nach draußen|lese ich nicht mit|dazu gibt es noch keine aufgabe|connection to the outside|do(?:n['’]t| not) (?:have access to|read) (?:that|those|them)|no task for (?:that|it) yet/i;
+// „Dazu finde ich nichts.“: So soll das Modell es sagen, und auf Englisch sagt es dasselbe in seinen Worten
+const NICHTS_DAZU = /^(dazu finde ich nichts|I (?:can['’]?t|cannot|could(?:n['’]t| not)|do(?:n['’]t| not)) find (?:any\w*)|I (?:find|found) nothing)\b/i;
+/** Ist das die ganze Antwort, ohne dass noch etwas Hilfreiches folgt? */
+const nurNichts = (text: string): boolean => /^dazu finde ich nichts\.?$/i.test(text) || (/^I\b/.test(text) && NICHTS_DAZU.test(text) && /^[^.!?]{0,80}[.!?]?$/.test(text));
 
 /** Kim erzählt etwas ("Die Tonne kommt dienstags"), und das Modell antwortet, es finde dazu nichts: Vielleicht war der Satz eine
  * Mitteilung. Ob, entscheidet nicht der Code an einzelnen Wörtern, sondern das Modell am Sinn (`SINN_FRAGE`). Früher hat hier eine
@@ -471,12 +491,12 @@ const KEIN_FALL_FUERS_SUCHEN = /verbindung nach draußen|lese ich nicht mit|dazu
  * Mitteilung sein kann: nichts geantwortet oder „Dazu finde ich nichts“, mindestens vier Wörter, und keine Frage mit Fragezeichen (die ist
  * sicher keine Mitteilung, die Abkürzung spart die Rückfrage). */
 export const vielleichtMitteilung = (satz: string, antwort: string): boolean =>
-  (!antwort.trim() || /^dazu finde ich nichts\b/i.test(antwort.trim())) && satz.trim().split(/\s+/).length >= 4 && !/\?\s*$/.test(satz.trim());
+  (!antwort.trim() || NICHTS_DAZU.test(antwort.trim())) && satz.trim().split(/\s+/).length >= 4 && !/\?\s*$/.test(satz.trim());
 
 /** Nach dem Nachsehen nichts gefunden, und der Satz ist lang genug, um eine Aufgabe zu enthalten? Dann fragt Alfred nach dem Sinn,
  * anders als vor dem Suchen auch bei einem Fragezeichen am Ende: Eine Aufgabe mit angehängter Bitte endet oft so. */
 export const nachSucheNichts = (satz: string, antwort: string): boolean =>
-  (!antwort.trim() || /^dazu finde ich nichts\b/i.test(antwort.trim())) && satz.trim().split(/\s+/).length >= 6;
+  (!antwort.trim() || NICHTS_DAZU.test(antwort.trim())) && satz.trim().split(/\s+/).length >= 6;
 
 // Hängt an dieselbe Eingabe wie die erste Runde: Der Anfang ist dann schon gelesen, die Rückfrage kostet nur Bruchteile einer Sekunde
 const SINN_FRAGE = fest`RÜCKFRAGE: Diesmal schreibst du nur das Feld "sinn". Was meint Kim mit seinem letzten Satz? Entscheide nach dem Sinn, nicht nach einzelnen Wörtern.
@@ -570,9 +590,9 @@ export function satzweise(fertig: (satz: string) => void): (json: string) => voi
     const stand = !stumm && art?.zu && art.text === "antwort" ? feldBisher(json, "antwort") : null;
     if (!stand) return;
     const text = stand.text.replace(/\s*\[\d+\]/g, "");
-    if (!gesagt && "dazu finde ich nichts.".startsWith(text.trim().toLowerCase())) return;
+    if (!gesagt && spr`dazu finde ich nichts.`.startsWith(text.trim().toLowerCase())) return;
     // Fängt die Antwort mit "ich" an, könnte sie eine Tat behaupten ("Ich habe das notiert"): erst den ganzen Satz abwarten
-    const saetze = ganzeSaetze(text, stand.zu, !/\b(ich|notiert)\b/i.test(text.slice(0, 60)));
+    const saetze = ganzeSaetze(text, stand.zu, !/\b(ich|notiert|I|noted)\b/i.test(text.slice(0, 60)));
     if (!gesagt && saetze.length && behauptetTat(saetze[0])) { stumm = true; return; }
     while (gesagt < saetze.length) fertig(saetze[gesagt++]);
   };
@@ -585,15 +605,15 @@ async function vonDraussen(a: Roh, satz: string, satzFertig?: (satz: string) => 
     // Nennt Kim keinen Ort, gilt sein Wohnort aus den Einstellungen am Brett
     const name = String(a.ort ?? "").trim();
     const daheim = name ? null : await wohnort();
-    if (!name && !daheim) return { text: "Für welchen Ort? Sag ihn mir einfach dazu. Deinen Wohnort kannst du am Brett unter Einstellungen eintragen." };
+    if (!name && !daheim) return { text: spr`Für welchen Ort? Sag ihn mir einfach dazu. Deinen Wohnort kannst du am Brett unter Einstellungen eintragen.` };
     satzFertig?.(WETTER_MOMENT);
     try {
       const ort = daheim ?? await ortFinden(name);
-      if (!ort) return { text: `Einen Ort namens ${h(name)} finde ich nicht.` };
+      if (!ort) return { text: spr`Einen Ort namens ${h(name)} finde ich nicht.` };
       return { treffer: [], wetter: wetterBlock(ort, await wetterHolen(ort), heute()) };
     } catch (e) {
       log("Wetter:", (e as Error).message);
-      return { text: "Den Wetterdienst erreiche ich gerade nicht." };
+      return { text: spr`Den Wetterdienst erreiche ich gerade nicht.` };
     }
   }
   satzFertig?.(NETZ_MOMENT);
@@ -603,7 +623,7 @@ async function vonDraussen(a: Roh, satz: string, satzFertig?: (satz: string) => 
     return { treffer, wetter: "" };
   } catch (e) {
     log("Im Netz:", (e as Error).message);
-    return { text: "Ich komme gerade nicht ins Netz." };
+    return { text: spr`Ich komme gerade nicht ins Netz.` };
   }
 }
 
@@ -626,13 +646,13 @@ export async function morgenErzaehlen(satzFertig?: (satz: string) => void): Prom
   const text = bereinigt(String(r.antwort ?? "").trim(), l);
   if (text) await morgenSpeichern(l, text).catch(() => {});
   log(`Morgengespräch: neu formuliert in ${Date.now() - los} ms`);
-  return text || "Guten Morgen. Deinen Tag bekomme ich gerade nicht zusammen. Auf dem Bildschirm steht er aber schon.";
+  return text || spr`Guten Morgen. Deinen Tag bekomme ich gerade nicht zusammen. Auf dem Bildschirm steht er aber schon.`;
 }
 
 /** Das Original einer Aufgabe (Mail, Dokument, Notiz) als Fundstelle, mit seinem ersten Abschnitt. Den Rest legt mitZusammenhang dazu. */
 export async function originalStelle(eintrag: number): Promise<Fundstelle | null> {
   const r = (await db.query(
-    `SELECT e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE 'Europe/Berlin')::date AS datum,
+    `SELECT e.id AS eintrag, e.titel, e.absender, e.quelle, e.link, (e.datum AT TIME ZONE '${TZ}')::date AS datum,
             coalesce((SELECT a.text FROM abschnitt a WHERE a.eintrag_id = e.id ORDER BY a.nr LIMIT 1), left(e.text, 900)) AS text
      FROM eintrag e WHERE e.id = $1`, [eintrag])).rows[0];
   return r ? { nr: 0, eintrag: r.eintrag, titel: r.titel, absender: r.absender, quelle: r.quelle, datum: r.datum, link: r.link, text: r.text } : null;
@@ -686,7 +706,7 @@ export async function auskunft(satz: string, davor?: Wechsel | null, satzFertig?
       if (art.text === "abhaken") return true;
       if (art.text === "ruhe") return true;
       // In der ersten Runde heißt auch "Dazu finde ich nichts": erst nachsehen
-      return art.text === "nachsehen" || (erste && art.text === "antwort" && /^dazu finde ich nichts/i.test(feldBisher(json, "antwort")?.text.trim() ?? ""));
+      return art.text === "nachsehen" || (erste && art.text === "antwort" && NICHTS_DAZU.test(feldBisher(json, "antwort")?.text.trim() ?? ""));
     }, lesen);
     log(`Auskunft (${r.absicht}): sammeln ${sammeln} ms, Denker ${Date.now() - los} ms (laden ${messung.laden}, lesen ${messung.gelesen} Wortteile in ${messung.lesen}, ` +
       `schreiben ${messung.geschrieben} in ${messung.schreiben}), ${l.dinge.length} Dinge, ${stellen.length} Fundstellen, ${treffer.length} aus dem Netz${wetter ? ", Wetter" : ""}, ` +
@@ -774,7 +794,7 @@ export async function auskunft(satz: string, davor?: Wechsel | null, satzFertig?
       const liste = await kandidaten(tag, l.dinge.map(({ d }) => d.id));
       const w = await abhakRueckfrage(liste);
       if (w && w.tun !== "keins") return { art: "antwort", text: await abhakWunsch(w, liste, kanal), lernen: false };
-      if (!w && !vielleichtHaken) return { art: "antwort", text: "Das habe ich nicht ganz verstanden. Welche Aufgabe meinst du?", lernen: false };
+      if (!w && !vielleichtHaken) return { art: "antwort", text: spr`Das habe ich nicht ganz verstanden. Welche Aufgabe meinst du?`, lernen: false };
       // Es ging doch nicht um eine Aufgabe: Ist es nicht das Vergessen, dann etwas zum Festhalten
       if (a.absicht === "abhaken") a = { absicht: "auftrag", antwort: "" };
     }
@@ -784,7 +804,7 @@ export async function auskunft(satz: string, davor?: Wechsel | null, satzFertig?
     if (a.absicht === "lautstaerke") {
       const r = await richtung();
       const w = lautWunsch(r);
-      return { art: "antwort", text: w ? lautstaerkeStellen(w) : r.stimme === "anderes" ? "Lauter oder leiser stellen kann ich nur meine eigene Stimme." : "Lauter oder leiser?" };
+      return { art: "antwort", text: w ? lautstaerkeStellen(w) : r.stimme === "anderes" ? spr`Lauter oder leiser stellen kann ich nur meine eigene Stimme.` : spr`Lauter oder leiser?` };
     }
     // Timer und Wecker: Das Modell sagt, was gemeint ist. Die Zeit rechnet und speichert wecker.ts, klingeln tut das Gerät
     // Ist etwas gestellt, kann „Lösch …“ auch einen Timer meinen: Dann entscheidet die Rückfrage, ob es darum geht
@@ -792,19 +812,19 @@ export async function auskunft(satz: string, davor?: Wechsel | null, satzFertig?
     if (a.absicht === "wecker" || vielleichtWecker) {
       let w = await weckerRueckfrage(vielleichtWecker);
       if (w && vielleichtUhrzeit(w)) w = await dauerOderUhrzeit(w);
-      if (!(vielleichtWecker && (!w || w.tun === "keins"))) return { art: "antwort", text: w ? await weckerWunsch(w, kanal, satellitLage().da, erreichbar()) : "Das habe ich nicht ganz verstanden. Wann soll ich klingeln?" };
+      if (!(vielleichtWecker && (!w || w.tun === "keins"))) return { art: "antwort", text: w ? await weckerWunsch(w, kanal, satellitLage().da, erreichbar()) : spr`Das habe ich nicht ganz verstanden. Wann soll ich klingeln?` };
     }
     // Alles anhalten oder weiter: Das Modell sagt, was und bis wann. Den Zeitpunkt rechnet anhalten.ts. Eine Bitte an Alfred ist
     // nichts, was er über Kim wissen muss (lernen: false)
     if (a.absicht === "ruhe") {
       const w = await ruheRueckfrage();
-      return { art: "antwort", text: w ? await ruheWunsch(w, kanal || "seite") : "Das habe ich nicht ganz verstanden. Soll ich alles anhalten oder wieder weitermachen?", lernen: false };
+      return { art: "antwort", text: w ? await ruheWunsch(w, kanal || "seite") : spr`Das habe ich nicht ganz verstanden. Soll ich alles anhalten oder wieder weitermachen?`, lernen: false };
     }
     // Einkaufsliste: Das Modell sagt, was darauf soll oder ob Kim sie hören will. Schreiben und lesen tut einkauf.ts.
     // Was auf dem Einkaufszettel steht, ist nichts, was Alfred über Kim wissen muss (lernen: false)
     if (EINKAUF && a.absicht === "einkauf") {
       const w = await einkaufRueckfrage();
-      return { art: "antwort", text: w ? await einkaufWunsch(w) : "Das habe ich nicht ganz verstanden. Was soll auf die Einkaufsliste?", lernen: false };
+      return { art: "antwort", text: w ? await einkaufWunsch(w) : spr`Das habe ich nicht ganz verstanden. Was soll auf die Einkaufsliste?`, lernen: false };
     }
     if (NETZ && (a.absicht === "internet" || a.absicht === "wetter")) {
       const draussen = await vonDraussen(a, f, satzFertig);
@@ -848,24 +868,24 @@ export async function auskunft(satz: string, davor?: Wechsel | null, satzFertig?
   const notiz = String(a.notiz ?? "").trim().slice(0, 300), wunsch = String(a.vergiss ?? "").trim();
   // Füllt das Modell "vergiss" und nennt nichts zum Notieren, will Kim etwas loswerden, auch wenn es "auftrag" dazugeschrieben hat
   if (a.absicht === "vergessen" || (wunsch && !notiz && a.absicht !== "antwort")) {
-    const eben = /\beben\b/i.test(wunsch);
+    const eben = /\beben\b|\bjust (?:now|said)\b/i.test(wunsch);
     return { art: "vergessen", eben, ids: eben ? [] : await gemeint(`${f} ${wunsch}`) };
   }
   if (a.absicht === "auftrag" || behauptetTat(text) || mitteilung) return { art: "auftrag", notiz };
-  if (wetter) return { art: "antwort", text: text ? `${h(text)}\n\n<i>Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo.com</a></i>` : "Das Wetter bekomme ich gerade nicht zu fassen." };
+  if (wetter) return { art: "antwort", text: text ? spr`${h(text)}\n\n<i>Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo.com</a></i>` : spr`Das Wetter bekomme ich gerade nicht zu fassen.` };
   if (imNetz) {
-    if (!text) return { art: "antwort", text: "Im Netz finde ich dazu nichts Verlässliches." };
+    if (!text) return { art: "antwort", text: spr`Im Netz finde ich dazu nichts Verlässliches.` };
     // Hat Alfred nichts gefunden, steht auch keine Quelle darunter
-    if (/\bfinde ich\b[^.]*\b(nichts|keine)\b/i.test(text)) return { art: "antwort", text: h(text) };
+    if (/\bfinde ich\b[^.]*\b(nichts|keine)\b|\b(?:can['’]?t|cannot|could(?:n['’]t| not)|did(?:n['’]t| not)) find\b|\bfound (?:nothing|no)\b/i.test(text)) return { art: "antwort", text: h(text) };
     // Die Quelle unter der Antwort: die genannten Treffer, sonst die Seite, die die Antwort beim Namen nennt ("Laut sport.de …")
     const genannt = treffer.filter((x) => (a.belege ?? []).includes(x.nr));
     const imText = treffer.filter((x) => text.toLowerCase().includes(x.quelle.toLowerCase())).slice(0, 1);
     const quellen = (genannt.length ? genannt : imText.length ? imText : treffer.slice(0, 1)).map((x) => `<a href="${h(x.url)}">${h(x.quelle)}</a>`).join(", ");
-    return { art: "antwort", text: h(text) + (quellen ? `\n\n<i>Aus dem Netz: ${quellen}</i>` : "") };
+    return { art: "antwort", text: h(text) + (quellen ? spr`\n\n<i>Aus dem Netz: ${quellen}</i>` : "") };
   }
-  if (!text || /^dazu finde ich nichts\.?$/i.test(text)) return { art: "antwort", text: nichts(kal !== null) };
+  if (!text || nurNichts(text)) return { art: "antwort", text: nichts(kal !== null) };
   // Als Quelle zählt nur, was nicht ohnehin die Aufgabe selbst ist (eine Notiz, aus der Alfred die Aufgabe gemacht hat)
   const belege = stellen.filter((s) => (a.belege ?? []).includes(s.nr) && !l.dinge.some(({ d }) => d.eintrag_id === s.eintrag));
   const aus = belege.map((s) => (s.link ? `<a href="${h(s.link)}">${h(s.titel)}</a>` : h(s.titel))).join(", ");
-  return { art: "antwort", text: h(text) + (aus ? `\n\n<i>Aus deinen Unterlagen: ${aus}</i>` : "") };
+  return { art: "antwort", text: h(text) + (aus ? spr`\n\n<i>Aus deinen Unterlagen: ${aus}</i>` : "") };
 }

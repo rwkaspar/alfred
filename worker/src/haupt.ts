@@ -7,7 +7,7 @@ import { anstupsen } from "./anstupsen.ts";
 import { zurZeit } from "./zurzeit.ts";
 import { auftraegeLauf } from "./dauerauftrag.ts";
 import { verbindenLauf } from "./verbinden.ts";
-import { berlin, db, env, gelaufenSeit, heute, lauf, log, merkerLesen, uhrzeit, versuchtInMinuten } from "./grundlagen.ts";
+import { TZ, ortszeit, db, env, gelaufenSeit, heute, lauf, log, merkerLesen, uhrzeit, versuchtInMinuten, spr } from "./grundlagen.ts";
 import * as sprache from "./sprache.ts";
 import { vektorenNachholen } from "./einlesen.ts";
 import { konfig, mcpSchliessen, quelleBereit, werkzeuge } from "./mcp.ts";
@@ -84,7 +84,7 @@ async function runde() {
   // (sonst wird eine Mail von 06:30 erst mittags zur Aufgabe). Wer mit Alfred spricht, geht vor: Das Einsortieren wartet (vortritt in
   // auswerten.ts)
   const faellig = [...ZEITEN.auswerten].sort().filter((z) => z <= jetzt).at(-1);
-  const geplant = !!faellig && berlin(tag, faellig).getTime() > Date.now() - 3 * 3_600_000 && !(await gelaufenSeit("auswerten", berlin(tag, faellig)));
+  const geplant = !!faellig && ortszeit(tag, faellig).getTime() > Date.now() - 3 * 3_600_000 && !(await gelaufenSeit("auswerten", ortszeit(tag, faellig)));
   if ((geplant || await neuesDa()) && !(await versuchtInMinuten("auswerten", 15))) {
     const z = await lauf("auswerten", () => auswerten());
     // Danach arbeitet Alfred die obersten Dinge vor (Entwürfe, Nachsehen), damit schon alles bereitliegt: nach den festen Zeiten
@@ -101,7 +101,7 @@ async function runde() {
   // Was Kim eben gesagt hat, gleich vorarbeiten
   if (env("VORARBEIT", "aus") === "an" && !halt) {
     const fertig = await zurufeVorarbeiten().catch((e) => { log("Vorarbeit auf Zuruf:", (e as Error).message); return []; }).finally(mcpSchliessen);
-    for (const { titel, e } of fertig) await melden(`<b>Vorgearbeitet:</b> ${h(titel)}\n${h(e.bericht)}${e.fuer_nutzer ? `\n<i>Für dich:</i> ${h(e.fuer_nutzer)}` : ""}`);
+    for (const { titel, e } of fertig) await melden(`<b>Vorgearbeitet:</b> ${h(titel)}\n${h(e.bericht)}${e.fuer_nutzer ? spr`\n<i>Für dich:</i> ${h(e.fuer_nutzer)}` : ""}`);
   }
 
   // Angehalten: keine Morgennachricht und kein Rückblick. Das Brett füllt sich trotzdem, sobald es den neuen Tag zeigt (fokus.ts)
@@ -163,7 +163,7 @@ async function dringendesMelden(ids: number[], tag: string, jetzt: string) {
     const v = vor.get(d.id), frist = faelligText(d.faellig, tag, d);
     return `• ${h(d.titel)}${frist ? ` · ${frist}` : ""}${v?.stand === "vorbereitet" && v.bericht ? `\n  ${h(v.bericht)}` : ""}`;
   });
-  await melden(`<b>Neu und dringend</b>\n${zeilen.join("\n")}\n${dringend.every((d) => festeZeit(d, tag, jetzt)) ? "Auf dem Brett rückt es nach oben, je näher es kommt." : vorn.size ? "Ich habe es auf dem Brett nach vorn geholt." : "Auf dem Brett steht es bei „Heute dran“."}`);
+  await melden(`<b>${spr`Neu und dringend`}</b>\n${zeilen.join("\n")}\n${dringend.every((d) => festeZeit(d, tag, jetzt)) ? spr`Auf dem Brett rückt es nach oben, je näher es kommt.` : vorn.size ? spr`Ich habe es auf dem Brett nach vorn geholt.` : spr`Auf dem Brett steht es bei „Heute dran“.`}`);
 }
 
 /** Timer und Wecker, die am Gerät nicht klingeln konnten (es war nicht verbunden): Alfred schreibt sie über Telegram.
@@ -189,7 +189,7 @@ async function stand() {
   console.log(`Sprachgerät: ${geraet || "keines angebunden"}`);
   console.table(await q("SELECT quelle, count(*)::int AS eintraege, count(*) FILTER (WHERE vorfilter IS NOT NULL)::int AS vorgefiltert, count(*) FILTER (WHERE ausgewertet IS NOT NULL)::int AS ausgewertet FROM eintrag GROUP BY 1 ORDER BY 1"));
   console.table(await q("SELECT art, stand, count(*)::int AS anzahl FROM aufgabe GROUP BY 1,2 ORDER BY 1,2"));
-  console.table(await q("SELECT art, to_char(beginn AT TIME ZONE 'Europe/Berlin','DD.MM. HH24:MI') AS beginn, ok, zahlen::text, fehler FROM lauf ORDER BY id DESC LIMIT 8"));
+  console.table(await q(`SELECT art, to_char(beginn AT TIME ZONE '${TZ}','DD.MM. HH24:MI') AS beginn, ok, zahlen::text, fehler FROM lauf ORDER BY id DESC LIMIT 8`));
 }
 
 // Zuerst die Datenbank auf Stand bringen (datenbank.ts). Geht das nicht, startet Alfred nicht: Mit fehlenden Spalten ginge es nur schief

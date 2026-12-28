@@ -4,7 +4,7 @@
 // im Eingang ein Termin, auf den Kim sich vorbereiten muss, legt Alfred dazu eine zweite Aufgabe an. Will der Denker aus einer
 // Mail oder einem Dokument eine Aufgabe machen, fragt Alfred ihn noch einmal eng, ob sie auf die Liste gehört (sonst wird zu viel zur
 // Aufgabe, etwa die Meldung über eine neue Anmeldung).
-import { db, datumLang, heute, kalenderBlock, log, nutzerName, plusTage, fest, uhrzeit } from "./grundlagen.ts";
+import { TZ, db, datumLang, heute, kalenderBlock, log, nutzerName, plusTage, fest, uhrzeit, spr } from "./grundlagen.ts";
 import { denken, denkerAntwortet, entladen, MODELL, vortritt } from "./denker.ts";
 import { artVon, VORHER, VORHER_MIN, VORLAEUFE, type Wo } from "./rangfolge.ts";
 import { haushaltZeile } from "./vorstellung.ts";
@@ -319,7 +319,7 @@ export function frueherText(f: { faellig: string; zum_datum: string; erledigt: s
 async function frueher(e: Eintrag): Promise<{ text: string; nutzer: string | null }> {
   if (e.quelle !== "aufgaben" || !e.titel.trim()) return { text: "", nutzer: null };
   const r = (await db.query(
-    `SELECT to_char(a.faellig, 'YYYY-MM-DD') AS faellig, a.am_tag, a.vorziehbar, to_char(a.erledigt_am AT TIME ZONE 'Europe/Berlin', 'YYYY-MM-DD') AS erledigt,
+    `SELECT to_char(a.faellig, 'YYYY-MM-DD') AS faellig, a.am_tag, a.vorziehbar, to_char(a.erledigt_am AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS erledigt,
             EXISTS (SELECT 1 FROM korrektur k WHERE k.aufgabe_id = a.id AND k.was = 'zum_datum') AS vom_nutzer
      FROM aufgabe a JOIN eintrag x ON x.id = a.eintrag_id
      WHERE x.quelle = 'aufgaben' AND x.id <> $1 AND lower(btrim(x.titel)) = lower(btrim($2)) AND a.faellig IS NOT NULL
@@ -547,7 +547,7 @@ const VERSUCHE = 3;
 export function selbstAnsehen(e: Pick<Eintrag, "quelle" | "titel" | "text">): string {
   const eigen = (e.titel || e.text).replace(/\s+/g, " ").trim().slice(0, 200);
   if (EIGENE.has(e.quelle) && eigen) return eigen;
-  return e.quelle === "paperless" ? "Ein Dokument ansehen, das ich nicht einordnen konnte" : "Eine Mail ansehen, die ich nicht einordnen konnte";
+  return e.quelle === "paperless" ? spr`Ein Dokument ansehen, das ich nicht einordnen konnte` : spr`Eine Mail ansehen, die ich nicht einordnen konnte`;
 }
 
 /** Alfred gibt nie still auf: Was er nicht einordnen kann, legt er Kim hin. */

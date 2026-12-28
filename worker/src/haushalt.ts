@@ -6,7 +6,7 @@
 // unzuverlässig. Feste Spaltennamen oder Wörter gibt es nicht, das Modell liest die Kopfzeile mit.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { datumKurz, datumLang, db, env, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, fest, nutzerName } from "./grundlagen.ts";
+import { TZ, datumKurz, datumLang, db, env, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, fest, nutzerName, spr } from "./grundlagen.ts";
 import { belegt, denkenImHintergrund } from "./denker.ts";
 import { googleZugangAus } from "./mcp.ts";
 import { eintragSpeichern } from "./einlesen.ts";
@@ -33,10 +33,10 @@ async function holen(pfad: string): Promise<any> {
   const r = await fetch(`${API}/${pfad}`, { headers: { authorization: `Bearer ${await googleZugangAus(tokenPfad())}` }, signal: AbortSignal.timeout(20_000) });
   const text = await r.text();
   if (r.ok) return JSON.parse(text);
-  if (/SERVICE_DISABLED|has not been used in project|accessNotConfigured/i.test(text)) throw new Error("Im Google-Projekt ist die Google Sheets API noch aus.");
-  if (r.status === 403 && /insufficient|scope/i.test(text)) throw new Error("Alfred darf noch keine Tabellen lesen. Melde dich dafür einmal neu bei Google an (Karte „Aufgabenliste“).");
-  if (r.status === 403 || r.status === 404) throw new Error("An diese Tabelle kommt Alfred nicht heran. Ist sie mit deinem Google-Konto geteilt?");
-  throw new Error(`Google antwortet mit ${r.status}.`);
+  if (/SERVICE_DISABLED|has not been used in project|accessNotConfigured/i.test(text)) throw new Error(spr`Im Google-Projekt ist die Google Sheets API noch aus.`);
+  if (r.status === 403 && /insufficient|scope/i.test(text)) throw new Error(spr`Alfred darf noch keine Tabellen lesen. Melde dich dafür einmal neu bei Google an (Karte „Aufgabenliste“).`);
+  if (r.status === 403 || r.status === 404) throw new Error(spr`An diese Tabelle kommt Alfred nicht heran. Ist sie mit deinem Google-Konto geteilt?`);
+  throw new Error(spr`Google antwortet mit ${r.status}.`);
 }
 
 export type Tabelle = { titel: string; kopf: string[]; zeilen: string[][] };
@@ -185,14 +185,14 @@ export function planen(pflichten: Pflicht[], bisher: Map<string, Bisher>, tag: s
       if (b.letzte && b.letzte >= mo) continue;
       const soll = plusTage(mo, wann >= 0 ? wann : 4), faellig = soll < tag ? tag : soll;
       neu.push(eintrag(p, `${p.schluessel}:${mo}`, faellig,
-        `Diese Woche bist du laut eurer Haushaltsaufteilung dran${v.wer_sonst ? `, nächste Woche ${v.wer_sonst}` : ""}.`, wann >= 0));
+        spr`Diese Woche bist du laut eurer Haushaltsaufteilung dran${v.wer_sonst ? spr`, nächste Woche ${v.wer_sonst}` : ""}.`, wann >= 0));
       continue;
     }
     if (b.letzte && tageZwischen(b.letzte, tag) < abstand) continue;
     const amTag = wann >= 0 && abstand <= 7;
     const faellig = amTag ? naechster(wann, tag) : plusTage(tag, frist(abstand));
     neu.push(eintrag(p, `${p.schluessel}:${tag}`, faellig,
-      `In eurer Haushaltsaufteilung liegt das bei dir (${kurzRhythmus(v)})${b.letzte ? `, zuletzt am ${datumKurz(b.letzte)}` : ""}.`, true));
+      spr`In eurer Haushaltsaufteilung liegt das bei dir (${kurzRhythmus(v)})${b.letzte ? spr`, zuletzt am ${datumKurz(b.letzte)}` : ""}.`, true));
   }
   return { neu, ablegen: [...new Set(ablegen)] };
 }
@@ -297,7 +297,7 @@ export async function haushaltLauf(): Promise<Record<string, number>> {
   // Was Alfred schon aufs Brett gelegt hat, je Zeile
   const bisher = new Map<string, Bisher>();
   for (const r of (await db.query(
-    `SELECT e.quelle_id, a.id, a.stand, ((coalesce(a.erledigt_am, a.geaendert)) AT TIME ZONE 'Europe/Berlin')::date::text AS am
+    `SELECT e.quelle_id, a.id, a.stand, ((coalesce(a.erledigt_am, a.geaendert)) AT TIME ZONE '${TZ}')::date::text AS am
      FROM aufgabe a JOIN eintrag e ON e.id = a.eintrag_id WHERE e.quelle = 'haushalt' AND e.quelle_id <> 'tabelle'`)).rows) {
     const [s, seit] = String(r.quelle_id).split(":");
     const b = bisher.get(s) ?? { letzte: null, offen: [] };

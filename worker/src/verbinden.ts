@@ -2,7 +2,7 @@
 // sie ein Mensch, hier zieht sie Alfred: Zu jedem neuen Eingang sucht der Code, was dazugehören könnte, und das Modell entscheidet, was
 // wirklich zur selben Sache gehört, und nennt die Sache beim Namen. Zu pflegen ist nichts. Gelesen wird die Linie bei jeder Suche
 // (`verwandt` in fragen.ts).
-import { db, fest, log } from "./grundlagen.ts";
+import { TZ, db, fest, log } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
 
 /** So weit weg darf ein Kandidat höchstens liegen. Weiter als bei `verwandt` (0,40): Hier entscheidet danach noch das Modell. */
@@ -50,7 +50,7 @@ export async function kandidaten(id: number): Promise<Zeile[]> {
   for (let i = 0; i < 6; i++) for (const x of [aehnlich[i], selten[i]]) if (x && !ids.includes(x) && ids.length < HOECHSTENS) ids.push(x);
   if (!ids.length) return [];
   const r = await db.query(
-    `SELECT id, titel, absender, quelle, to_char(datum AT TIME ZONE 'Europe/Berlin', 'YYYY-MM-DD') AS datum, left(text, 500) AS text FROM eintrag
+    `SELECT id, titel, absender, quelle, to_char(datum AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS datum, left(text, 500) AS text FROM eintrag
      WHERE id = ANY($1::int[]) AND vorfilter IS DISTINCT FROM 'werbung'
      -- von einer Aufgabe, die sich wiederholt, nur die neueste
      AND NOT EXISTS (SELECT 1 FROM eintrag k WHERE k.quelle = eintrag.quelle AND lower(k.titel) = lower(eintrag.titel) AND k.absender = '' AND eintrag.absender = '' AND (k.datum, k.id) > (eintrag.datum, eintrag.id))
@@ -85,7 +85,7 @@ const zeile = (z: Zeile, laenge: number) => `${z.titel}${z.absender ? ` (von ${z
 
 /** Einen Eingang mit dem verbinden, was dazugehört. Gibt zurück, wie viele Linien neu sind. */
 export async function verbinden(id: number): Promise<number> {
-  const e = (await db.query(`SELECT id, titel, absender, quelle, to_char(datum AT TIME ZONE 'Europe/Berlin', 'YYYY-MM-DD') AS datum, left(text, 1500) AS text FROM eintrag WHERE id = $1`, [id])).rows[0] as Zeile | undefined;
+  const e = (await db.query(`SELECT id, titel, absender, quelle, to_char(datum AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS datum, left(text, 1500) AS text FROM eintrag WHERE id = $1`, [id])).rows[0] as Zeile | undefined;
   if (!e) return 0;
   const kopien = await kopienVon(id), veraltet = kopien.some((x) => x.neuer);
   const k = veraltet ? [] : await kandidaten(id);

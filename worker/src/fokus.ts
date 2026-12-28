@@ -5,9 +5,9 @@
 // Matrix). Und was zu einer festen Uhrzeit anfängt, rückt nach oben, je näher es kommt (verabredet.ts): Der nächste Termin steht
 // immer links bei den dreien, erst darunter, in der letzten Stunde ganz oben. Er nimmt keinem der drei den Platz.
 import { imPostfach } from "./vorarbeit.ts";
-import { berlin, db, datumKurz, datumLang, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, uhrzeit, nutzerName } from "./grundlagen.ts";
+import { ortszeit, db, datumKurz, datumLang, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, uhrzeit, nutzerName, spr } from "./grundlagen.ts";
 import { konfig } from "./mcp.ts";
-import { termineVon, type Terminzeile } from "./quellen.ts";
+import { istAusfall, termineVon, type Terminzeile } from "./quellen.ts";
 import { dreiDinge, feld, festeZeit, punkte, sortiert, vorbei, VORHER_MIN } from "./rangfolge.ts";
 import { aufgabeAendern, dauerText, dingeDesPlans, dingeMit, faelligText, hakenZurueck, abgehakteZeiten, offene, termineMit, uhrKurz, type Ding } from "./tagesplan.ts";
 import { PUFFER, termineHeute, wegBekannt } from "./losgehen.ts";
@@ -35,7 +35,7 @@ const DREI = 3;
 const fristKurz = (f: string | null, tag: string) => {
   if (!f) return "";
   const t = tageZwischen(tag, f);
-  return t < 0 ? "überfällig" : t === 0 ? "heute" : t === 1 ? "morgen" : datumKurz(f);
+  return t < 0 ? spr`überfällig` : t === 0 ? spr`heute` : t === 1 ? spr`morgen` : datumKurz(f);
 };
 const IM_FELD = 5;                // so viele Dinge zeigt ein Feld der Matrix, der Rest steht dort als Zahl
 
@@ -99,7 +99,7 @@ export async function dringendNachVorn(ids: number[], alsNeu = true): Promise<nu
   return [...fest, ...eingereiht];
 }
 
-const gestoert = (termine: string[] | null) => !!termine?.some((t) => t.includes("nicht erreichbar"));
+const gestoert = (termine: string[] | null) => !!termine?.some(istAusfall);
 
 /** Der Tag, der auf dem Brett steht. Es wechselt mit der Morgennachricht, nicht um Mitternacht. */
 const brettTag = () => (uhrzeit() >= konfig().zeiten.tagesplan ? heute() : plusTage(heute(), -1));
@@ -148,7 +148,7 @@ export async function kalenderNachziehen(jetzt = new Date()): Promise<void> {
 export function terminKarten(aufgaben: Ding[], kalender: Terminzeile[], u: Urteile, weg: (ort: string | undefined) => number | null, tag: string, jetzt: number, fertig: string[] = []): (Fest & { platz: number })[] {
   const MIN = 60_000;
   const ausAufgabe = (d: Ding): Fest => {
-    const beginn = berlin(tag, d.um!).getTime(), vorher = d.vorher_min ?? 0;
+    const beginn = ortszeit(tag, d.um!).getTime(), vorher = d.vorher_min ?? 0;
     // Muss er vorher los, zählt das Losgehen; 15 Minuten heißen nur: vorher erinnern (WARTET_MIN)
     return { id: d.id, titel: d.titel, um: uhrKurz(d.um!), beginn, ab: beginn - (vorher > 15 ? vorher : 0) * MIN, bis: beginn + STEHT_MIN * MIN, link: d.link };
   };
@@ -158,10 +158,10 @@ export function terminKarten(aufgaben: Ding[], kalender: Terminzeile[], u: Urtei
     const ab = beginn - (minuten !== null ? minuten + PUFFER : u[kennung(t)] && mussHin(t, u, false, jetzt) ? VORHER_MIN : 0) * MIN;
     // Am Display liest auch Besuch mit: Den Titel gibt es groß nur, wenn das Modell ihn ausdrücklich für unbedenklich hält
     const offen = u[kennung(t)]?.offen === true;
-    return { id: null, titel: offen ? t.titel ?? "Termin" : ruf ? "Gespräch" : "Termin", um: uhrKurz(uhrzeit(new Date(beginn))), beginn, ab, bis: Math.max(beginn + 5 * MIN, Math.min(ende, beginn + STEHT_MIN * MIN)),
+    return { id: null, titel: offen ? t.titel ?? spr`Termin` : ruf ? spr`Gespräch` : spr`Termin`, um: uhrKurz(uhrzeit(new Date(beginn))), beginn, ab, bis: Math.max(beginn + 5 * MIN, Math.min(ende, beginn + STEHT_MIN * MIN)),
       ...(offen ? {} : { verdeckt: true as const }), ...(minuten === null ? {} : { los: uhrKurz(uhrzeit(new Date(ab))) }), ...(offen && ortText(t) && !ruf ? { ort: ortText(t).split(",")[0].trim().slice(0, 60) } : {}) };
   };
-  const feste = festeHeute(aufgaben.map(ausAufgabe), kalender.filter((t) => t.beginn).map(ausTermin), jetzt, fertig.map((um) => berlin(tag, um).getTime()));
+  const feste = festeHeute(aufgaben.map(ausAufgabe), kalender.filter((t) => t.beginn).map(ausTermin), jetzt, fertig.map((um) => ortszeit(tag, um).getTime()));
   return karten(feste, jetzt).map((f) => ({ ...f, platz: platz(f, jetzt) }));
 }
 
@@ -186,7 +186,7 @@ export async function blattFuellen(tag: string, frisch = false): Promise<Blatt> 
 
 async function blattLesen(): Promise<Blatt> {
   const blatt = await merkerLesen<Blatt>("fokus");
-  if (!blatt) throw new Hinweis("Das Brett ist noch leer.");
+  if (!blatt) throw new Hinweis(spr`Das Brett ist noch leer.`);
   return blatt;
 }
 const aufDemBlatt = (blatt: Blatt, id: number) => Number.isInteger(id) && [...blatt.dinge, ...(blatt.fest ?? []), ...(blatt.geschafft ?? []), ...(blatt.weitere ?? [])].includes(id);
@@ -271,7 +271,7 @@ export async function stand(): Promise<{ stand: string }> {
 export async function haken(rohId: unknown, erledigt: unknown) {
   const id = Number(rohId);
   const blatt = await merkerLesen<Blatt>("fokus");
-  if (!blatt || !aufDemBlatt(blatt, id)) throw new Hinweis("Das steht nicht auf dem Brett.");
+  if (!blatt || !aufDemBlatt(blatt, id)) throw new Hinweis(spr`Das steht nicht auf dem Brett.`);
   const stand = (await dingeMit([id]))[0]?.stand;
   if (erledigt === false) await hakenZurueck(id, "fokus");
   else if (stand === "offen") await aufgabeAendern(id, "erledigt", "fokus");   // schon abgehakt (z. B. in Telegram): nichts doppelt
@@ -287,9 +287,9 @@ export async function jetztDran(rohId: unknown) {
     return brett();
   }
   const id = Number(rohId);
-  if (!Number.isInteger(id) || !blatt.dinge.includes(id)) throw new Hinweis("Das steht nicht unter den dreien.");
+  if (!Number.isInteger(id) || !blatt.dinge.includes(id)) throw new Hinweis(spr`Das steht nicht unter den dreien.`);
   const d = (await dingeMit([id]))[0];
-  if (!d || d.stand !== "offen" || (d.verschoben_auf && d.verschoben_auf > blatt.tag)) throw new Hinweis("Das ist nicht mehr offen.");
+  if (!d || d.stand !== "offen" || (d.verschoben_auf && d.verschoben_auf > blatt.tag)) throw new Hinweis(spr`Das ist nicht mehr offen.`);
   await merkerSetzen("fokus", { ...blatt, jetzt: blatt.jetzt?.id === id ? null : { id, seit: Date.now() } });
   return brett();
 }
@@ -297,7 +297,7 @@ export async function jetztDran(rohId: unknown) {
 /** Einen Gedanken parken: Er geht an Alfred und taucht hier nicht auf. Einsortiert wird er beim nächsten Lauf. */
 export async function parken(roh: unknown) {
   const text = String(roh ?? "").trim().slice(0, 2000);
-  if (!text) throw new Hinweis("Da steht noch nichts.");
+  if (!text) throw new Hinweis(spr`Da steht noch nichts.`);
   await eintragSpeichern({ quelle: "notiz", quelle_id: `brett-${Date.now()}`, titel: text.split("\n")[0].slice(0, 120), absender: nutzerName(), datum: new Date(), text });
   return { ok: true };
 }

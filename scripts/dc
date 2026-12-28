@@ -16,4 +16,6 @@ fassung() {
 }
 export ALFRED_FASSUNG="${ALFRED_FASSUNG:-$(fassung .)}"
 export BRUECKE_FASSUNG="${BRUECKE_FASSUNG:-$(fassung satellit)}"
+# Gehör und Stimme laden beim Start das Modell für Alfreds Sprache. Wer selbst etwas eingetragen hat (SPRACHE_SPRACHE, STIMME), behält es
+if grep -q '^ALFRED_SPRACHE=en' "$HOME/.config/alfred/env" 2>/dev/null; then export OHR_SPRACHE=en STIMME_VORGABE=en_GB-alan-medium; fi
 exec docker compose --env-file "$HOME/.config/alfred/env" "$@"

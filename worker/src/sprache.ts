@@ -2,13 +2,17 @@
 // neben Alfred (compose.yaml, Profil "sprache"). Alfred redet mit ihnen über das Wyoming-Protokoll (TCP, ohne Tür nach außen).
 // Fehlen die Dienste, bleibt Alfred stumm und taub. Alles andere läuft weiter.
 import { connect } from "node:net";
-import { env, log, merkerLesen, merkerSetzen, mitName } from "./grundlagen.ts";
+import { englisch, env, log, merkerLesen, merkerSetzen, mitName, spr } from "./grundlagen.ts";
 import { Hinweis } from "./einrichten.ts";
 import { geist } from "./sprechweise.ts";
 
 const OHR = () => env("OHR_ADRESSE", "ohr:10300");
 const STIMME = () => env("STIMME_ADRESSE", "stimme:10200");
-const SPRACHE = () => env("SPRACHE_SPRACHE", "de");
+/** Die Sprache zum Hören und Sprechen: Alfreds Sprache, außer jemand hat SPRACHE_SPRACHE gesetzt. */
+const SPRACHE = () => env("SPRACHE_SPRACHE") || (englisch() ? "en" : "de");
+const passt = (stimme: string) => stimme.toLowerCase().startsWith(SPRACHE().toLowerCase());
+/** Womit Alfred spricht, solange niemand eine Stimme gewählt hat. */
+const VORGABE_STIMME = () => (passt(env("STIMME")) ? env("STIMME") : englisch() ? "en_GB-alan-medium" : "de_DE-thorsten-high");
 
 type Ereignis = { type: string; data: Record<string, unknown>; payload: Buffer };
 
@@ -89,7 +93,7 @@ export function wav(t: Ton): Buffer {
 
 /** Eine WAV-Datei lesen (nur 16 Bit PCM, wie sie die Chat-Seite schickt). */
 export function wavLesen(datei: Buffer): Ton {
-  if (datei.length < 44 || datei.toString("latin1", 0, 4) !== "RIFF" || datei.toString("latin1", 8, 12) !== "WAVE") throw new Hinweis("Das ist keine Tonaufnahme, die ich lesen kann.");
+  if (datei.length < 44 || datei.toString("latin1", 0, 4) !== "RIFF" || datei.toString("latin1", 8, 12) !== "WAVE") throw new Hinweis(spr`Das ist keine Tonaufnahme, die ich lesen kann.`);
   let rate = 0, kanaele = 0, bits = 0, art = 0, pcm: Buffer | null = null;
   for (let ort = 12; ort + 8 <= datei.length;) {
     const name = datei.toString("latin1", ort, ort + 4), laenge = datei.readUInt32LE(ort + 4);
@@ -98,7 +102,7 @@ export function wavLesen(datei: Buffer): Ton {
     if (name === "data") pcm = inhalt;
     ort += 8 + laenge + (laenge % 2);
   }
-  if (!pcm || art !== 1 || bits !== 16 || !rate || kanaele < 1 || kanaele > 2) throw new Hinweis("Das ist keine Tonaufnahme, die ich lesen kann.");
+  if (!pcm || art !== 1 || bits !== 16 || !rate || kanaele < 1 || kanaele > 2) throw new Hinweis(spr`Das ist keine Tonaufnahme, die ich lesen kann.`);
   return { pcm: pcm.subarray(0, pcm.length - (pcm.length % (kanaele * 2))), rate, kanaele };
 }
 
@@ -136,7 +140,7 @@ export async function oggOpus(datei: Buffer): Promise<Buffer> {
   await leser.ready;
   try {
     const { channelData, sampleRate } = await leser.decodeFile(new Uint8Array(datei));
-    if (!channelData.length || !channelData[0].length) throw new Hinweis("In der Sprachnachricht ist kein Ton.");
+    if (!channelData.length || !channelData[0].length) throw new Hinweis(spr`In der Sprachnachricht ist kein Ton.`);
     let mono = channelData[0];
     if (channelData.length > 1) {
       mono = new Float32Array(channelData[0].length);
@@ -154,23 +158,24 @@ const HOECHSTENS = 120;   // Sekunden Ton am Stück
 export async function hoeren(pcm: Buffer): Promise<string> {
   const sekunden = pcm.length / 32000;
   if (sekunden < 0.3) return "";
-  if (sekunden > HOECHSTENS) throw new Hinweis(`Das ist zu lang. Ich höre höchstens ${HOECHSTENS / 60} Minuten am Stück zu.`);
+  if (sekunden > HOECHSTENS) throw new Hinweis(spr`Das ist zu lang. Ich höre höchstens ${HOECHSTENS / 60} Minuten am Stück zu.`);
   const format = { rate: 16000, width: 2, channels: 1 };
   const pakete = [paket("transcribe", { language: SPRACHE() }), paket("audio-start", format)];
   for (let i = 0; i < pcm.length; i += 16000) pakete.push(paket("audio-chunk", format, pcm.subarray(i, i + 16000)));
   pakete.push(paket("audio-stop"));
   const alle = await wyoming(OHR(), pakete, (e) => e.type === "transcript", 60 + sekunden * 4)
-    .catch((e) => { log("Spracherkennung:", (e as Error).message); throw new Hinweis("Die Spracherkennung antwortet gerade nicht."); });
+    .catch((e) => { log("Spracherkennung:", (e as Error).message); throw new Hinweis(spr`Die Spracherkennung antwortet gerade nicht.`); });
   const text = String(alle.at(-1)?.data.text ?? "").replace(/\s+/g, " ").trim();
   return geist(text) ? "" : text;
 }
 
 let stimmeMerk: { um: number; name: string } | null = null;
-/** Welche Stimme Alfred spricht: die auf der Einrichtungsseite gewählte, sonst die aus der Konfiguration (STIMME). */
+/** Welche Stimme Alfred spricht: die auf der Einrichtungsseite gewählte, sonst die aus der Konfiguration (STIMME), sonst die Vorgabe. Eine
+ * gewählte in einer anderen Sprache gilt nicht mehr, wenn die Sprache gewechselt hat. */
 async function stimmeName(): Promise<string> {
   if (!stimmeMerk || Date.now() - stimmeMerk.um > 60_000) {
     const gewaehlt = await merkerLesen<string>("stimme").catch(() => null);
-    stimmeMerk = { um: Date.now(), name: gewaehlt || env("STIMME", "") };
+    stimmeMerk = { um: Date.now(), name: gewaehlt && passt(gewaehlt) ? gewaehlt : VORGABE_STIMME() };
   }
   return stimmeMerk.name;
 }
@@ -178,13 +183,13 @@ async function stimmeName(): Promise<string> {
 /** Text in Ton, mit Alfreds Stimme (oder zum Anhören mit einer anderen). */
 export async function sprechen(text: string, stimme?: string): Promise<Ton> {
   const satz = mitName(text.trim());
-  if (!satz) throw new Hinweis("Da ist nichts zu sagen.");
+  if (!satz) throw new Hinweis(spr`Da ist nichts zu sagen.`);
   const name = stimme || (await stimmeName());
   const alle = await wyoming(STIMME(), [paket("synthesize", { text: satz.slice(0, 1500), ...(name ? { voice: { name } } : {}) })], (e) => e.type === "audio-stop", 90)
-    .catch((e) => { log("Stimme:", (e as Error).message); throw new Hinweis("Die Stimme antwortet gerade nicht."); });
+    .catch((e) => { log("Stimme:", (e as Error).message); throw new Hinweis(spr`Die Stimme antwortet gerade nicht.`); });
   const start = alle.find((e) => e.type === "audio-start");
   const pcm = Buffer.concat(alle.filter((e) => e.type === "audio-chunk").map((e) => e.payload));
-  if (!start || !pcm.length || Number(start.data.width) !== 2) throw new Error("Die Stimme hat keinen brauchbaren Ton geliefert.");
+  if (!start || !pcm.length || Number(start.data.width) !== 2) throw new Error(spr`Die Stimme hat keinen brauchbaren Ton geliefert.`);
   return { pcm, rate: Number(start.data.rate), kanaele: Number(start.data.channels) };
 }
 
@@ -217,8 +222,8 @@ export async function lage(frisch = false) {
 export async function stimmeSetzen(roh: unknown) {
   const name = String(roh ?? "").trim();
   const l = await lage(true);
-  if (!l.sprechen) throw new Hinweis("Die Stimme antwortet gerade nicht.");
-  if (!l.stimmen.includes(name)) throw new Hinweis("Diese Stimme kennt Alfred nicht.");
+  if (!l.sprechen) throw new Hinweis(spr`Die Stimme antwortet gerade nicht.`);
+  if (!l.stimmen.includes(name)) throw new Hinweis(spr`Diese Stimme kennt Alfred nicht.`);
   await merkerSetzen("stimme", name);
   stimmeMerk = null;
   lageMerk = null;

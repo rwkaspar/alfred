@@ -13,18 +13,18 @@
 //
 // Alfred und der Baumeister reden nur über die Tabelle `bauwunsch`: Alfred trägt ein, was Kim drückt, der Baumeister trägt ein, was dabei
 // herauskam, und Alfred sagt es Kim (bauMelden). So braucht der Baumeister keinen Zugang zu Telegram.
-import { abstand, db, fest, log, merkerLesen, vektoren } from "./grundlagen.ts";
+import { abstand, db, fest, log, merkerLesen, vektoren, spr } from "./grundlagen.ts";
 import { denken } from "./denker.ts";
 import { chatId, erreichbar, h, senden, telegramBereit, type Taste } from "./telegram.ts";
 import { merken } from "./verlauf.ts";
 
 /** Die Grenzen, die Alfred nie selbst ändert, in Kims Worten. Die Schlüssel sind die Wörter der Auswahl in der Rückfrage. */
 export const GRENZEN = {
-  bezahlen: "Geld ausgeben",
-  loeschen: "etwas löschen",
-  zusagen: "für dich etwas zusagen",
-  senden: "von selbst an andere Menschen schreiben",
-  weitergeben: "deine Daten nach draußen geben",
+  bezahlen: spr`Geld ausgeben`,
+  loeschen: spr`etwas löschen`,
+  zusagen: spr`für dich etwas zusagen`,
+  senden: spr`von selbst an andere Menschen schreiben`,
+  weitergeben: spr`deine Daten nach draußen geben`,
 } as const;
 export type Grenze = keyof typeof GRENZEN;
 const istGrenze = (x: unknown): x is Grenze => typeof x === "string" && Object.hasOwn(GRENZEN, x);
@@ -71,11 +71,11 @@ export async function baumeisterDa(jetzt = Date.now()): Promise<boolean> {
 /** Was Alfred sagt, wenn ihm etwas fehlt. Kurz und ohne Begründung. Läuft ein Baumeister, wird gleich gebaut, ohne
  * Knopf: Hinaus an Claude gehen nur dieser Satz ohne Kims Daten und Alfreds Code. In Betrieb geht es weiter erst mit Kims „Einspielen“. */
 export function lerntText(bauen: boolean): string {
-  return bauen ? "Dafür fehlt mir noch eine Fähigkeit. Ich baue sie mir gerade, das dauert ein paar Minuten. Ich sag dir Bescheid."
-    : "Dafür fehlt mir noch eine Fähigkeit. Ich habe sie mir vorgemerkt.";
+  return bauen ? spr`Dafür fehlt mir noch eine Fähigkeit. Ich baue sie mir gerade, das dauert ein paar Minuten. Ich sag dir Bescheid.`
+    : spr`Dafür fehlt mir noch eine Fähigkeit. Ich habe sie mir vorgemerkt.`;
 }
 
-export const grenzeText = (g: Grenze) => `Das mache ich nicht, dafür müsste ich ${GRENZEN[g]}. Das bleibt bei dir.`;
+export const grenzeText = (g: Grenze) => spr`Das mache ich nicht, dafür müsste ich ${GRENZEN[g]}. Das bleibt bei dir.`;
 
 type Zeile = { id: number; text: string; stand: string; grund: string };
 
@@ -96,11 +96,11 @@ async function gleicherWunsch(text: string): Promise<Zeile | null> {
 /** Was Alfred sagt, wenn es den Wunsch schon gibt und er gerade nicht angeboten wird. */
 export function schonDa(z: Zeile): string | null {
   switch (z.stand) {
-    case "bauen": case "baut": return "Das lerne ich gerade. Ich melde mich, sobald es fertig ist.";
-    case "fertig": return "Das habe ich schon gebaut. Es wartet auf dein „Einspielen“.";
-    case "einspielen": return "Das spiele ich gerade ein.";
-    case "zuruecknehmen": return "Das nehme ich gerade zurück, wie du wolltest.";
-    case "geht_nicht": return "Das kann ich mir nicht allein beibringen, das baut Claude mit dir.";
+    case "bauen": case "baut": return spr`Das lerne ich gerade. Ich melde mich, sobald es fertig ist.`;
+    case "fertig": return spr`Das habe ich schon gebaut. Es wartet auf dein „Einspielen“.`;
+    case "einspielen": return spr`Das spiele ich gerade ein.`;
+    case "zuruecknehmen": return spr`Das nehme ich gerade zurück, wie du wolltest.`;
+    case "geht_nicht": return spr`Das kann ich mir nicht allein beibringen, das baut Claude mit dir.`;
     default: return null;
   }
 }
@@ -113,7 +113,7 @@ const vomGeraet = (kanal: string) => kanal === "geraet" || kanal === "sprache";
  * einmal je Satz (`zweites`): Ruft das Modell danach wieder nach der Fähigkeit, gilt sein Wort. */
 export async function bauwunsch(faehigkeit: string, satz: string, kanal: string, davor = "", zweites = false): Promise<{ text: string; tasten?: Taste[][]; sofort?: boolean }> {
   const roh = satzForm(faehigkeit);
-  if (!roh) return { text: "Das kann ich noch nicht." };
+  if (!roh) return { text: spr`Das kann ich noch nicht.` };
   let text = roh, grenze: Grenze | null = null;
   try {
     if (!zweites) {
@@ -144,21 +144,21 @@ export async function bauwunsch(faehigkeit: string, satz: string, kanal: string,
 /** Eine Nachricht an Kim: in Telegram, sonst auf der Chat-Seite. Gibt zurück, wo sie steht. */
 async function zustellen(text: string, tasten?: Taste[][]): Promise<string> {
   if (erreichbar()) {
-    try { await senden(text, tasten); return telegramBereit() && chatId() ? "in Telegram" : "in der App"; } catch (e) { log("Selbstbau, Telegram:", (e as Error).message); }
+    try { await senden(text, tasten); return telegramBereit() && chatId() ? spr`in Telegram` : spr`in der App`; } catch (e) { log("Selbstbau, Telegram:", (e as Error).message); }
   }
   await merken("alfred", text, tasten, "seite", false);
-  return "auf die Chat-Seite";
+  return spr`auf die Chat-Seite`;
 }
 
 // ── Kims Tasten ──
 
 const TASTEN: Record<string, { von: string[]; nach: string; quittung: string; baumeister: boolean }> = {
   b: { von: ["angeboten", "nein", "gescheitert", "verworfen", "zurueckgenommen"], nach: "bauen", baumeister: true,
-    quittung: "Ich baue es noch einmal 🔧 Ich melde mich." },
-  bx: { von: ["angeboten"], nach: "nein", baumeister: false, quittung: "Gut, dann nicht." },
-  be: { von: ["fertig"], nach: "einspielen", baumeister: true, quittung: "Spiele es ein ▶️ Ich bin gleich etwa eine Minute weg und melde mich danach." },
-  bv: { von: ["fertig"], nach: "verworfen", baumeister: false, quittung: "Verworfen. Es bleibt alles, wie es war." },
-  bz: { von: ["eingespielt"], nach: "zuruecknehmen", baumeister: true, quittung: "Nehme es zurück ↩️ Ich melde mich gleich." },
+    quittung: spr`Ich baue es noch einmal 🔧 Ich melde mich.` },
+  bx: { von: ["angeboten"], nach: "nein", baumeister: false, quittung: spr`Gut, dann nicht.` },
+  be: { von: ["fertig"], nach: "einspielen", baumeister: true, quittung: spr`Spiele es ein ▶️ Ich bin gleich etwa eine Minute weg und melde mich danach.` },
+  bv: { von: ["fertig"], nach: "verworfen", baumeister: false, quittung: spr`Verworfen. Es bleibt alles, wie es war.` },
+  bz: { von: ["eingespielt"], nach: "zuruecknehmen", baumeister: true, quittung: spr`Nehme es zurück ↩️ Ich melde mich gleich.` },
 };
 export const istBauTaste = (kuerzel: string) => Object.hasOwn(TASTEN, kuerzel);
 
@@ -166,12 +166,12 @@ export const istBauTaste = (kuerzel: string) => Object.hasOwn(TASTEN, kuerzel);
 export async function bauTaste(kuerzel: string, id: number): Promise<{ ok: boolean; quittung: string } | null> {
   const t = TASTEN[kuerzel];
   if (!t || !Number.isInteger(id)) return null;
-  if (t.baumeister && !(await baumeisterDa())) return { ok: false, quittung: "Der Baumeister läuft auf diesem Rechner gerade nicht. Versuch es später noch einmal." };
+  if (t.baumeister && !(await baumeisterDa())) return { ok: false, quittung: spr`Der Baumeister läuft auf diesem Rechner gerade nicht. Versuch es später noch einmal.` };
   const r = await db.query("UPDATE bauwunsch SET stand = $2, hinweis = '', grund = '', gemeldet = true, geaendert = now() WHERE id = $1 AND stand = ANY($3) RETURNING id",
     [id, t.nach, t.von]);
   if (r.rowCount) { log(`Selbstbau: Wunsch ${id}, entschieden: ${t.nach}`); return { ok: true, quittung: t.quittung }; }
   const jetzt = (await db.query("SELECT stand FROM bauwunsch WHERE id = $1", [id])).rows[0]?.stand as string | undefined;
-  return jetzt ? { ok: true, quittung: "Das ist schon erledigt." } : null;
+  return jetzt ? { ok: true, quittung: spr`Das ist schon erledigt.` } : null;
 }
 
 // ── Was dabei herauskam ──
@@ -184,18 +184,18 @@ export function meldung(w: Stand): { text: string; tasten?: Taste[][] } | null {
   switch (w.stand) {
     // Kurz: was Alfred jetzt kann, und ein Knopf. Was geprüft wurde, steht im Bericht des Baumeisters
     case "fertig": return {
-      text: `✨ <b>Ich kann jetzt:</b> ${h(w.text)}. Einspielen?`,
+      text: spr`✨ <b>Ich kann jetzt:</b> ${h(w.text)}. Einspielen?`,
       tasten: [[{ text: "▶️ Einspielen", callback_data: `be:${id}` }, { text: "Verwerfen", callback_data: `bv:${id}` }]],
     };
     // Mit Hinweis ist das Zurücknehmen gescheitert: Dann sagt Alfred das, ohne die Taste noch einmal anzubieten
     case "eingespielt": return w.hinweis ? { text: `⚠️ <b>${h(w.text)}:</b> ${h(w.hinweis)}` }
-      : { text: `✅ Eingespielt. Ab jetzt kann ich: ${h(w.text)}.`, tasten: [[{ text: "↩️ Zurücknehmen", callback_data: `bz:${id}` }]] };
-    case "zurueckgenommen": return { text: `↩️ Zurückgenommen. Ich bin wieder wie vorher.` };
+      : { text: spr`✅ Eingespielt. Ab jetzt kann ich: ${h(w.text)}.`, tasten: [[{ text: spr`↩️ Zurücknehmen`, callback_data: `bz:${id}` }]] };
+    case "zurueckgenommen": return { text: spr`↩️ Zurückgenommen. Ich bin wieder wie vorher.` };
     // Warum nicht, steht im Grund (bauwunsch.grund): für Claude, nicht für Kim
-    case "geht_nicht": return { text: `Das kann ich mir nicht allein beibringen: ${h(w.text)}. Das baut Claude mit dir.` };
+    case "geht_nicht": return { text: spr`Das kann ich mir nicht allein beibringen: ${h(w.text)}. Das baut Claude mit dir.` };
     case "gescheitert": return {
-      text: `Der Bau hat nicht geklappt: ${h(w.text)}. Es bleibt alles, wie es war.`,
-      tasten: [[{ text: "🔁 Noch einmal versuchen", callback_data: `b:${id}` }]],
+      text: spr`Der Bau hat nicht geklappt: ${h(w.text)}. Es bleibt alles, wie es war.`,
+      tasten: [[{ text: spr`🔁 Noch einmal versuchen`, callback_data: `b:${id}` }]],
     };
     default: return w.hinweis ? { text: `⏳ ${h(w.hinweis)}` } : null;
   }

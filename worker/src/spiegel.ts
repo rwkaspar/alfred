@@ -4,7 +4,7 @@
 //   bei Alfred raus (unwichtig) oder nicht mehr auf dem Brett (neuer Tag) → dort entfernt
 //   dort abgehakt oder gelöscht    → bei Alfred erledigt
 // Welche Werkzeuge das tun, steht in alfred.json unter "spiegel".
-import { db, env, log, merkerLesen } from "./grundlagen.ts";
+import { db, env, log, merkerLesen, spr } from "./grundlagen.ts";
 import { amPfad, einmal, einsetzen, konfig, ohneLeere, type Aufruf, type Spiegel } from "./mcp.ts";
 import { aufgabeAendern, dauerText } from "./tagesplan.ts";
 
@@ -17,7 +17,7 @@ type Ruf = (tool: string, args?: Record<string, unknown>) => Promise<any>;
 const args = (a: Aufruf, werte: Record<string, unknown>) => ohneLeere(einsetzen(a.args ?? {}, werte));
 /** Was im Punkt dort unter dem Titel steht: der erste Schritt, die Schätzung und der Weg zum Original. */
 export const notiz = (z: Pick<Zeile, "naechster_schritt" | "dauer_min" | "link">) =>
-  [z.naechster_schritt ? `Erster Schritt: ${z.naechster_schritt}` : "", dauerText(z.dauer_min) ? `Dauert etwa ${dauerText(z.dauer_min)}.` : "", z.link ?? ""].filter(Boolean).join("\n");
+  [z.naechster_schritt ? spr`Erster Schritt: ${z.naechster_schritt}` : "", dauerText(z.dauer_min) ? spr`Dauert etwa ${dauerText(z.dauer_min)}.` : "", z.link ?? ""].filter(Boolean).join("\n");
 
 let laeuft: Promise<unknown> | null = null;
 let nochmal = false;
@@ -71,7 +71,7 @@ async function abgleich(s: Spiegel, ruf: Ruf) {
   // Was dort offen ist. Klappt das nicht, bricht der Durchgang hier ab: Ohne diese Liste wüsste Alfred nicht, was dort abgehakt wurde
   const antwort = await ruf(s.offen.tool, args(s.offen, {}));
   const eintraege = s.offen.eintraege ? amPfad(antwort, s.offen.eintraege) : antwort;
-  if (!Array.isArray(eintraege)) throw new Error("Die eigene Liste lässt sich nicht lesen.");
+  if (!Array.isArray(eintraege)) throw new Error(spr`Die eigene Liste lässt sich nicht lesen.`);
   const dortOffen = new Set(eintraege.map((e) => String(amPfad(e, s.offen.id ?? "id"))));
 
   const zeilen = (await db.query(

@@ -3,7 +3,7 @@
 // sich wieder löschen. Gelernt wird nur aus dem, was Kim selbst gesagt oder geschrieben hat: am Sprachgerät nur nach dem Weckwort. Alfreds
 // eigene Antworten sind nie Wissen, sonst merkt er sich seine Irrtümer. Das Lernen läuft nach dem Gespräch im Hintergrund und braucht das
 // Modell im Haus. Im Protokoll stehen nur Zahlen, nie der Wortlaut.
-import { abstand, db, env, lauf, log, vektoren, vektorText, fest } from "./grundlagen.ts";
+import { TZ, abstand, db, env, lauf, log, vektoren, vektorText, fest, spr, nutzerName } from "./grundlagen.ts";
 import { denken } from "./denker.ts";
 import { passtZu, stichworte } from "./sprechweise.ts";
 
@@ -65,7 +65,7 @@ export const klartext = (t: string) => t.replace(/<[^>]*>/g, "").replace(/&lt;/g
 /** Lohnt es, diesen Satz dem Modell zum Lernen zu zeigen? Befehle, Nummern und Einwortsätze nicht. */
 export function lohnt(roh: string): boolean {
   const t = klartext(roh);
-  if (t.startsWith("/") || /^[1-3]\s*(erledigt|fertig|ok|done|morgen|später|unwichtig|weg)?\.?$/i.test(t)) return false;
+  if (t.startsWith("/") || /^[1-3]\s*(erledigt|fertig|ok|done|morgen|später|unwichtig|weg|tomorrow|later|unimportant|drop)?\.?$/i.test(t)) return false;
   return t.length >= 12 && t.split(" ").length >= 3;
 }
 
@@ -155,7 +155,7 @@ export async function dazulernen(w: { anlass?: string; zusage?: string; womit?: 
   if (ziel) await db.query("UPDATE wissen SET text = $2, anlass = $3, embedding = $4, kanal = $5, womit = $6, geaendert = now() WHERE id = $1 AND anlass IS NOT NULL", [ziel, zusage, anlass, vektorText(v), kanal || null, w.womit || null]);
   else await db.query("INSERT INTO wissen (text, anlass, embedding, kanal, womit) VALUES ($1, $2, $3, $4, $5)", [zusage, anlass, vektorText(v), kanal || null, w.womit || null]);
   log(`Gedächtnis: ${ziel ? "eine Anleitung geändert" : "eine Anleitung gelernt"}`);
-  return /^(ich merke mir|alles klar)/i.test(zusage) ? zusage : `Das merke ich mir: ${zusage}`;
+  return /^(ich merke mir|alles klar|I(?:['’]ll| will) remember|got it|understood|all right|very well|certainly)/i.test(zusage) ? zusage : spr`Das merke ich mir: ${zusage}`;
 }
 
 /** Was Alfred kann, in einem Satz: für die engen Fragen, die seine Werkzeuge nicht sehen. */
@@ -246,7 +246,7 @@ const WOHER: Record<string, string> = { geraet: "gesagt", telegram: "in Telegram
 export async function liste() {
   if (!an()) return { an: false, anzahl: 0, offen: 0, wissen: [] };
   const r = (await db.query(
-    `SELECT id, text, kanal, regel, anlass IS NOT NULL AS gelernt, to_char(geaendert AT TIME ZONE 'Europe/Berlin', 'DD.MM.') AS tag FROM wissen ORDER BY geaendert DESC, id DESC LIMIT 200`)).rows;
+    `SELECT id, text, kanal, regel, anlass IS NOT NULL AS gelernt, to_char(geaendert AT TIME ZONE '${TZ}', 'DD.MM.') AS tag FROM wissen ORDER BY geaendert DESC, id DESC LIMIT 200`)).rows;
   const offen = Number((await db.query("SELECT count(*) AS n FROM gespraech WHERE von = 'du' AND gemerkt IS NULL AND lernen")).rows[0].n);
   return { an: true, anzahl: r.length, offen, wissen: r.map((z) => ({ id: Number(z.id), text: z.text as string, seit: z.tag as string, woher: WOHER[z.kanal] ?? "", regel: !!z.regel, gelernt: !!z.gelernt })) };
 }
@@ -274,7 +274,7 @@ export async function vergessen(roh: unknown): Promise<string | null> {
 }
 
 // Wörter, mit denen Kim sagt, dass etwas weg soll, oder die in fast jedem Satz stehen. Sie sagen nichts darüber, was er meint
-const WEG = /^(lösch|strei|vergi|verge|entfern|zurück|quatsch|unsinn|merk|gemer|wiss|weiß|gedächtn|gesagt|erzäh|stimm|falsch|geht|nimm|raus|inform|notiz|notier|rober|alfred)/;
+const WEG = /^(lösch|strei|vergi|verge|entfern|zurück|quatsch|unsinn|merk|gemer|wiss|weiß|gedächtn|gesagt|erzäh|stimm|falsch|geht|nimm|raus|inform|notiz|notier|alfred|forge|delet|remov|remem|memor|wrong|corre|note)/;
 
 /** Welche Tatsachen meint Kim, wenn etwas weg soll? Dass er etwas vergessen haben will, erkennt das Modell am Sinn des Satzes.
  * Welcher Satz gemeint ist, sucht Alfred selbst: Im Test nannte das Modell dafür fast immer „Nummer 1“ und einmal alle.
@@ -282,7 +282,7 @@ const WEG = /^(lösch|strei|vergi|verge|entfern|zurück|quatsch|unsinn|merk|geme
  * Stimmt kein Wort überein, zählt, was inhaltlich am nächsten liegt. Passen mehr als drei, ist es nicht eindeutig: Dann kommt null
  * zurück und nichts wird gelöscht. */
 /** Die Wörter aus Kims Satz, die sagen, worum es geht. */
-export const themaWorte = (satz: string) => stichworte(satz).filter((s) => !WEG.test(s));
+export const themaWorte = (satz: string) => stichworte(satz).filter((s) => !WEG.test(s) && !nutzerName().toLowerCase().startsWith(s));
 
 export function gemeintAus(satz: string, alle: Wissen[]): number[] | null {
   const grenze = Math.max(2, Math.ceil(alle.length * 0.3));

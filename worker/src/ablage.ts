@@ -11,7 +11,7 @@
 // (vorfilter "aus_mail"): Die Aufgabe dazu kommt schon aus der Mail. Zum Nachsehen und für Antworten ist der Text trotzdem da.
 // - Erst ab dem ersten Lauf: Ältere Anhänge hat Kim vielleicht längst selbst abgelegt.
 // - Ins Protokoll kommen nur Zahlen, nie Namen, Betreffe oder Titel.
-import { assistentName, datumKurz, db, env, fest, heute, log, merkerLesen, merkerSetzen } from "./grundlagen.ts";
+import { assistentName, datumKurz, db, env, fest, heute, log, merkerLesen, merkerSetzen, spr } from "./grundlagen.ts";
 import { aufrufen, einsetzen, googleZugangAus, konfig } from "./mcp.ts";
 import { eigeneAdresse, gmailAn, sicherheit, SERVER, type GMail } from "./gmail.ts";
 import { plusAdresse } from "./analfred.ts";
@@ -88,7 +88,7 @@ const ohneEndung = (n: string) => n.replace(/\.[a-z0-9]{1,5}$/i, "");
 
 export const ABLAGE_FRAGE = (m: { von: string; betreff: string; datum: string; text: string }, a: Anhang, andere: Anhang[], tag: string) => fest`Heute ist ${datumKurz(tag)}. In Kims Postfach ist eine Mail mit Anhang.
 Von: ${m.von}
-Betreff: ${m.betreff || "(ohne Betreff)"}
+Betreff: ${m.betreff || spr`(ohne Betreff)`}
 Datum: ${m.datum}
 Text der Mail: ${m.text || "(leer)"}
 Anhang: „${a.name}“ (${ARTEN[a.art] ?? a.art}, ${groesseWort(a.groesse)})${andere.length ? `. Weitere Anhänge: ${andere.map((x) => `„${x.name}“`).join(", ")}` : ""}
@@ -314,8 +314,8 @@ async function nachsehen(z: Zahlen) {
 /** Was Kim in Telegram liest. */
 export function meldung(zeilen: { titel: string; betreff: string; link: string }[]): string {
   const href = (u: string) => encodeURI(u).replace(/"/g, "%22");
-  return `🗂️ <b>In Paperless abgelegt</b>\n${zeilen.map((z) =>
-    `• <a href="${href(z.link)}">${h(z.titel)}</a>${z.betreff ? ` · aus der Mail „${h(z.betreff)}“` : ""}`).join("\n")}`;
+  return spr`🗂️ <b>In Paperless abgelegt</b>\n${zeilen.map((z) =>
+    `• <a href="${href(z.link)}">${h(z.titel)}</a>${z.betreff ? spr` · aus der Mail „${h(z.betreff)}“` : ""}`).join("\n")}`;
 }
 
 /** Was abgelegt ist, sagt Alfred danach. Angehalten nicht (das holt er nach), ohne Telegram nur im Gleichlauf. */
@@ -334,8 +334,8 @@ async function melden(angehalten: boolean) {
 /** Ein Lauf: nachsehen, was Paperless fertig hat, neue Mails durchsehen, sagen, was abgelegt ist. Angehalten (anhalten.ts) legt
  * Alfred nichts Neues ab und sagt nichts. */
 export async function anhaengeAblegen(angehalten = false, tag = heute()): Promise<Zahlen | { aus: string }> {
-  if (!ablageAn()) return { aus: "nicht eingerichtet" };
-  if (!(await darfAblegen())) return { aus: "Paperless erlaubt kein Hinzufügen" };
+  if (!ablageAn()) return { aus: spr`nicht eingerichtet` };
+  if (!(await darfAblegen())) return { aus: spr`Paperless erlaubt kein Hinzufügen` };
   const z: Zahlen = { mails: 0, gefragt: 0, abgelegt: 0, doppelt: 0, nein: 0, fehler: 0 };
   await nachsehen(z);
   if (!angehalten) await mailsDurchsehen(z, tag);

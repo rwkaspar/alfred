@@ -3,7 +3,7 @@
 //
 // Woran er erinnert, entscheidet der Code: zuerst die Dinge, die gerade vorn auf dem Brett stehen, dann die übrigen in der Rangfolge. Das
 // Modell schreibt nur den Satz dazu, aus den Angaben, die der Code ihm hinlegt.
-import { env, envSetzen, heute, log, merkerLesen, merkerSetzen, tageZwischen, uhrzeit, fest } from "./grundlagen.ts";
+import { env, envSetzen, heute, log, merkerLesen, merkerSetzen, tageZwischen, uhrzeit, fest, spr } from "./grundlagen.ts";
 import * as anzeige from "./anzeige.ts";
 import { imTermin, termineHeute } from "./losgehen.ts";
 import { denkenImHintergrund } from "./denker.ts";
@@ -20,11 +20,11 @@ import { erreichbar, h, senden, type Taste } from "./telegram.ts";
 /** Die Stufen des Schiebers. `abstand`: so viele Minuten mindestens zwischen zwei Erinnerungen. `wieder`: so lange, bis dieselbe
  * Sache wiederkommen darf. `laut`: auch am Sprachgerät. `dran`: bleibt an derselben Sache, bis sie erledigt oder verschoben ist. */
 export const STUFEN = [
-  { name: "Aus", text: "Alfred meldet sich nicht von selbst.", abstand: Infinity, wieder: Infinity, laut: false, dran: false },
-  { name: "Sanft", text: "Höchstens eine Erinnerung am Tag, per Telegram.", abstand: 24 * 60, wieder: 3 * 24 * 60, laut: false, dran: false },
-  { name: "Normal", text: "Etwa alle drei Stunden eine Erinnerung per Telegram.", abstand: 180, wieder: 24 * 60, laut: false, dran: false },
-  { name: "Dranbleiben", text: "Etwa jede Stunde, auch laut am Sprachgerät. Was liegen bleibt, kommt nach drei Stunden wieder.", abstand: 60, wieder: 180, laut: true, dran: false },
-  { name: "Hartnäckig", text: "Alle 30 Minuten, auch laut. Er bleibt an derselben Sache, bis sie erledigt oder verschoben ist.", abstand: 30, wieder: 30, laut: true, dran: true },
+  { name: "Aus", text: spr`Alfred meldet sich nicht von selbst.`, abstand: Infinity, wieder: Infinity, laut: false, dran: false },
+  { name: "Sanft", text: spr`Höchstens eine Erinnerung am Tag, per Telegram.`, abstand: 24 * 60, wieder: 3 * 24 * 60, laut: false, dran: false },
+  { name: "Normal", text: spr`Etwa alle drei Stunden eine Erinnerung per Telegram.`, abstand: 180, wieder: 24 * 60, laut: false, dran: false },
+  { name: "Dranbleiben", text: spr`Etwa jede Stunde, auch laut am Sprachgerät. Was liegen bleibt, kommt nach drei Stunden wieder.`, abstand: 60, wieder: 180, laut: true, dran: false },
+  { name: "Hartnäckig", text: spr`Alle 30 Minuten, auch laut. Er bleibt an derselben Sache, bis sie erledigt oder verschoben ist.`, abstand: 30, wieder: 30, laut: true, dran: true },
 ] as const;
 const VORGABE = 2;
 /** Tagsüber, und nur, wenn auch das Brett wach ist (Display-Zeiten in den Einstellungen). */
@@ -46,12 +46,13 @@ export function stufe(): number {
 
 /** Für die Einstellungen am Brett. */
 export function lage() {
-  return { stufe: stufe(), stufen: STUFEN.map((s) => ({ name: s.name, text: s.text })) };
+  const namen = [spr`Aus`, spr`Sanft`, spr`Normal`, spr`Dranbleiben`, spr`Hartnäckig`];
+  return { stufe: stufe(), stufen: STUFEN.map((s, i) => ({ name: namen[i], text: s.text })) };
 }
 
 export function stufeSetzen(roh: unknown) {
   const n = Number(roh);
-  if (!Number.isInteger(n) || n < 0 || n >= STUFEN.length) throw new Error("Diese Stufe gibt es nicht.");
+  if (!Number.isInteger(n) || n < 0 || n >= STUFEN.length) throw new Error(spr`Diese Stufe gibt es nicht.`);
   envSetzen({ ANSTUPSEN: String(n) });
   log(`Anstupsen: Stufe ${STUFEN[n].name}`);
   return lage();
@@ -102,15 +103,15 @@ export function angaben(d: Ding, tag: string, n: number, schonErinnert: boolean,
 
 /** Wenn das Modell nicht antwortet oder etwas behauptet, das Alfred nicht getan hat: ein schlichter Satz aus den Angaben. */
 export function vorlage(d: Ding, tag: string, angefangen = 0): string {
-  if (angefangen) return `Wie weit bist du mit „${d.titel.replace(/[.!]+$/, "")}“? Fertig, oder noch fünf Minuten?`;
+  if (angefangen) return spr`Wie weit bist du mit „${d.titel.replace(/[.!]+$/, "")}“? Fertig, oder noch fünf Minuten?`;
   const frist = d.faellig ? faelligText(d.faellig, tag, d) : "";
-  const schritt = d.naechster_schritt ? `Fang klein an: ${d.naechster_schritt.replace(/[.!]+$/, "")}.` : "Fang mit fünf Minuten an.";
-  return `Noch offen: ${d.titel.replace(/[.!]+$/, "")}${frist ? ` (${frist})` : ""}. ${schritt}`;
+  const schritt = d.naechster_schritt ? spr`Fang klein an: ${d.naechster_schritt.replace(/[.!]+$/, "")}.` : spr`Fang mit fünf Minuten an.`;
+  return spr`Noch offen: ${d.titel.replace(/[.!]+$/, "")}${frist ? ` (${frist})` : ""}. ${schritt}`;
 }
 
 /** Behauptet der Satz eine Tat von Alfred („Ich habe dir … vorbereitet“)? Die gab es nicht: Er erinnert nur. */
 export function behauptetTat(satz: string): boolean {
-  return /\b(ich habe|habe ich|hab ich|ich hab)\b/i.test(satz);
+  return /\b(ich habe|habe ich|hab ich|ich hab)\b|\bI(?:['’]ve| have)\b/i.test(satz);
 }
 
 const SYSTEM = () => fest`Du bist Alfred, ${env("ALFRED_CHARAKTER") === "schlicht" ? "{{ein freundlicher Assistent}}" : "{{ein britischer Butler}} mit trockenem Humor"}, und erinnerst Kim von dir aus an eine seiner Aufgaben. Kim will Druck, damit er anfängt, aber er soll sich nicht schlecht fühlen.
@@ -179,8 +180,8 @@ export async function anstupsen(jetzt = new Date()): Promise<void> {
     if (!d || d.stand !== "offen") return;                       // schon erledigt (oder zu spät): nichts zu fragen
     const minuten = Math.max(1, Math.round((jetzt.getTime() - (dabei.frage - NACHFRAGE_MIN * 60_000)) / 60_000));
     await melden(await satzFuer(d, tag, n, true, minuten), n, [
-      [{ text: "✅ erledigt", callback_data: `e:${d.id}` }, { text: "▶️ mach weiter", callback_data: `a:${d.id}` }],
-      [{ text: "⏰ später", callback_data: `s:${d.id}` }, { text: "➡️ morgen", callback_data: `m:${d.id}` }]]);
+      [{ text: spr`✅ erledigt`, callback_data: `e:${d.id}` }, { text: spr`▶️ mach weiter`, callback_data: `a:${d.id}` }],
+      [{ text: spr`⏰ später`, callback_data: `s:${d.id}` }, { text: spr`➡️ morgen`, callback_data: `m:${d.id}` }]]);
     log(`Anstupsen (${STUFEN[n].name}): Nachfrage zu Aufgabe ${d.id}`);
     return;
   }
@@ -197,7 +198,7 @@ export async function anstupsen(jetzt = new Date()): Promise<void> {
   for (const [id, bis] of Object.entries(z.ruhe)) if (bis < jetzt.getTime()) delete z.ruhe[id];
   await merkerSetzen("anstupsen", z);
   await melden(satz, n, [
-    [{ text: "▶️ fang an", callback_data: `a:${d.id}` }, { text: "✅ erledigt", callback_data: `e:${d.id}` }],
+    [{ text: spr`▶️ fang an`, callback_data: `a:${d.id}` }, { text: "✅ erledigt", callback_data: `e:${d.id}` }],
     [{ text: "⏰ später", callback_data: `s:${d.id}` }, { text: "➡️ morgen", callback_data: `m:${d.id}` }]]);
   log(`Anstupsen (${STUFEN[n].name}): Aufgabe ${d.id}${schon ? ", wieder" : ""}`);
 }

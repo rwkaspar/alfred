@@ -1,7 +1,7 @@
 // Die KI bei der Einrichtung: Wo rechnet sie, und welches Modell nimmt Alfred? Alfred fragt den Rechner, zeigt, was dort liegt, holt auf
 // Wunsch das empfohlene Modell und
 // probiert es aus, bevor er es speichert. Vektoren (bge-m3) rechnet derselbe Rechner, wenn nichts anderes eingetragen ist.
-import { env, envSetzen, log } from "./grundlagen.ts";
+import { env, envSetzen, log, spr } from "./grundlagen.ts";
 import { halten, kontextFuer, ohneDenken } from "./denker.ts";
 
 /** Gemessen: Kleine Modelle erfanden Listeninhalte oder wichen aus, dieses war in allen Fällen richtig. Es hat 26 Milliarden
@@ -14,10 +14,10 @@ export class KiFehler extends Error {}
 /** „192.168.1.20“ oder „rechner:11434“ wird eine ganze Adresse. Wirft, wenn es keine ist. */
 export function adresseLesen(roh: unknown): string {
   const t = String(roh ?? "").trim();
-  if (!t) throw new KiFehler("Trag die Adresse des Rechners ein, auf dem Ollama läuft.");
+  if (!t) throw new KiFehler(spr`Trag die Adresse des Rechners ein, auf dem Ollama läuft.`);
   let u: URL;
-  try { u = new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`); } catch { throw new KiFehler("Das ist keine Adresse. So sieht eine aus: 192.168.1.20:11434"); }
-  if (u.username || u.password || !u.hostname) throw new KiFehler("Das ist keine Adresse. So sieht eine aus: 192.168.1.20:11434");
+  try { u = new URL(/^https?:\/\//i.test(t) ? t : `http://${t}`); } catch { throw new KiFehler(spr`Das ist keine Adresse. So sieht eine aus: 192.168.1.20:11434`); }
+  if (u.username || u.password || !u.hostname) throw new KiFehler(spr`Das ist keine Adresse. So sieht eine aus: 192.168.1.20:11434`);
   if (!u.port && u.protocol === "http:") u.port = "11434";
   return `${u.protocol}//${u.host}`;
 }
@@ -34,9 +34,9 @@ export function zurWahl(da: Modell[]): { name: string; gb: number; empfohlen: bo
 async function modelle(adresse: string, ms = 5000): Promise<Modell[]> {
   let r: Response;
   try { r = await fetch(`${adresse}/api/tags`, { signal: AbortSignal.timeout(ms) }); }
-  catch { throw new KiFehler(`Unter ${adresse} antwortet niemand. Läuft Ollama dort, und hört es auch auf andere Rechner (OLLAMA_HOST=0.0.0.0)?`); }
+  catch { throw new KiFehler(spr`Unter ${adresse} antwortet niemand. Läuft Ollama dort, und hört es auch auf andere Rechner (OLLAMA_HOST=0.0.0.0)?`); }
   const l = r.ok ? ((await r.json().catch(() => null)) as { models?: { name: string; size?: number }[] } | null) : null;
-  if (!l?.models) throw new KiFehler(`Unter ${adresse} antwortet etwas, aber kein Ollama.`);
+  if (!l?.models) throw new KiFehler(spr`Unter ${adresse} antwortet etwas, aber kein Ollama.`);
   return l.models.map((m) => ({ name: m.name, groesse: m.size ?? 0 }));
 }
 
@@ -61,7 +61,7 @@ export async function pruefen(roh: unknown) {
 
 /** Ein Modell auf den Rechner holen. Läuft im Hintergrund weiter, `lage` zeigt, wie weit es ist. */
 export async function holen(rohAdresse: unknown, modell: string = EMPFOHLEN.name) {
-  if (holt && !holt.fehler && holt.prozent < 100) throw new KiFehler("Es wird schon ein Modell geladen.");
+  if (holt && !holt.fehler && holt.prozent < 100) throw new KiFehler(spr`Es wird schon ein Modell geladen.`);
   const adresse = adresseLesen(rohAdresse);
   await modelle(adresse);
   const stand = (holt = { modell, prozent: 0, fehler: "" });
@@ -77,14 +77,14 @@ export async function holen(rohAdresse: unknown, modell: string = EMPFOHLEN.name
         for (let i = rest.indexOf("\n"); i >= 0; i = rest.indexOf("\n")) {
           const z = JSON.parse(rest.slice(0, i) || "{}") as { error?: string; status?: string; digest?: string; total?: number; completed?: number };
           rest = rest.slice(i + 1);
-          if (z.error) throw new Error(/newer version/i.test(z.error) ? "Ollama ist dort zu alt für dieses Modell" : z.error.split("\n")[0].slice(0, 160));
+          if (z.error) throw new Error(/newer version/i.test(z.error) ? spr`Ollama ist dort zu alt für dieses Modell` : z.error.split("\n")[0].slice(0, 160));
           if (z.digest && z.total) teile.set(z.digest, [z.completed ?? 0, z.total]);
           const [a, b] = [...teile.values()].reduce(([x, y], [c, t]) => [x + c, y + t], [0, 0]);
           if (b) stand.prozent = Math.min(99, Math.floor((a / b) * 100));
           if (z.status === "success") fertig = true;
         }
       }
-      if (!fertig) throw new Error("die Verbindung brach ab");
+      if (!fertig) throw new Error(spr`die Verbindung brach ab`);
       stand.prozent = 100;
     } catch (e) { stand.fehler = (e as Error).message; log(`KI, Modell ${modell} holen:`, stand.fehler); }
   })();
@@ -94,7 +94,7 @@ export async function holen(rohAdresse: unknown, modell: string = EMPFOHLEN.name
 export async function setzen(b: { adresse?: unknown; modell?: unknown }, neustart: () => void = () => setTimeout(() => process.exit(0), 1500)) {
   const adresse = adresseLesen(b.adresse), modell = String(b.modell ?? "").trim();
   const da = await modelle(adresse);
-  if (!da.some((m) => m.name === modell)) throw new KiFehler("Dieses Modell liegt dort nicht.");
+  if (!da.some((m) => m.name === modell)) throw new KiFehler(spr`Dieses Modell liegt dort nicht.`);
   // Gestreamt, mit Frist: Nur so hört Ollama wirklich auf, wenn hier niemand mehr wartet. Einmal hing ein zu großes Modell an dieser einen
   // Frage und verdrängte sieben Minuten lang das, mit dem alle anderen arbeiteten. Der Kontext ist der, mit dem Alfred danach fragt
   let antwort = "";
@@ -108,8 +108,8 @@ export async function setzen(b: { adresse?: unknown; modell?: unknown }, neustar
         messages: [{ role: "user", content: "Welcher Tag kommt nach Montag? Antworte nur mit dem Wort." }] }),
     });
     for (const z of (await r.text()).split("\n").filter(Boolean)) antwort += (JSON.parse(z) as { message?: { content?: string } }).message?.content ?? "";
-  } catch { throw new KiFehler("Das Modell hat drei Minuten lang nicht geantwortet. Der Rechner ist dafür wohl zu klein."); }
-  if (!/dienstag/i.test(antwort)) throw new KiFehler("Das Modell antwortet, aber nicht brauchbar. Nimm lieber das empfohlene.");
+  } catch { throw new KiFehler(spr`Das Modell hat drei Minuten lang nicht geantwortet. Der Rechner ist dafür wohl zu klein.`); }
+  if (!/dienstag/i.test(antwort)) throw new KiFehler(spr`Das Modell antwortet, aber nicht brauchbar. Nimm lieber das empfohlene.`);
   if (!da.some((m) => m.name.startsWith(VEKTOR))) await holen(adresse, VEKTOR);
   envSetzen({ OLLAMA_DENKER: adresse, DENKER_MODELL: modell, ...(env("OLLAMA_VEKTOR") && env("OLLAMA_DENKER") !== env("OLLAMA_VEKTOR") ? {} : { OLLAMA_VEKTOR: adresse }) });
   // Erst neu starten, wenn die Vektoren da sind, sonst bräche das Laden ab

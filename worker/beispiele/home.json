@@ -1,0 +1,27 @@
+{
+  "hinweis": "Vorführung für zu Hause, auf Englisch. Alles hier ist ausgedacht. {{+3}} ist der dritte Tag von heute an, auf den nächsten Arbeitstag geschoben.",
+  "mails": [
+    { "id": "h1", "vor_tagen": 1, "absender": "Sampletown Energy <service@sampletown-energy.example>", "titel": "Your annual electricity statement",
+      "text": "Dear Kim Summers,\n\nplease find your annual electricity statement attached. There is an outstanding amount of £184.30. Please pay it by {{+7}}. Your new monthly direct debit is £92.\n\nSampletown Energy" },
+    { "id": "h2", "vor_tagen": 0, "absender": "Sample Park Primary School <office@samplepark-primary.example>", "titel": "Half-term holiday club: registration",
+      "text": "Dear parents,\n\nregistration for the half-term holiday club in February has to reach the school office by {{+2}}. The form is attached. We cannot consider registrations that arrive later.\n\nThe school office" },
+    { "id": "h3", "vor_tagen": 2, "absender": "Parcel Service <noreply@parcel.example>", "titel": "Your parcel has been delivered", "text": "Your parcel was delivered today at 11:42. Received by: neighbour." },
+    { "id": "h4", "vor_tagen": 6, "absender": "Petra Example <petra@client.example>", "titel": "Re: Workshop offer",
+      "text": "Hi Kim,\n\nthanks for the offer, that works for us. Which date suits you, {{+28}} or {{+29}}? We need to book the room soon, so a quick reply this week would be great.\n\nBest wishes\nPetra" },
+    { "id": "h5", "vor_tagen": 4, "absender": "Dr Sample Dental Practice <reception@dental-sample.example>", "titel": "Time for your check-up",
+      "text": "Dear Kim Summers,\n\nyour last check-up was six months ago. Please book an appointment, by phone or on our website.\n\nYour practice team" },
+    { "id": "h6", "vor_tagen": 1, "absender": "Sample Mobile <info@mobile.example>", "titel": "Your bill is ready", "text": "Your bill of £14.99 is ready. The amount will be collected automatically. You don't need to do anything." },
+    { "id": "h7", "vor_tagen": 0, "absender": "Sampletown Library <info@library-sample.example>", "titel": "Items due in three days", "text": "Hello,\n\nthe following items are due on {{+3}}: “The Little Fox”, “Bread Baking for Beginners”. You can renew them online.\n\nYour library" }
+  ],
+  "dokumente": [
+    { "id": "g1", "vor_tagen": 3, "absender": "Sampletown Tax Office", "titel": "Reminder: VAT return",
+      "text": "The VAT return for last month has to be submitted electronically by {{+1}}. A penalty may be charged for late submission." },
+    { "id": "g2", "vor_tagen": 150, "absender": "Sample Heating Services", "titel": "Boiler service report",
+      "text": "Service report for the gas boiler. System pressure 1.6 bar, should be between 1.2 and 2.0 bar. Filter cleaned. Next service in 12 months. If fault F22 appears: top up with water until the pressure is above 1.2 bar again." }
+  ],
+  "termine": [
+    { "id": "t1", "in_tagen": 0, "von": "09:30", "bis": "10:15", "titel": "Team meeting", "ort": "" },
+    { "id": "t2", "in_tagen": 0, "von": "16:15", "bis": "16:45", "titel": "Pick up the kids from gymnastics", "ort": "Sampletown Sports Hall" },
+    { "id": "t3", "in_tagen": 2, "von": "18:00", "bis": "20:00", "titel": "Parents' evening", "ort": "Sample Park Primary School" }
+  ]
+}

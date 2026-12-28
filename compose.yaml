@@ -18,7 +18,7 @@ services:
       POSTGRES_DB: alfred
       POSTGRES_USER: alfred
       POSTGRES_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD fehlt in ~/.config/alfred/env}
-      TZ: Europe/Berlin
+      TZ: ${ALFRED_ZEITZONE:-Europe/Berlin}
     volumes:
       - pgdaten:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -45,7 +45,7 @@ services:
     # Der Worker liest die Datei auch im Betrieb neu (Ordner /konfig), damit die Einrichtungsseite Zugänge eintragen kann.
     env_file: ${HOME}/.config/alfred/env
     environment:
-      TZ: Europe/Berlin
+      TZ: ${ALFRED_ZEITZONE:-Europe/Berlin}
       ALFRED_ENV: /konfig/env
       ALFRED_KONFIG: /konfig/alfred.json
       DATABASE_URL: postgres://alfred:${PG_PASSWORD}@db:5432/alfred
@@ -67,8 +67,9 @@ services:
       VEKTOR_MODELL: ${VEKTOR_MODELL:-bge-m3}
       OHR_ADRESSE: ${OHR_ADRESSE:-ohr:10300}
       STIMME_ADRESSE: ${STIMME_ADRESSE:-stimme:10200}
-      STIMME: ${STIMME:-de_DE-thorsten-high}
-      SPRACHE_SPRACHE: ${SPRACHE_SPRACHE:-de}
+      # Stimme und Gehör richten sich nach Alfreds Sprache (ALFRED_SPRACHE, setzt die Einrichtung), wenn hier nichts steht
+      STIMME: ${STIMME:-}
+      SPRACHE_SPRACHE: ${SPRACHE_SPRACHE:-}
     # Damit die Einrichtung eine KI auf diesem Rechner findet (Ollama außerhalb von Docker)
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -100,7 +101,7 @@ services:
     # Das rechnet nur den Ton, der wirklich da ist, und ist auf einem kleinen Rechner viel schneller als Whisper.
     # Wer lieber Whisper will: OHR_MODELL=small-int8 (oder medium-int8) in ~/.config/alfred/env.
     # --vad-clip und --vad-filter schneiden Stille weg, sonst erfindet die Erkennung dort gern Sätze.
-    command: --model ${OHR_MODELL:-auto} --language ${SPRACHE_SPRACHE:-de} --vad-clip --vad-filter
+    command: --model ${OHR_MODELL:-auto} --language ${SPRACHE_SPRACHE:-${OHR_SPRACHE:-de}} --vad-clip --vad-filter
     volumes:
       - ohr:/data
 
@@ -110,7 +111,7 @@ services:
     restart: unless-stopped
     # Jede Stimme, die jemand auf der Einrichtungsseite anhört, bleibt geladen: deshalb etwas Luft
     mem_limit: 768m
-    command: --voice ${STIMME:-de_DE-thorsten-high}
+    command: --voice ${STIMME:-${STIMME_VORGABE:-de_DE-thorsten-high}}
     volumes:
       - stimme:/data
 
@@ -144,7 +145,7 @@ services:
     mem_limit: 256m
     network_mode: host
     environment:
-      TZ: Europe/Berlin
+      TZ: ${ALFRED_ZEITZONE:-Europe/Berlin}
       SATELLIT_GERAET: ${SATELLIT_GERAET:-}
       SATELLIT_PORT: ${SATELLIT_PORT:-3095}
       SATELLIT_TUER: ${SATELLIT_TUER:-}

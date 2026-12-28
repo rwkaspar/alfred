@@ -5,7 +5,7 @@
 // tragen das Zeichen "an_alfred" (eintrag.tags). Beim Einsortieren fällt die Gegenprobe weg (Kim hat ja gesagt, dass es ihn angeht), und
 // Alfred schreibt in Telegram, was er daraus gemacht hat. Hat Kim sie selbst weitergeleitet (Absender ist seine eigene Adresse, Zeichen
 // "von_mir"), schreibt Alfred keinen Antwortentwurf: Der ginge an Kim selbst (vorarbeit.ts).
-import { db, env, log, merkerLesen, merkerSetzen, nutzerName } from "./grundlagen.ts";
+import { db, env, log, merkerLesen, merkerSetzen, nutzerName, spr } from "./grundlagen.ts";
 import { aufrufen, amPfad, einsetzen, konfig, type Quelle } from "./mcp.ts";
 import { eigeneAdresse, gmailAn, SERVER, type GMail } from "./gmail.ts";
 import { eintragSpeichern } from "./einlesen.ts";
@@ -55,16 +55,16 @@ export function gemeinte(mails: GMail[], labelId: string | null, plus: string): 
 
 /** Hat Alfred die Mail abgelegt, kommt sie mit einem Tipp doch auf die Liste (gespraech.ts, Kürzel "o"). */
 export const bestaetigungTasten = (d: { id: number; art: string }) =>
-  d.art === "info" || d.art === "ablage" ? [[{ text: "Doch auf die Liste", callback_data: `o:${d.id}` }]] : undefined;
+  d.art === "info" || d.art === "ablage" ? [[{ text: spr`Doch auf die Liste`, callback_data: `o:${d.id}` }]] : undefined;
 
 /** Was Alfred Kim danach in Telegram schreibt. */
 export function bestaetigung(betreff: string, d: { art: string; titel: string; faellig: string; am_tag?: boolean; vorziehbar?: boolean }, tag: string, vorarbeit: boolean): string {
-  const kopf = `📨 <b>Deine Mail ist bei mir</b>\n„${h(betreff || "(ohne Betreff)")}“`;
+  const kopf = spr`📨 <b>Deine Mail ist bei mir</b>\n„${h(betreff || "(ohne Betreff)")}“`;
   if (d.art === "info" || d.art === "ablage") {
-    return `${kopf}\nIch habe sie gelesen. Zu tun ist darin nichts, deshalb liegt sie in der Ablage. Siehst du das anders, tipp unten.`;
+    return spr`${kopf}\nIch habe sie gelesen. Zu tun ist darin nichts, deshalb liegt sie in der Ablage. Siehst du das anders, tipp unten.`;
   }
   const frist = faelligText(d.faellig || null, tag, d);
-  return `${kopf}\nAuf der Liste: ${h(d.titel)}${frist ? ` · ${frist}` : ""}${vorarbeit ? "\nIch sehe sie mir gleich genauer an und bereite vor, was ich kann." : ""}`;
+  return spr`${kopf}\nAuf der Liste: ${h(d.titel)}${frist ? ` · ${frist}` : ""}${vorarbeit ? spr`\nIch sehe sie mir gleich genauer an und bereite vor, was ich kann.` : ""}`;
 }
 
 let labelCache: { um: number; id: string | null } | null = null;

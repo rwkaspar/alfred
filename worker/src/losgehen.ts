@@ -6,7 +6,7 @@
 // nichts an. Ins Protokoll kommen nur Uhrzeit und Fahrzeit.
 import { angehalten } from "./anhalten.ts";
 import { createHash } from "node:crypto";
-import { env, heute, log, merkerLesen, merkerSetzen, uhrzeit } from "./grundlagen.ts";
+import { env, heute, log, merkerLesen, merkerSetzen, uhrzeit, spr, uhrText } from "./grundlagen.ts";
 import * as anzeige from "./anzeige.ts";
 import { stufe, STUFEN } from "./anstupsen.ts";
 import { imNetzErlaubt, wohnort, type Ort } from "./netz.ts";
@@ -49,15 +49,15 @@ export function faellig(wege: Weg[], gesendet: Gemerkt, jetzt: number): Schritt[
 
 /** Der Satz. `laut`: fürs Sprachgerät, ohne Titel und Ort. */
 export function satz(s: Schritt, jetzt: number, laut: boolean): string {
-  const um = uhrzeit(new Date(s.weg.beginn));
+  const um = uhrText(uhrzeit(new Date(s.weg.beginn))).replace(/ Uhr$/, "");
   const ort = s.weg.ort.split(",")[0].trim().slice(0, 60);
-  const was = laut ? `dein Termin um ${um}` : `${s.weg.titel.replace(/[.!]+$/, "")} um ${um}${ort ? ` (${ort})` : ""}`;
+  const was = laut ? spr`dein Termin um ${um}` : spr`${s.weg.titel.replace(/[.!]+$/, "")} um ${um}${ort ? ` (${ort})` : ""}`;
   if (s.stufe === 1) {
     const in_ = Math.max(1, Math.round((s.losUm - jetzt) / 60_000));
-    return `In ${in_} Minuten musst du los: ${was}. Die Fahrt dauert etwa ${s.weg.minuten} Minuten, ${PUFFER} Minuten Puffer sind eingerechnet.`;
+    return spr`In ${in_} Minuten musst du los: ${was}. Die Fahrt dauert etwa ${s.weg.minuten} Minuten, ${PUFFER} Minuten Puffer sind eingerechnet.`;
   }
   const spaet = Math.round((jetzt - s.losUm) / 60_000);
-  return `${spaet >= 5 ? "Du müsstest schon unterwegs sein" : "Zeit zu gehen"}: ${was}. Die Fahrt dauert etwa ${s.weg.minuten} Minuten.`;
+  return spr`${spaet >= 5 ? spr`Du müsstest schon unterwegs sein` : spr`Zeit zu gehen`}: ${was}. Die Fahrt dauert etwa ${s.weg.minuten} Minuten.`;
 }
 
 // ── Nachschlagen (OpenStreetMap) ──
@@ -99,7 +99,7 @@ async function wegeFuer(termine: Terminzeile[], heim: Ort, jetzt: number): Promi
         geaendert = true;
       } catch (e) { log("Losgehen, Nachschlagen:", (e as Error).message); }
     }
-    if (g?.minuten != null) aus.push({ beginn: Date.parse(t.beginn!), titel: t.titel ?? "Termin", ort: t.ort!, minuten: g.minuten });
+    if (g?.minuten != null) aus.push({ beginn: Date.parse(t.beginn!), titel: t.titel ?? spr`Termin`, ort: t.ort!, minuten: g.minuten });
   }
   if (geaendert) {
     for (const [k, v] of Object.entries(gefunden)) if (jetzt - v.um > 2 * FRISCH_TAGE * 86_400_000) delete gefunden[k];
@@ -171,7 +171,7 @@ export async function losgehen(jetzt = new Date()): Promise<void> {
     // Erst merken, dann senden: Geht das Senden schief, kommt die Erinnerung nicht jede Minute neu
     await merkerSetzen("losgehen", gemerkt);
     for (const s of schritte) {
-      const tasten: Taste[][] | undefined = s.stufe === 1 ? [[{ text: "🚗 bin schon los", callback_data: `l:${s.schluessel}` }]] : undefined;
+      const tasten: Taste[][] | undefined = s.stufe === 1 ? [[{ text: spr`🚗 bin schon los`, callback_data: `l:${s.schluessel}` }]] : undefined;
       await senden(`🚗 ${h(satz(s, jetzt.getTime(), false))}`, tasten).catch((e) => log("Losgehen, Telegram:", (e as Error).message));
       if (STUFEN[n].laut && satellit.lage().da && anzeige.wachUm(await anzeige.lesen(), tag, uhrzeit(jetzt))) {
         const laut = satz(s, jetzt.getTime(), true);

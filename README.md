@@ -5,10 +5,9 @@
 **An assistant that runs in your home, reads along and tells you in the morning what matters today.** An AI on your own machine reads your
 mail, calendar, tasks and documents. None of it goes to an AI service on the internet.
 
-> **Alfred speaks German for now.** The interface, his answers, the code comments and the longer guides are in German. This page has everything you
-> need to install and run him. The example sentences below are translated.
+He speaks English and German: the pages, his answers, his voice and what he hears.
 
-![Alfred's board: the next three things, and everything open sorted by importance and urgency](bilder/brett.webp)
+![Alfred's board: the next three things, and everything open sorted by importance and urgency](bilder/en/brett.webp)
 
 ```bash
 curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installieren.sh | bash
@@ -55,14 +54,13 @@ The ranking itself is then calculated by code, not by the AI. That is why you ca
 
 ### The board
 
-On the left the next three things, on the right everything open in an Eisenhower matrix: *Heute dran* (due today), *Einplanen* (schedule),
-*Zwischendurch* (in between) and *Später* (later). The next appointment always has its own card and moves up as it gets closer. Tapping the
-circle checks something off. The board is meant for a second screen or a [display on the wall](kiosk/README.md) (guide in German) and works
-without a keyboard.
+On the left the next three things, on the right everything open in an Eisenhower matrix: *On today*, *Schedule*, *In between* and *Later*.
+The next appointment always has its own card and moves up as it gets closer. Tapping the circle checks something off. The board is meant for a
+second screen or a [display on the wall](kiosk/README.md) and works without a keyboard.
 
 Everything Alfred knows or has put aside is in the task list, with its source and history.
 
-![The task list: every task with its source, deadline and next step](bilder/aufgaben.webp)
+![The task list: every task with its source, deadline and next step](bilder/en/aufgaben.webp)
 
 ### Groundwork
 
@@ -74,7 +72,7 @@ looks genuine: he does not draft replies to scams, and he tells you about them.
 
 - **On time**, asking again until it is done if it has to happen today.
 - **When to leave:** if an appointment has an address, he calculates the drive and adds ten minutes.
-- **In between:** a slider sets how pushy he may be, from *Aus* (off) to *Hartnäckig* (persistent).
+- **In between:** a slider sets how pushy he may be, from *Off* to *Persistent*.
 - **Recurring things:** if the usual time since your last haircut or dentist appointment has passed and there is no new one in the calendar, he
   says so.
 - **Conflicts** in your calendars over the next seven days.
@@ -83,7 +81,7 @@ And when you want peace and quiet, "Leave me alone until Monday" is enough.
 
 ### Talking
 
-<img src="bilder/chat.webp" alt="A conversation with Alfred on the phone" width="300" align="right">
+<img src="bilder/en/chat.webp" alt="A conversation with Alfred on the phone" width="300" align="right">
 
 Talk to Alfred however it suits you: in the browser, as an app on your phone (typing or speaking), via Telegram, or in the room with a voice
 device ("Hey Alfred"). There are no fixed commands, he goes by what you mean.
@@ -148,14 +146,14 @@ Everything here is optional. Alfred works with what you give him.
 
 | What | With | Setup |
 |---|---|---|
-| **Mail** | Gmail, GMX, WEB.DE and any other mailbox with IMAP | in the browser, with steps for your provider |
+| **Mail** | Gmail, iCloud Mail, Yahoo Mail and any other mailbox with IMAP. Outlook.com and Microsoft 365 don't work yet | in the browser, with steps for your provider |
 | **Calendar** | iCloud, Nextcloud, anything with CalDAV | in the browser |
 | **Google** | all calendars of the account and Google Tasks. Checked off here means checked off there | in the browser, about ten minutes once for your own free Google project |
 | **Documents** | Paperless-ngx | in the browser |
 | **Messages** | Telegram, or the app with notifications on your phone | in the browser |
 | **Chore plan** | a Google Sheet that says who does what | in the browser |
 | **Linux computer** | a small sensor | in the browser |
-| **Display on the wall** | Raspberry Pi 4 or 5 with a touch display | [one script](kiosk/README.md) (guide in German) |
+| **Display on the wall** | Raspberry Pi 4 or 5 with a touch display | [one script](kiosk/README.md) |
 | **Shopping list** | [KitchenOwl](https://github.com/TomBursch/kitchenowl), included | by hand, see [For tinkerers](#for-tinkerers) |
 | **Voice device** | ReSpeaker Lite with ESPHome | by hand, see [For tinkerers](#for-tinkerers) |
 | **Anything else** | any MCP server that can list something | by hand, see [For tinkerers](#for-tinkerers) |
@@ -191,13 +189,11 @@ curl -fsSL https://github.com/rwkaspar/alfred/releases/latest/download/installie
 It checks whether the machine is suitable, downloads the package, verifies its signature, generates the passwords and starts Alfred. This takes
 about five minutes. Hearing and speaking (about 4 GB) are downloaded in the background afterwards.
 
-The script talks to you in German:
+If the machine isn't set to German, it first asks whether you want English or German. After that:
 
-- If Docker is missing, it offers to install it (`[J/n]`: Enter or `j` means yes, `n` means no). After that, log out and back in once and run the
-  same command again.
-- If it says *dieser Nutzer darf es nicht benutzen*, your user may not use Docker yet: run `sudo usermod -aG docker $USER`, log out and back in,
-  then run the command again.
-- If it says *Ruf das Skript mit sudo auf*, your user is not the first user of the machine (ID 1000). End the command with `| sudo bash` instead.
+- If Docker is missing, it offers to install it. After that, log out and back in once and run the same command again.
+- If it says that your user may not use Docker yet, run `sudo usermod -aG docker $USER`, log out and back in, then run the command again.
+- If it asks you to run it with sudo, your user is not the first user of the machine (ID 1000). End the command with `| sudo bash` instead.
   Alfred then lives in the home directory of root, so run all later commands as root, too.
 
 If you prefer to read a script from the internet before running it, good idea: [scripts/installieren.sh](scripts/installieren.sh).
@@ -213,16 +209,17 @@ remembers, so treat it like a password. To see it again:
 
 ### 3. Follow the setup page
 
-The page is in German. Firefox can translate it on your own machine. Other browsers may send the page text to a translation service.
+The first time you open it, Alfred takes over the time zone of your browser and restarts once, which takes a few seconds. You can change it at the
+top of the page, along with the language (British or American English, or German).
 
 - **The AI** is the only thing required: enter the address of the machine running Ollama. If it is the same machine, leave the field empty. If the
   model is missing, Alfred downloads it. If Ollama runs on another machine, it has to be reachable in your network (`OLLAMA_HOST=0.0.0.0`).
-- **Mail** and **Kalender** (calendar): choose your provider and follow the steps. For Gmail, an app password is enough.
-- **Google calendars and Google Tasks** are connected with a single sign-in, on the card *Aufgabenliste* (task list) further down. You create your
+- **Mail** and **Calendar**: choose your provider and follow the steps. For Gmail, an app password is enough.
+- **Google calendars and Google Tasks** are connected with a single sign-in, on the card *Task list* further down. You create your
   own free Google project for it, and the page shows every step.
 - **Everything else** can be connected now or later, in any order.
 
-![A card of the setup page: connecting the mailbox, with steps for your own provider](bilder/einrichtung.webp)
+![A card of the setup page: connecting the mailbox, with steps for your own provider](bilder/en/einrichtung.webp)
 
 ### 4. Wait
 
@@ -237,7 +234,7 @@ Alfred can be installed as an app: write, talk, get notifications. This needs a 
 ~/alfred/scripts/alfred app
 ```
 
-Open the address it prints on your phone, tap *Installieren* (install) and allow notifications.
+Open the address it prints on your phone, tap *Install* and allow notifications.
 
 ### Letting Alfred send
 
@@ -344,6 +341,8 @@ values are German: `an` means on, `aus` means off.
 | `VORARBEIT_ANZAHL` | `8` | how many tasks per run |
 | `DENKER_MODELL` | `gemma4:26b` | the model that reads and answers |
 | `DENKER_HALTEN` | `10m` | how long it stays loaded afterwards, `-1` means always |
+| `ALFRED_SPRACHE` | set during setup | `en-GB`, `en-US` or `de` |
+| `ALFRED_ZEITZONE` | set during setup | your time zone, for example `Europe/London` |
 | `ALFRED_CHARAKTER` | butler | `schlicht` (plain) if the British butler is too snooty for you |
 | `ALFRED_ABLAGE` | `an` | file attachments worth keeping in Paperless |
 | `GEDAECHTNIS` | `1` | `0` if he should not remember anything from conversations |
@@ -460,7 +459,9 @@ cd worker && npm ci && npm run pruefen && npm test
 
 ## FAQ
 
-**Does he speak English?** Not yet. The interface, the prompts and the voice are German.
+**Which languages does he speak?** English and German. You choose during setup, and he answers, writes and speaks in that language. The
+instructions the AI model gets are written in German either way, with one paragraph telling it to answer in yours. In tests with made-up
+conversations and emails this worked well. Emails and letters may be in any language the model knows.
 
 **Does it work without a graphics card?** Yes, with enough memory. It takes longer then. Sorting happens in the background, where it hardly
 matters. You will notice it in conversation.
@@ -493,7 +494,8 @@ is why he says what he has done, and most of it can be undone.
 
 What is still missing or shaky:
 
-- He only speaks German.
+- English is new: he has been used in German every day, in English only in tests.
+- Outlook.com and Microsoft 365 mailboxes don't work yet, because Microsoft requires a sign-in Alfred doesn't have.
 - The voice device and the shopping list need manual work.
 - He can only send on his own with Gmail.
 - His checks don't reliably catch made-up facts in a draft reply. Read drafts before you send them.

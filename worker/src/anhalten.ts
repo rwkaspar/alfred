@@ -5,7 +5,7 @@
 //
 // Ohne genanntes Ende hält Alfred bis zum nächsten Morgen an (bis zur Morgennachricht). So muss Kim an nichts denken, um ihn wieder laufen
 // zu lassen. „Bis ich Bescheid sage“ geht auch: Dann steht es sichtbar auf dem Brett.
-import { berlin, fest, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit } from "./grundlagen.ts";
+import { ortszeit, fest, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit, spr } from "./grundlagen.ts";
 import { festhalten } from "./geschehen.ts";
 import { konfig } from "./mcp.ts";
 import type { Taste } from "./verlauf.ts";
@@ -25,8 +25,8 @@ export const morgens = (): string => konfig().zeiten.tagesplan;
 /** Der nächste Morgen um `um` (die Zeit der Morgennachricht), wie Kim „morgen früh“ meint: der Morgen nach dem Schlafen. Nach
  * Mitternacht (bis 4 Uhr, wie beim Wecker) ist das heute, sonst morgen. Sonst hielte „bis morgen früh“ am sehr frühen Morgen nur ein paar Minuten. */
 export function naechsterMorgen(um: string, jetzt = new Date()): Date {
-  const frueh = berlin(heute(jetzt), um);
-  return uhrzeit(jetzt) < NACHT_ENDE && frueh > jetzt ? frueh : berlin(plusTage(heute(jetzt), 1), um);
+  const frueh = ortszeit(heute(jetzt), um);
+  return uhrzeit(jetzt) < NACHT_ENDE && frueh > jetzt ? frueh : ortszeit(plusTage(heute(jetzt), 1), um);
 }
 
 /** Bis wann Alfred anhält: ein Zeitpunkt, null (bis auf Weiteres) oder ein Satz, warum es so nicht geht. Es zählt, was das Modell
@@ -39,12 +39,12 @@ export function ende(w: RuheWunsch, morgens: string, jetzt = new Date()): Date |
   const zeit = m && Number(m[1]) <= 23 && Number(m[2]) <= 59 ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
   const tag = w.tag || zeit ? zielTag(w.tag, zeit ?? morgens, jetzt) : null;
   if (tag && zeit) {
-    const um = berlin(tag, zeit);
-    return um > jetzt ? um : `${wannText(um, jetzt).replace(/^\w/, (b) => b.toUpperCase())} ist schon vorbei.`;
+    const um = ortszeit(tag, zeit);
+    return um > jetzt ? um : spr`${wannText(um, jetzt).replace(/^\w/, (b) => b.toUpperCase())} ist schon vorbei.`;
   }
   // Nur ein Tag: „bis Montag“ heißt bis Montag früh. „Heute“ heißt für den Rest des Tages, also auch bis zum nächsten Morgen
   if (tag) {
-    const um = berlin(tag, morgens);
+    const um = ortszeit(tag, morgens);
     if (um > jetzt) return um;
   }
   return naechsterMorgen(morgens, jetzt);
@@ -60,12 +60,12 @@ export const angehalten = async (): Promise<boolean> => (await halt()) !== null;
 
 /** "bis morgen um 6:00 Uhr", "bis du „Weiter“ sagst". */
 export const bisText = (h: Halt, jetzt = new Date()): string =>
-  h.bis === null ? "bis du „Weiter“ sagst" : `bis ${wannText(new Date(h.bis), jetzt)}`;
+  h.bis === null ? spr`bis du „Weiter“ sagst` : spr`bis ${wannText(new Date(h.bis), jetzt)}`;
 
 /** Für das Brett und die Seiten: ob angehalten, und bis wann in Worten. */
 export async function lage(jetzt = new Date()): Promise<{ an: boolean; text: string; offen: boolean }> {
   const h = await halt(jetzt.getTime());
-  return h ? { an: true, text: `Alfred ist angehalten, ${bisText(h, jetzt)}.`, offen: h.bis === null } : { an: false, text: "", offen: false };
+  return h ? { an: true, text: spr`Alfred ist angehalten, ${bisText(h, jetzt)}.`, offen: h.bis === null } : { an: false, text: "", offen: false };
 }
 
 /** Anhalten. `weg` sagt, wo (fokus, telegram, geraet …), damit jedes Gespräch es weiß (Gleichlauf). */
@@ -90,17 +90,17 @@ export async function weiter(weg: string): Promise<boolean> {
 
 /** Was Alfred dazu sagt, an jedem Weg gleich. */
 export const angehaltenSatz = (h: Halt, jetzt = new Date()) =>
-  `Ich halte alles an, ${bisText(h, jetzt)}: keine Erinnerungen, keine Nachrichten von selbst, keine Vorarbeit. Fragen beantworte ich weiter, und deine Wecker klingeln.`;
-export const weiterSatz = (war: boolean) => (war ? "Ich laufe wieder und melde mich von selbst, wie eingestellt." : "Ich war nicht angehalten, es läuft alles.");
+  spr`Ich halte alles an, ${bisText(h, jetzt)}: keine Erinnerungen, keine Nachrichten von selbst, keine Vorarbeit. Fragen beantworte ich weiter, und deine Wecker klingeln.`;
+export const weiterSatz = (war: boolean) => (war ? spr`Ich laufe wieder und melde mich von selbst, wie eingestellt.` : spr`Ich war nicht angehalten, es läuft alles.`);
 
 /** Die Tasten unter der Antwort in Telegram und im Chat: weiterlaufen lassen, oder statt bis morgen früh bis auf Weiteres. */
 export const haltTasten = (h: Halt): Taste[][] =>
-  [[{ text: "▶️ Weiter", callback_data: "h:weiter" }, ...(h.bis !== null ? [{ text: "⏸ Bis ich Bescheid sage", callback_data: "h:offen" }] : [])]];
+  [[{ text: "▶️ Weiter", callback_data: "h:weiter" }, ...(h.bis !== null ? [{ text: spr`⏸ Bis ich Bescheid sage`, callback_data: "h:offen" }] : [])]];
 
 /** Eine Taste von oben gedrückt: Zurück kommt die Quittung. */
 export async function haltTaste(was: string, weg: string): Promise<string | null> {
   if (was === "weiter") return weiterSatz(await weiter(weg));
-  if (was === "offen") return `Angehalten, ${bisText(await anhalten(weg, null))}.`;
+  if (was === "offen") return spr`Angehalten, ${bisText(await anhalten(weg, null))}.`;
   return null;
 }
 

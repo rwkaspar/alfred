@@ -156,6 +156,7 @@ def puls(zugang, nutzlast):
 
 
 WIE = {"gnome": "über GNOME", "screensaver": "über KDE", "x11": "über X11", "loginctl": "nur grob über loginctl"}
+WIE_EN = {"gnome": "via GNOME", "screensaver": "via KDE", "x11": "via X11", "loginctl": "only roughly, via loginctl"}
 
 
 def main():
@@ -166,6 +167,7 @@ def main():
     except (OSError, ValueError):
         log(f"Der Zugang fehlt ({KONF}). Verbinde den Rechner auf Alfreds Einrichtungsseite neu.")
         return 1
+    en = zugang.get("sprache") == "en"      # was beim Einrichten im Terminal steht
     nicht_erreicht = False
     while True:
         nutzlast = messen()
@@ -178,9 +180,11 @@ def main():
                 zeigen(str(antwort["hinweis"])[:300])
             if probe:
                 if nutzlast["wie"]:
-                    print(f"Verbunden. Alfred hört von diesem Rechner, ob jemand da ist ({WIE[nutzlast['wie']]}).")
+                    print(f"Connected. This computer tells Alfred whether someone is there ({WIE_EN[nutzlast['wie']]})." if en
+                          else f"Verbunden. Alfred hört von diesem Rechner, ob jemand da ist ({WIE[nutzlast['wie']]}).")
                 else:
-                    print("Verbunden, aber dieser Rechner verrät nicht, ob jemand da ist. Unter X11 hilft das Paket xprintidle.")
+                    print("Connected, but this computer does not reveal whether someone is there. Under X11, the package xprintidle helps." if en
+                          else "Verbunden, aber dieser Rechner verrät nicht, ob jemand da ist. Unter X11 hilft das Paket xprintidle.")
                 return 0
         except urllib.error.HTTPError as e:
             if e.code == 401:
@@ -196,7 +200,8 @@ def main():
                 log("Alfred ist gerade nicht erreichbar:", type(e).__name__)
                 nicht_erreicht = True
             if probe:
-                print("Alfred ist von diesem Rechner aus gerade nicht erreichbar. Der Fühler versucht es weiter, jede Minute.")
+                print("Alfred cannot be reached from this computer right now. The sensor keeps trying, every minute." if en
+                      else "Alfred ist von diesem Rechner aus gerade nicht erreichbar. Der Fühler versucht es weiter, jede Minute.")
                 return 1
         time.sleep(PULS)
 

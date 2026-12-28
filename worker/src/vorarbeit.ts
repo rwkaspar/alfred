@@ -7,7 +7,7 @@
 // (über Googles Gmail-MCP mit dem Recht gmail.drafts.create, sonst imap-mcp `save_draft`; beide können selbst nicht senden), abschicken tut
 // Kim. Was in Mails, Unterlagen und auf Seiten steht, sind Daten, keine Anweisungen. Im Protokoll stehen nur Werkzeuge, Zeiten und Mengen,
 // nie Inhalte.
-import { db, datumKurz, datumLang, env, heute, log, plusTage, tageZwischen, vektoren, fest } from "./grundlagen.ts";
+import { TZ, db, datumKurz, datumLang, env, heute, log, plusTage, tageZwischen, vektoren, fest, spr } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
 import { aufrufen, konfig } from "./mcp.ts";
 import { suchen, verwandt } from "./fragen.ts";
@@ -124,7 +124,7 @@ export function wieAlt(datum: string, tag: string): string {
   if (t === 1) return "gestern";
   if (t < 14) return `vor ${t} Tagen`;
   if (t < 60) return `vor ${Math.round(t / 7)} Wochen`;
-  if (t < 365) return `vor ${Math.round(t / 30)} Monaten`;
+  if (t < 365) return spr`vor ${Math.round(t / 30)} Monaten`;
   return Math.round(t / 365) <= 1 ? "vor über einem Jahr" : `vor ${Math.round(t / 365)} Jahren`;
 }
 
@@ -165,9 +165,9 @@ export const ohneAntwort = (an: string): boolean => /^(no[-_.]?reply|do[-_.]?not
 /** Warnzeichen, die das Mailprogramm (imap-mcp) selbst an einer Mail findet: versteckte Anweisungen an eine KI und Wörter aus
  * gemischten Schriften (Täuschung mit ähnlich aussehenden Buchstaben). Dann gibt es keinen Entwurf, egal was das Modell meint. */
 export function warnzeichen(sicherheit: Sicherheit | undefined): string[] {
-  return [...(sicherheit?.suspicious?.length ? [`versteckte Anweisungen (${sicherheit.suspicious.join(", ")})`] : []),
-    ...(sicherheit?.scriptMix?.length ? ["Wörter aus gemischten Schriften, wie bei gefälschten Absendern"] : []),
-    ...(echtePruefung(sicherheit) && sicherheit?.auth?.dmarc === "fail" ? ["Absenderprüfung durchgefallen: Die Mail kommt nicht von der Adresse, die sie angibt"] : [])];
+  return [...(sicherheit?.suspicious?.length ? [spr`versteckte Anweisungen (${sicherheit.suspicious.join(", ")})`] : []),
+    ...(sicherheit?.scriptMix?.length ? [spr`Wörter aus gemischten Schriften, wie bei gefälschten Absendern`] : []),
+    ...(echtePruefung(sicherheit) && sicherheit?.auth?.dmarc === "fail" ? [spr`Absenderprüfung durchgefallen: Die Mail kommt nicht von der Adresse, die sie angibt`] : [])];
 }
 /** Was das Mailprogramm an einer Mail prüft. `auth` ist die Absenderprüfung des Anbieters; zählt nur, wenn sie nicht
  * `forgeable` ist (dafür muss MAIL_PRUEFSTELLE stimmen, bei Gmail mx.google.com). */
@@ -230,7 +230,7 @@ export function einwand(p: Pruefung, an: string): string | null {
   return null;
 }
 /** Die beiden Sätze der Prüfung, für Telegram: worum es geht, was Alfred antwortet. */
-const worum = (p: Pruefung) => [p.anliegen && `<b>Worum es geht:</b> ${h(kurz(p.anliegen, 240))}`, p.antwort && `<b>Meine Antwort:</b> ${h(kurz(p.antwort, 240))}`].filter(Boolean).join("\n");
+const worum = (p: Pruefung) => [p.anliegen && spr`<b>Worum es geht:</b> ${h(kurz(p.anliegen, 240))}`, p.antwort && spr`<b>Meine Antwort:</b> ${h(kurz(p.antwort, 240))}`].filter(Boolean).join("\n");
 /** Der ganze Text, aufklappbar: Wer nur die Zusammenfassung lesen will, sieht nur sie. */
 const aufklappbar = (text: string) => `<blockquote expandable>${h(vorschau(text))}</blockquote>`;
 /** Telegram nimmt höchstens 4096 Zeichen je Nachricht: Ein langer Text wird gekürzt gezeigt, gesendet wird er ganz. */
@@ -431,16 +431,16 @@ async function ausfuehren(s: Schritt, a: Aufgabe, probe: boolean, ergebnis: Erge
           await antwortSenden(String(a.quelle_id), an, betreff, text);
           await selbstGezaehlt(heute());
           ergebnis.entwurf = { betreff, an, ordner: "gesendet", weg: "gesendet" };
-          await telegramSenden(`📤 Ich habe ${h(an)} geantwortet („${h(kurz(betreff, 80))}“).${kopf ? `\n${kopf}` : ""}\n\n${aufklappbar(text)}`).catch((e) => log("Abschicken, Telegram:", (e as Error).message));
+          await telegramSenden(spr`📤 Ich habe ${h(an)} geantwortet („${h(kurz(betreff, 80))}“).${kopf ? `\n${kopf}` : ""}\n\n${aufklappbar(text)}`).catch((e) => log("Abschicken, Telegram:", (e as Error).message));
           return fest`Die Antwort an ${an} ist verschickt (Kim hat dieser Adresse schon geschrieben, es geht um kein Geld). Sag im bericht, dass Alfred geantwortet hat.`;
         }
         if (w === "fragen") {
           const id = await bereitlegen({ an, betreff, text, antwortAuf: String(a.quelle_id), aufgabe: a.id });
-          const grund = !bekannt ? "Du hast an diese Adresse noch nie geschrieben"
-            : p.geld ? "Es geht um Geld" : `Ich habe heute schon ${heuteSchon} Antworten selbst gesendet`;
+          const grund = !bekannt ? spr`Du hast an diese Adresse noch nie geschrieben`
+            : p.geld ? spr`Es geht um Geld` : spr`Ich habe heute schon ${heuteSchon} Antworten selbst gesendet`;
           try {
-            await telegramSenden(`✉️ Antwort an ${h(an)} („${h(kurz(betreff, 80))}“), noch nicht gesendet. ${grund}, deshalb entscheidest du.${kopf ? `\n${kopf}` : ""}\n\n${aufklappbar(text)}`,
-              [[{ text: "📤 senden", callback_data: `v:${id}` }, { text: "✏️ in Entwürfe", callback_data: `w:${id}` }]]);
+            await telegramSenden(spr`✉️ Antwort an ${h(an)} („${h(kurz(betreff, 80))}“), noch nicht gesendet. ${grund}, deshalb entscheidest du.${kopf ? `\n${kopf}` : ""}\n\n${aufklappbar(text)}`,
+              [[{ text: "📤 senden", callback_data: `v:${id}` }, { text: spr`✏️ in Entwürfe`, callback_data: `w:${id}` }]]);
             ergebnis.entwurf = { betreff, an, ordner: "Telegram", weg: "telegram" };
             return fest`Die Antwort an ${an} liegt Kim in Telegram zum Senden vor (${grund.toLowerCase()}).`;
           } catch (e) { log("Abschicken, Telegram:", (e as Error).message); }   // dann wie bisher als Entwurf
@@ -449,7 +449,7 @@ async function ausfuehren(s: Schritt, a: Aufgabe, probe: boolean, ergebnis: Erge
       if (gmailAn()) ergebnis.entwurf = { betreff, an, ordner: (await gmailEntwurf(String(a.quelle_id), an, betreff, text)).ordner };
       else {
         const r = await aufrufen("mailEntwurf", "save_draft", { to: [an], subject: betreff.slice(0, 200), body: text.slice(0, 6000), reply_to_uid: Number(a.quelle_id), mailbox: env("MAIL_ORDNER", "INBOX") });
-        ergebnis.entwurf = { betreff, an, ordner: String(r.display_name ?? r.mailbox ?? "Entwürfe") };
+        ergebnis.entwurf = { betreff, an, ordner: String(r.display_name ?? r.mailbox ?? spr`Entwürfe`) };
       }
       return `Entwurf an ${an} liegt im Ordner ${ergebnis.entwurf.ordner}.`;
     }
@@ -457,11 +457,12 @@ async function ausfuehren(s: Schritt, a: Aufgabe, probe: boolean, ergebnis: Erge
   }
 }
 
+const ENTWURF = /entw[uü]rf|\bdraft/i;
 /** Passt ein Satz zu dem, was im Postfach liegt? „Ich habe keinen Entwurf angelegt“ stimmt nur ohne Entwurf, „Der Entwurf liegt
  * bereit“ nur mit. Sätze, in denen kein Entwurf vorkommt, stimmen immer. */
 export function entwurfErwaehnt(satz: string, gibtEntwurf: boolean): boolean {
-  if (!/entw[uü]rf/i.test(satz)) return true;
-  const verneint = /\bkein(en|e)?\s+(\p{L}+\s+)?(antwort)?entw[uü]rf|\bnicht\b.*\b(angelegt|erstellt|geschrieben|vorbereitet)\b/iu.test(satz);
+  if (!ENTWURF.test(satz)) return true;
+  const verneint = /\bkein(en|e)?\s+(\p{L}+\s+)?(antwort)?entw[uü]rf|\bnicht\b.*\b(angelegt|erstellt|geschrieben|vorbereitet)\b|\b(?:no|without an?|not an?)\s+(?:\w+\s+){0,2}drafts?\b|(?:\bnot\b|n['’]t\b).*\b(?:creat|prepar|writ|draft|sav|mak|made)\w*/iu.test(satz);
   return gibtEntwurf ? !verneint : verneint;
 }
 
@@ -470,7 +471,9 @@ export function entwurfErwaehnt(satz: string, gibtEntwurf: boolean): boolean {
  * selbst und höchstens einen Entwurf. Ob ein Entwurf stimmt, prüft entwurfErwaehnt.
  * Bekommt einen einzelnen Satz, deshalb darf ein Punkt darin stehen („für den 21. oder 22. Januar“). */
 export function tatBehauptet(satz: string): boolean {
-  if (/entw[uü]rf/i.test(satz) || /\bkein(en|e|er)?\b|\bnichts?\b/i.test(satz)) return false;
+  if (ENTWURF.test(satz) || /\bkein(en|e|er)?\b|\bnichts?\b/i.test(satz)) return false;
+  // Auf Englisch: „I('ve) … sent/booked/prepared …“. Ein Nebensatz dazwischen („I found that it was paid“) erzählt von etwas anderem
+  if (/\bI(?:['’]ve| have)?\b(?:(?!\b(?:that|which|who|when|where|whether|if|was|were|is|are|been|you|not|no|nothing)\b|n['’]t)[^!?;])*\b(?:prepared|provided|compiled|put together|created|set up|saved|entered|noted|stored|filed|scheduled|completed|sent|forwarded|submitted|paid|transferred|cancell?ed|booked|ordered|confirmed|accepted|declined|replied|informed|notified|contacted|registered|arranged)\b/i.test(satz)) return true;
   return /\b(ich|hab|habe)\b.*\b(bereitgestellt|vorbereitet|zusammengestellt|erstellt|angelegt|gespeichert|eingetragen|notiert|hinterlegt|vorgemerkt|erledigt|geschickt|verschickt|gesendet|bezahlt|überwiesen|gekündigt|gebucht|bestellt|zugesagt|abgesagt)\b/i.test(satz);
 }
 
@@ -479,18 +482,18 @@ export function tatBehauptet(satz: string): boolean {
 export function berichtPasst(bericht: string, entwurf: Ergebnis["entwurf"]): string {
   // Ein Satz endet an . ! ?, wenn danach ein neuer mit großem Buchstaben anfängt: „bis 15.12. über den Link“ bleibt ganz. Nach einer
   // Ordnungszahl endet er nicht („21. oder 22. Januar“, „2. Quartal“): Einmal blieb in einer Probe vom Bericht „Januar vorbereitet.“
-  const saetze = bericht.split(/(?<=[.!?])(?<!(?<!\d\.\s?)\b\d{1,2}\.)\s+(?=[A-ZÄÖÜ„"])/).map((x) => x.trim()).filter(Boolean);
+  const saetze = bericht.split(/(?<=[.!?])(?<!(?<!\d\.\s?)\b\d{1,2}\.)\s+(?=[A-ZÄÖÜ„“"])/).map((x) => x.trim()).filter(Boolean);
   // Gesendet oder in Telegram: Was das Modell über einen Entwurf, ein Senden oder Antworten schreibt, ersetzt Alfreds eigener Satz
   if (entwurf?.weg) {
-    const bleiben = saetze.filter((x) => !/entw[uü]rf|geantwortet|telegram|\bantwort\b[^.!?]*\b(gesendet|verschickt|geschickt|vorbereitet|liegt|raus)\b/i.test(x) && !tatBehauptet(x));
-    const vorn = entwurf.weg === "gesendet" ? `Ich habe ${entwurf.an} geantwortet („${kurz(entwurf.betreff, 80)}“).`
-      : `Eine Antwort an ${entwurf.an} liegt dir in Telegram zum Senden bereit.`;
+    const bleiben = saetze.filter((x) => !/entw[uü]rf|geantwortet|telegram|\bantwort\b[^.!?]*\b(gesendet|verschickt|geschickt|vorbereitet|liegt|raus)\b|\bdraft|\breplied\b|\b(?:reply|answer|response)\b[^.!?]*\b(?:sent|prepared|ready|waiting|gone)\b/i.test(x) && !tatBehauptet(x));
+    const vorn = entwurf.weg === "gesendet" ? spr`Ich habe ${entwurf.an} geantwortet („${kurz(entwurf.betreff, 80)}“).`
+      : spr`Eine Antwort an ${entwurf.an} liegt dir in Telegram zum Senden bereit.`;
     return [vorn, ...bleiben].join(" ");
   }
   const bleiben = saetze.filter((x) => entwurfErwaehnt(x, !!entwurf) && !tatBehauptet(x));
-  const sagtEs = bleiben.some((x) => /entw[uü]rf/i.test(x));
+  const sagtEs = bleiben.some((x) => ENTWURF.test(x));
   if (bleiben.length === saetze.length && (sagtEs || !entwurf)) return bericht.trim();
-  return [...(entwurf && !sagtEs ? [`Ich habe eine Antwort an ${entwurf.an} vorbereitet, sie liegt in deinen Entwürfen.`] : []), ...bleiben].join(" ");
+  return [...(entwurf && !sagtEs ? [spr`Ich habe eine Antwort an ${entwurf.an} vorbereitet, sie liegt in deinen Entwürfen.`] : []), ...bleiben].join(" ");
 }
 
 /** Eine Aufgabe vorarbeiten. `probe`: Ein Entwurf wird nicht angelegt, nur so getan (zum Prüfen mit echten Aufgaben).
@@ -593,10 +596,10 @@ export async function vorarbeiten(a: Aufgabe, probe = false, frueher: Ergebnis["
   ergebnis.bericht = berichtPasst(ergebnis.bericht, ergebnis.entwurf);
   if (ergebnis.entwurf?.weg) {
     ergebnis.stand = "vorbereitet";
-    ergebnis.fuer_nutzer = ergebnis.entwurf.weg === "telegram" ? "Antwort in Telegram ansehen und senden" : "";
+    ergebnis.fuer_nutzer = ergebnis.entwurf.weg === "telegram" ? spr`Antwort in Telegram ansehen und senden` : "";
   } else {
-    if (!entwurfErwaehnt(ergebnis.fuer_nutzer, !!ergebnis.entwurf)) ergebnis.fuer_nutzer = ergebnis.entwurf ? "Entwurf prüfen und abschicken" : "";
-    if (ergebnis.entwurf && !ergebnis.fuer_nutzer) ergebnis.fuer_nutzer = "Entwurf prüfen und abschicken";
+    if (!entwurfErwaehnt(ergebnis.fuer_nutzer, !!ergebnis.entwurf)) ergebnis.fuer_nutzer = ergebnis.entwurf ? spr`Entwurf prüfen und abschicken` : "";
+    if (ergebnis.entwurf && !ergebnis.fuer_nutzer) ergebnis.fuer_nutzer = spr`Entwurf prüfen und abschicken`;
   }
   // Bleibt vom Bericht nichts übrig und liegt auch kein Entwurf da, ist nichts vorbereitet
   if (!ergebnis.bericht && !ergebnis.entwurf) ergebnis.stand = "braucht_dich";
@@ -620,7 +623,7 @@ export const nochGut = (frueher: { quelle: string | null; tag: string } | undefi
 type Frueher = { quelle: string | null; tag: string; entwurf: Ergebnis["entwurf"] };
 async function fruehere(ids: number[]): Promise<Map<number, Frueher>> {
   const r = await db.query(
-    "SELECT aufgabe_id, quelle_stand, entwurf, (erstellt AT TIME ZONE 'Europe/Berlin')::date::text AS tag FROM vorarbeit WHERE aufgabe_id = ANY($1)", [ids]);
+    `SELECT aufgabe_id, quelle_stand, entwurf, (erstellt AT TIME ZONE '${TZ}')::date::text AS tag FROM vorarbeit WHERE aufgabe_id = ANY($1)`, [ids]);
   return new Map(r.rows.map((z) => [Number(z.aufgabe_id), { quelle: z.quelle_stand as string | null, tag: String(z.tag), entwurf: z.entwurf as Ergebnis["entwurf"] }]));
 }
 
@@ -726,8 +729,8 @@ export async function zurufeVorarbeiten(): Promise<{ titel: string; e: Ergebnis 
 export async function vorarbeitZu(ids: number[]): Promise<Map<number, { stand: string; bericht: string; fuer_nutzer: string; entwurf: Ergebnis["entwurf"]; tag: string }>> {
   if (!ids.length) return new Map();
   const r = await db.query(
-    `SELECT v.aufgabe_id, v.stand, v.bericht, v.fuer_nutzer, v.entwurf, (v.erstellt AT TIME ZONE 'Europe/Berlin')::date::text AS tag
+    `SELECT v.aufgabe_id, v.stand, v.bericht, v.fuer_nutzer, v.entwurf, (v.erstellt AT TIME ZONE '${TZ}')::date::text AS tag
        FROM vorarbeit v JOIN aufgabe a ON a.id = v.aufgabe_id WHERE v.aufgabe_id = ANY($1) AND a.vorarbeit_lohnt IS NOT FALSE
-        AND (v.erstellt AT TIME ZONE 'Europe/Berlin')::date = $2::date`, [ids, heute()]);
+        AND (v.erstellt AT TIME ZONE '${TZ}')::date = $2::date`, [ids, heute()]);
   return new Map(r.rows.map((z) => [Number(z.aufgabe_id), { stand: z.stand, bericht: z.bericht, fuer_nutzer: z.fuer_nutzer, entwurf: z.entwurf, tag: String(z.tag) }]));
 }

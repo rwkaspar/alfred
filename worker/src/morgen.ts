@@ -6,7 +6,7 @@
 // Morgen“ etwas geändert, formuliert er es neu, während er spricht.
 import { imPostfach } from "./vorarbeit.ts";
 import { createHash } from "node:crypto";
-import { berlin, datumKurz, datumLang, db, env, heute, log, plusTage, uhrzeit, fest } from "./grundlagen.ts";
+import { ortszeit, datumKurz, datumLang, db, env, heute, log, plusTage, uhrzeit, fest, spr, englisch } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
 import { brett } from "./fokus.ts";
 import { offene } from "./tagesplan.ts";
@@ -34,7 +34,7 @@ export type MorgenLage = {
   stand: string;          // Prüfsumme dessen, was das Gespräch trägt (die drei Dinge, ihre Vorarbeit, die Termine): Ändert sie sich, wird neu formuliert
 };
 
-const minutenText = (m: number) => (m >= 90 ? `${Math.round(m / 30) / 2} Stunden`.replace(".5", ",5") : m >= 60 ? "eine Stunde" : `${m} Minuten`);
+const minutenText = (m: number) => (m >= 90 ? spr`${String(Math.round(m / 30) / 2).replace(".", englisch() ? "." : ",")} Stunden` : m >= 60 ? spr`eine Stunde` : spr`${m} Minuten`);
 
 /** Was Alfred für das Morgengespräch weiß. Die drei Dinge sind die vom Brett, damit Alfred erzählt, was Kim dort sieht. */
 export async function morgenLage(): Promise<MorgenLage> {
@@ -62,7 +62,7 @@ export async function morgenLage(): Promise<MorgenLage> {
     dringend: rest.filter((d) => feld(d, tag) === 1).length,
     naechste: rest.slice(0, 3).map((d) => ({ titel: d.titel, frist: d.faellig ? d.faellig : "", minuten: (d as { dauer_min?: number | null }).dauer_min ?? null })),
   };
-  const seit = berlin(plusTage(tag, -1), "18:00");
+  const seit = ortszeit(plusTage(tag, -1), "18:00");
   const e = (await db.query(`SELECT count(*) FILTER (WHERE quelle = 'mail')::int AS mails, count(*) FILTER (WHERE quelle = 'paperless')::int AS dokumente
     FROM eintrag WHERE erstellt >= $1`, [seit])).rows[0];
   // Nur was zu tun ist: Infos und Ablage sind keine Aufgaben, auch wenn Alfred sie festhält
@@ -102,7 +102,7 @@ export function morgenEingabe(l: MorgenLage): string {
     "", "DIE DREI AUF DEM BILDSCHIRM:"];
   if (!l.drei.length) zeilen.push("keine, es ist nichts offen");
   l.drei.forEach((d, i) => zeilen.push(`${i + 1}. ${d.titel}` + [d.erledigt ? "schon erledigt" : "", d.art ? `Art: ${d.art}` : "", d.frist,
-    d.minuten ? `Dauer: etwa ${minutenText(d.minuten)}` : "", d.warum ? `Warum: ${d.warum}` : "", d.schritt ? `Erster Schritt: ${d.schritt}` : "",
+    d.minuten ? `Dauer: etwa ${minutenText(d.minuten)}` : "", d.warum ? `Warum: ${d.warum}` : "", d.schritt ? spr`Erster Schritt: ${d.schritt}` : "",
     d.woher ? `Aus: ${d.woher}` : "", d.vorarbeit ? `Schon vorbereitet: ${d.vorarbeit}` : "Schon vorbereitet: nichts",
     d.entwurf ? fest`Ein Antwortentwurf liegt in Kims Postfach` : ""].filter(Boolean).map((t) => ` · ${t}`).join("")));
   zeilen.push(`ZUSAMMEN: ${offenDrei.length ? `etwa ${minutenText(summe)}${ohneSchaetzung ? ` (bei ${ohneSchaetzung} ohne Schätzung)` : ""}` : "nichts mehr offen"}`);
@@ -168,8 +168,8 @@ export async function morgenVorbereiten(): Promise<{ neu: boolean }> {
  * nur das Wort „Entwurf“), und erzählte vom Wetter, ohne es zu kennen. Solche Sätze spricht Alfred nicht. Geprüft wird die Ausgabe des
  * Modells gegen die Angaben, nicht Kims Wortwahl. */
 export function satzPasst(satz: string, l: Pick<MorgenLage, "drei" | "wetter">): boolean {
-  if (!l.drei.some((d) => d.entwurf && !d.erledigt) && /postfach|abschicken|abzuschicken|losschicken/i.test(satz)) return false;
-  if (!l.wetter && /\b(wetter|regen\w*|regnet|sonn\w*|schnee|schneit|bewölkt|draußen|kalt|kälte|warm|frost|glätte|nebel\w*|gewitter)\b/i.test(satz)) return false;
+  if (!l.drei.some((d) => d.entwurf && !d.erledigt) && /postfach|abschicken|abzuschicken|losschicken|\bin your drafts\b|\bdraft (?:reply|answer|response|email)\b|\bdraft (?:is|sits|waits|lies)\b|\bwaiting in your (?:in|mail)box\b|\bready to (?:send|go out)\b|\bsend (?:it|them) off\b/i.test(satz)) return false;
+  if (!l.wetter && /\b(wetter|regen\w*|regnet|sonn\w*|schnee|schneit|bewölkt|draußen|kalt|kälte|warm|frost|glätte|nebel\w*|gewitter|weather|rain\w*|sun|sunny|sunshine|snow\w*|cloud\w*|overcast|outside|cold|frost\w*|ice|icy|slippery|fog\w*|thunderstorms?|umbrella)\b/i.test(satz)) return false;
   return true;
 }
 

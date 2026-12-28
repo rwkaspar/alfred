@@ -4,7 +4,7 @@
 // eigene. Woher die Namen kommen, ohne neues Recht: der Absendername im eigenen Gmail, die Menschen unter den Korrespondenten in Paperless
 // und die Namen aus der Haushaltstabelle. Ob jemand ein Kind ist, weiß Alfred nicht. Das tippt der Mensch an. Namen sind echte Daten (oft
 // Kinder): nie ins Protokoll, nur Anzahlen.
-import { env, envSetzen, log, merkerLesen, merkerSetzen, NAME_MUSTER, nameVorschlagen } from "./grundlagen.ts";
+import { env, envSetzen, log, merkerLesen, merkerSetzen, NAME_MUSTER, nameVorschlagen, spr } from "./grundlagen.ts";
 import { googleZugangAus } from "./mcp.ts";
 import { denkenImHintergrund } from "./denker.ts";
 import { Hinweis } from "./einrichten.ts";
@@ -107,7 +107,7 @@ export function vorschlagHolen(): Promise<void> {
     const ich = sauber(env("ALFRED_NUTZER")) || gmail.split(" ")[0] || "";
     const paperless = await versuch("Paperless", ausPaperless, []);
     const haushalt = await versuch("Haushalt", ausHaushalt, []);
-    const namen = zusammenfuehren(ich, [...haushalt.map((name) => ({ name, woher: "Haushaltstabelle" })), ...paperless.map((name) => ({ name, woher: "Paperless" }))]);
+    const namen = zusammenfuehren(ich, [...haushalt.map((name) => ({ name, woher: spr`Haushaltstabelle` })), ...paperless.map((name) => ({ name, woher: "Paperless" }))]);
     await merkerSetzen(VORSCHLAG, { ich, namen, geholt: new Date().toISOString() } satisfies Vorschlag);
     nameVorschlagen(ich);
     log(`Vorstellung: Vorschlag ${ich ? "mit eigenem" : "ohne eigenen"} Namen und mit ${namen.length} weiteren`);
@@ -143,27 +143,27 @@ export async function stand() {
 /** Was der Mensch bestätigt: sein Name und wer im Haushalt lebt (nur die mit einer Rolle). */
 export async function setzen(b: Record<string, unknown>) {
   const ich = sauber(b.ich);
-  if (!NAME_MUSTER.test(ich)) throw new Hinweis("Dein Name: ein Wort oder zwei aus Buchstaben, höchstens 24 Zeichen.");
+  if (!NAME_MUSTER.test(ich)) throw new Hinweis(spr`Dein Name: ein Wort oder zwei aus Buchstaben, höchstens 24 Zeichen.`);
   const roh = Array.isArray(b.personen) ? b.personen.slice(0, 12) : [];
   const personen: Person[] = [];
   for (const p of roh as Record<string, unknown>[]) {
     const name = sauber(p?.name), rolle = String(p?.rolle ?? "") as Rolle;
     if (!ROLLEN.includes(rolle)) continue;
-    if (!NAME_MUSTER.test(name)) throw new Hinweis(`„${name.slice(0, 30)}“ kann ich mir als Namen nicht merken.`);
+    if (!NAME_MUSTER.test(name)) throw new Hinweis(spr`„${name.slice(0, 30)}“ kann ich mir als Namen nicht merken.`);
     if (vorname(name) !== vorname(ich) && !personen.some((x) => vorname(x.name) === vorname(name))) personen.push({ name, rolle });
   }
   await merkerSetzen(MERKER, { ich, personen, bestaetigt: new Date().toISOString() } satisfies Vorstellung);
   envSetzen({ ALFRED_NUTZER: ich });
   log(`Vorstellung bestätigt: ${personen.length} weitere im Haushalt`);
-  const teile = [`Danke, ${ich}.`];
-  if (!personen.length) teile.push("Ich weiß jetzt, dass du allein wohnst.");
-  if (personen.some((p) => p.rolle === "kind")) teile.push("Post an die Kinder ist eure gemeinsame Sache, die kommt auf dein Brett.");
-  if (personen.some((p) => p.rolle === "erwachsen")) teile.push("Was nur an die anderen Erwachsenen geht und ihre eigene Sache ist, lege ich nicht auf dein Brett.");
+  const teile = [spr`Danke, ${ich}.`];
+  if (!personen.length) teile.push(spr`Ich weiß jetzt, dass du allein wohnst.`);
+  if (personen.some((p) => p.rolle === "kind")) teile.push(spr`Post an die Kinder ist eure gemeinsame Sache, die kommt auf dein Brett.`);
+  if (personen.some((p) => p.rolle === "erwachsen")) teile.push(spr`Was nur an die anderen Erwachsenen geht und ihre eigene Sache ist, lege ich nicht auf dein Brett.`);
   return { text: teile.join(" ") };
 }
 
 /** Noch einmal nachsehen (eine Quelle ist dazugekommen). */
 export async function neuSuchen() {
   if (!laeuft) void vorschlagHolen();
-  return { text: "Ich sehe noch einmal nach." };
+  return { text: spr`Ich sehe noch einmal nach.` };
 }

@@ -8,7 +8,7 @@
 // Gesendet wird mit Googles Schnittstelle und dem Recht gmail.send, als Antwort in derselben Unterhaltung. Ohne dieses Recht oder mit
 // GOOGLE_SENDEN=aus bleibt alles beim Entwurf. Der Text liegt bis zum Senden nur in Alfreds Datenbank, nie im Protokoll.
 import { readFileSync } from "node:fs";
-import { env, log, merkerLesen, merkerSetzen } from "./grundlagen.ts";
+import { env, log, merkerLesen, merkerSetzen, spr } from "./grundlagen.ts";
 import { aufrufen, googleZugangAus } from "./mcp.ts";
 import { gmailAn, gmailEntwurf, SERVER, type GMail } from "./gmail.ts";
 
@@ -114,13 +114,13 @@ export async function wartendErledigen(id: string, was: "senden" | "entwurf"): P
   await merkerSetzen("zu_senden", alle);
   try {
     if (was === "senden") {
-      if (!sendenMoeglich()) throw new Error("Senden ist gerade nicht erlaubt.");
+      if (!sendenMoeglich()) throw new Error(spr`Senden ist gerade nicht erlaubt.`);
       await antwortSenden(w.antwortAuf, w.an, w.betreff, w.text);
       log(`Abschicken: Antwort zu Aufgabe ${w.aufgabe} auf Knopfdruck gesendet`);
-      return `Gesendet an ${w.an} 📤`;
+      return spr`Gesendet an ${w.an} 📤`;
     }
     await gmailEntwurf(w.antwortAuf, w.an, w.betreff, w.text);
-    return `Liegt in deinen Entwürfen ✏️`;
+    return spr`Liegt in deinen Entwürfen ✏️`;
   } catch (e) {
     // Ging es schief, liegt der Text wieder bereit
     alle[id] = w;

@@ -11,7 +11,7 @@
 //
 // Wann etwas ist, rechnet der Code, das Modell sagt nur Tage und Uhrzeiten, wie Kim sie meint. Ob ein Auftrag überhaupt geht, fragt eine
 // eigene, enge Frage (AUFTRAG_FRAGE), denn was Alfred zusagt, muss er halten können.
-import { berlin, datumKurz, datumLang, db, fest, heute, log, nutzerName, plusTage, uhrzeit } from "./grundlagen.ts";
+import { ortszeit, datumKurz, datumLang, db, fest, heute, log, nutzerName, plusTage, uhrzeit, spr, englisch, wochentagName } from "./grundlagen.ts";
 import { gespraechAktiv, gespraechRunde } from "./denker.ts";
 import { erreichbar, h, senden, type Taste } from "./telegram.ts";
 import { merken } from "./verlauf.ts";
@@ -50,13 +50,20 @@ export function zeitenAus(roh: unknown): string[] {
   return [...aus].sort().slice(0, 12);
 }
 
+/** Tagesangaben, wie das Modell sie auf Englisch schreibt, in den Wörtern, mit denen Alfred rechnet. */
+const AUF_DEUTSCH: [RegExp, string][] = [[/\bday after tomorrow\b/g, "übermorgen"], [/\btomorrow\b/g, "morgen"], [/\b(?:today|tonight)\b/g, "heute"], [/\b(?:every ?day|daily|each day)\b/g, "täglich"], [/\b(?:weekdays?|workdays?|working days?)\b/g, "werktags"],
+  [/\bweekends?\b/g, "wochenende"], [/\blast day of (?:the|every|each) month\b/g, "ende des monats"], [/\bmonthly\b/g, "monatlich"], [/\b(?:of )?(?:every|each|the) month\b/g, "jeden monat"], [/\bmondays?\b/g, "montag"], [/\btuesdays?\b/g, "dienstag"], [/\bwednesdays?\b/g, "mittwoch"],
+  [/\bthursdays?\b/g, "donnerstag"], [/\bfridays?\b/g, "freitag"], [/\bsaturdays?\b/g, "samstag"], [/\bsundays?\b/g, "sonntag"], [/\band\b/g, "und"], [/\b(\d{1,2})(?:st|nd|rd|th)\b/g, "$1."], [/\bon the\b|\bon\b|\bthe\b/g, ""]];
+const tageDeutsch = (roh: unknown): string => { let t = String(roh ?? "").toLowerCase(); if (englisch()) for (const [en, de] of AUF_DEUTSCH) t = t.replace(en, de); return t.replace(/\s+/g, " ").trim(); };
+const MONATE_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const MONATE = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
 /** Ein einzelner Tag, auch wenn ihn das Modell doppelt nennt („morgen, Mittwoch, 6. Januar“): Es gilt, was sich zuerst lesen lässt. */
 export function einTag(roh: string, tag: string): string | null {
-  for (const t of roh.toLowerCase().split(",").map((x) => x.trim().replace(/^(am|bis|zum)\s+/, ""))) {
+  for (const t of tageDeutsch(roh).split(",").map((x) => x.trim().replace(/^(am|bis|zum)\s+/, ""))) {
     const d = tagAus(t, tag, true);
     if (d) return d;
-    const m = /^(\d{1,2})\.\s*([a-zä]+)/.exec(t), mo = m ? MONATE.indexOf(m[2]) + 1 : 0;
+    // „6. Januar“, auf Englisch „6 January“ oder „January 6“
+    const m = /^(\d{1,2})\.?\s*([a-zä]+)/.exec(t.replace(/^([a-z]+) (\d{1,2})\b\.?/, "$2 $1")), mo = m ? Math.max(MONATE.indexOf(m[2]), MONATE_EN.indexOf(m[2])) + 1 : 0;
     if (m && mo) for (const jahr of [0, 1]) {
       const e = tagAus(`${Number(tag.slice(0, 4)) + jahr}-${String(mo).padStart(2, "0")}-${m[1].padStart(2, "0")}`, tag, true);
       if (e) return e;
@@ -67,7 +74,7 @@ export function einTag(roh: string, tag: string): string | null {
 /** Die Tage, wie das Modell sie nennt, als Plan. Was sie selbst sagen, gilt: „morgen“ ist einmal, „täglich“ immer wieder. Nur bei einem
  * Wochentag oder ohne Angabe entscheidet `einmal`, dann ist es der nächste, der kommt. null: unklar. */
 export function tageAus(roh: unknown, einmal: boolean, tag: string): Pick<Plan, "tage" | "tag"> | null {
-  const t = String(roh ?? "").trim().toLowerCase().replace(/^(einmal|-)$/, "");
+  const t = tageDeutsch(roh).replace(/^(einmal|once|-)$/, "");
   const genau = /^(am |bis |zum )?(heute|morgen|übermorgen|\d)/.test(t) && !/monat/.test(t);
   if (genau || (einmal && !/täglich|jede|monat|werktag|wochenende|\bund\b/.test(t))) {
     const d = t ? einTag(t, tag) : null;
@@ -99,26 +106,28 @@ export function istDran(p: Plan, tag: string): boolean {
 /** Das nächste Mal nach `nach`, oder null, wenn es keines mehr gibt. */
 export function naechstesMal(p: Plan, nach: Date): Date | null {
   const start = heute(nach);
-  if (p.tage === "einmal") return p.zeiten.map((z) => berlin(p.tag ?? start, z)).find((d) => d > nach) ?? null;
+  if (p.tage === "einmal") return p.zeiten.map((z) => ortszeit(p.tag ?? start, z)).find((d) => d > nach) ?? null;
   for (let i = 0; i <= 62; i++) {
     const tag = plusTage(start, i);
     if (!istDran(p, tag)) continue;
-    for (const z of p.zeiten) { const d = berlin(tag, z); if (d > nach) return d; }
+    for (const z of p.zeiten) { const d = ortszeit(tag, z); if (d > nach) return d; }
   }
   return null;
 }
 
-const und = (t: string[]) => (t.length < 2 ? t.join("") : `${t.slice(0, -1).join(", ")} und ${t[t.length - 1]}`);
+/** „8“ für volle Stunden („um 8 Uhr“), auf Englisch bleibt es „8:00“. */
+const stunde = (z: string) => (englisch() ? uhrKurz(z) : uhrKurz(z).replace(/:00$/, ""));
+const und = (t: string[]) => (t.length < 2 ? t.join("") : spr`${t.slice(0, -1).join(", ")} und ${t[t.length - 1]}`);
 /** „Jeden Freitag um 17 Uhr“, „Werktags um 7 Uhr“, „Morgen um 9:15 Uhr“. So steht es in der Zusage: aus dem Plan, nicht vom Modell. */
 export function wannText(p: Plan, tag: string): string {
-  const um = `um ${und(p.zeiten.map((z) => uhrKurz(z).replace(/:00$/, "")))} Uhr`;
-  if (p.tage === "täglich") return `Jeden Tag ${um}`;
-  if (p.tage === WOCHENTAGE.slice(0, 5).join(", ")) return `Werktags ${um}`;
+  const um = spr`um ${und(p.zeiten.map(stunde))} Uhr`;
+  if (p.tage === "täglich") return spr`Jeden Tag ${um}`;
+  if (p.tage === WOCHENTAGE.slice(0, 5).join(", ")) return spr`Werktags ${um}`;
   const m = /^monatlich (\d+)$/.exec(p.tage);
-  if (m) return `${Number(m[1]) === 31 ? "Am letzten Tag" : `Am ${m[1]}.`} jedes Monats ${um}`;
-  if (p.tage !== "einmal") return `Jeden ${und(p.tage.split(", "))} ${um}`;
+  if (m) return spr`${Number(m[1]) === 31 ? spr`Am letzten Tag` : spr`Am ${m[1]}.`} jedes Monats ${um}`;
+  if (p.tage !== "einmal") return spr`Jeden ${und(p.tage.split(", ").map((t) => wochentagName(WOCHENTAGE.indexOf(t) + 1)))} ${um}`;
   const d = p.tag ?? tag;
-  return `${d === tag ? "Heute" : d === plusTage(tag, 1) ? "Morgen" : `Am ${datumLang(d)},`} ${um}`;
+  return `${d === tag ? spr`Heute` : d === plusTage(tag, 1) ? spr`Morgen` : spr`Am ${datumLang(d)},`} ${um}`;
 }
 
 // ── Verstehen ───────────────────────────────────────────────────────────────
@@ -139,10 +148,10 @@ EINMAL: Ist die Sache erledigt, wenn Alfred es ein Mal gesagt oder getan hat? "j
 TAGE: an welchen Tagen: "täglich", "werktags", "Wochenende", die Wochentage, "monatlich" mit der Zahl des Tages, oder bei EINMAL "heute", "morgen", "übermorgen", der Wochentag oder das Datum. Leer bei "eingang".
 ZEITEN: die Uhrzeiten als HH:MM mit Komma, jede für sich so, wie man sie im Alltag meint (morgens oder abends). Nennt Kim nur eine Tageszeit, eine passende Uhrzeit. Leer, wenn er gar keine Zeit nennt.
 BIS: der letzte Tag, an dem es noch Sinn hat, wenn Kim sagt, für welchen Tag oder bis wann er es braucht: "morgen", der Wochentag oder das Datum. Sonst leer.
-WENN: nur bei "eingang" und "nachsehen", worauf Alfred wartet, als Nebensatz, der mit "sobald" (einmal) oder "wenn" (jedes Mal) beginnt, mit allen Einzelheiten, verständlich ohne das Gespräch. Sonst leer.
-DANN: was Alfred dann tut, als Satzrest, der mit dem Verb und "ich" beginnt und Kim duzt ("schicke ich dir …"), ohne die Zeit und ohne WENN.
+WENN: nur bei "eingang" und "nachsehen", worauf Alfred wartet, ${englisch() ? 'als englischer Nebensatz, der mit "as soon as" (einmal) oder "whenever" (jedes Mal) beginnt' : 'als Nebensatz, der mit "sobald" (einmal) oder "wenn" (jedes Mal) beginnt'}, mit allen Einzelheiten, verständlich ohne das Gespräch. Sonst leer.
+DANN: was Alfred dann tut, ${englisch() ? fest`als englischer Satzrest, der mit "I'll" beginnt und Kim mit "you" anspricht ("I'll send you …")` : fest`als Satzrest, der mit dem Verb und "ich" beginnt und Kim duzt ("schicke ich dir …")`}, ohne die Zeit und ohne WENN.
 
-Antworte nur mit dem ausgefüllten Formular, je Feld eine Zeile:
+${englisch() ? "FEHLT, WENN und DANN schreibst du auf Englisch.\n" : ""}Antworte nur mit dem ausgefüllten Formular, je Feld eine Zeile:
 WER:
 FEHLT:
 ANSTOSS:
@@ -156,7 +165,7 @@ DANN:`;
 export type Verstanden = { wer: string; fehlt: string; anstoss: string; einmal: boolean; tage: string; zeiten: string; bis: string; wenn: string; dann: string };
 /** Die neun Zeilen aus der Antwort des Modells. */
 export function zeilenLesen(roh: string): Verstanden {
-  const z = (wort: string) => (new RegExp(`^[\\s*"-]*${wort}\\s*\\**\\s*:\\**[ \\t]*(.*)$`, "im").exec(roh)?.[1] ?? "").replace(/^["„»]+|["“«]+$/g, "").replace(/^(leer|-|–|keine?)$/i, "").trim();
+  const z = (wort: string) => (new RegExp(`^[\\s*"-]*${wort}\\s*\\**\\s*:\\**[ \\t]*(.*)$`, "im").exec(roh)?.[1] ?? "").replace(/^["„»]+|["“«]+$/g, "").replace(/^(leer|-|–|keine?|empty|none)$/i, "").trim();
   return { wer: z("WER").toLowerCase(), fehlt: z("FEHLT"), anstoss: z("ANSTOSS").toLowerCase(), einmal: /^ja/i.test(z("EINMAL")), tage: z("TAGE"), zeiten: z("ZEITEN"), bis: z("BIS"), wenn: z("WENN"), dann: z("DANN") };
 }
 
@@ -164,46 +173,52 @@ export type Entwurf = { art: "auftrag"; auftrag: Plan & { anstoss: Anstoss; text
 /** Was aus dem Verstandenen wird. Rein, damit es sich ohne Modell prüfen lässt. */
 export function entwurf(v: Verstanden, jetzt: Date): Entwurf {
   const tag = heute(jetzt), glatt = (s: string) => s.replace(/\s+/g, " ").replace(/[.,;:!]+$/, "").trim();
-  if (v.fehlt && !/^nichts/i.test(v.fehlt)) return { art: "fehlt", was: v.fehlt };
+  if (v.fehlt && !/^(nichts|nothing)/i.test(v.fehlt)) return { art: "fehlt", was: v.fehlt };
   const anstoss = (["uhrzeit", "eingang", "nachsehen"] as const).find((a) => v.anstoss.startsWith(a));
   // Woran Kim zu einer Zeit selbst denken muss, ist eine Aufgabe. Muss Alfred erst merken, dass etwas eingetreten ist, tut in jedem Fall
   // er etwas, auch wenn danach Kim dran ist („Jede Rechnung schreibst du mir als Aufgabe auf“)
   if (v.wer.startsWith(nutzerName().split(/\s+/)[0].toLowerCase()) && anstoss !== "eingang" && anstoss !== "nachsehen") return { art: "aufgabe" };
   const dann = glatt(v.dann).replace(/,?\s+ich$/, ""), roh = glatt(v.wenn);
   // Hinter „WENN:“ schreibt das Modell manchmal gleich weiter („eine Rechnung kommt“)
-  const wenn = !roh || /^(sobald|wenn|falls|immer|jedes)\b/i.test(roh) ? roh : `${v.einmal ? "sobald" : "wenn"} ${roh}`;
-  if (!anstoss || dann.length < 6) return { art: "unklar", frage: "Was genau soll ich dann tun?" };
-  if (anstoss !== "uhrzeit" && wenn.length < 8) return { art: "unklar", frage: "Worauf genau soll ich achten?" };
+  const wenn = !roh || /^(sobald|wenn|falls|immer|jedes|as soon as|once|when|whenever|if|every|each)\b/i.test(roh) ? roh : `${v.einmal ? spr`sobald` : spr`wenn`} ${roh}`;
+  if (!anstoss || dann.length < 6) return { art: "unklar", frage: spr`Was genau soll ich dann tun?` };
+  if (anstoss !== "uhrzeit" && wenn.length < 8) return { art: "unklar", frage: spr`Worauf genau soll ich achten?` };
   const bis = v.bis ? einTag(v.bis, tag) : null, satz = (vorn: string) => `${vorn[0].toUpperCase()}${vorn.slice(1)} ${dann}.`;
   if (anstoss === "eingang") return { art: "auftrag", auftrag: { anstoss, text: satz(`${wenn},`), wenn, einmal: v.einmal, bis, tage: "", tag: null, zeiten: [] } };
   const zeiten = zeitenAus(v.zeiten);
   if (anstoss === "nachsehen") {
     // Nachgesehen wird jeden Tag, zur Zeit, die Kim nennt, sonst am Morgen
     const z = (zeiten.length ? zeiten : [OHNE_ZEIT]).slice(0, 3);
-    return { art: "auftrag", auftrag: { anstoss, text: `${satz(`${wenn},`)} Dafür sehe ich jeden Tag um ${und(z.map((x) => uhrKurz(x).replace(/:00$/, "")))} Uhr nach.`, wenn, einmal: v.einmal, bis, tage: "täglich", tag: null, zeiten: z } };
+    return { art: "auftrag", auftrag: { anstoss, text: spr`${satz(`${wenn},`)} Dafür sehe ich jeden Tag um ${und(z.map(stunde))} Uhr nach.`, wenn, einmal: v.einmal, bis, tage: "täglich", tag: null, zeiten: z } };
   }
   const t = tageAus(v.tage, v.einmal, tag);
-  if (!t) return { art: "unklar", frage: "An welchen Tagen soll ich das tun?" };
+  if (!t) return { art: "unklar", frage: spr`An welchen Tagen soll ich das tun?` };
   const plan: Plan = { ...t, zeiten: zeiten.length ? zeiten : [OHNE_ZEIT] }, einmal = plan.tage === "einmal";
   // Einmal ohne Tag: das nächste Mal, wenn die Uhrzeit kommt
-  if (einmal && !plan.tag) plan.tag = berlin(tag, plan.zeiten[0]) > jetzt ? tag : plusTage(tag, 1);
-  if (!naechstesMal(plan, jetzt)) return { art: "unklar", frage: `${wannText(plan, tag)} ist schon vorbei. Wann soll ich es tun?` };
+  if (einmal && !plan.tag) plan.tag = ortszeit(tag, plan.zeiten[0]) > jetzt ? tag : plusTage(tag, 1);
+  if (!naechstesMal(plan, jetzt)) return { art: "unklar", frage: spr`${wannText(plan, tag)} ist schon vorbei. Wann soll ich es tun?` };
   return { art: "auftrag", auftrag: { anstoss, text: satz(wannText(plan, tag)), wenn: "", einmal, bis: einmal ? null : bis, ...plan } };
 }
 
 /** Vor jeder Zusage: Kann er das überhaupt? In den neun Zeilen fiel „ich lösche die Werbung“ einmal durch, einzeln gefragt nicht. */
 const HALTEN_FRAGE = (zusage: string) => fest`Alfred hat mit Kim ausgemacht („ich“ ist Alfred, „du“ und „dir“ ist Kim): „${zusage}“
-Kann Alfred alles davon mit dem, was oben steht, selbst tun? Schreib nur "Ja", oder "Nein:" und in höchstens vier Wörtern, was er nicht kann.`;
+Kann Alfred alles davon mit dem, was oben steht, selbst tun? Schreib nur "Ja", oder "Nein:" und in höchstens vier ${englisch() ? "englischen " : ""}Wörtern, was er nicht kann.`;
 export async function kannErHalten(zusage: string): Promise<string | null> {
   const r = await gespraechRunde([{ role: "system", content: fest`Du prüfst, ob ein Assistent etwas tun kann.\n${KANN}` }, { role: "user", content: HALTEN_FRAGE(zusage) }], [], 20, 24, () => {}, 0);
   if (!r.text.trim()) throw new Error("leere Antwort");
   return /^\W*nein/i.test(r.text) ? r.text.replace(/^\W*nein\W*/i, "").replace(/[\s.*"“]+$/, "") || "das" : null;
 }
+/** Was davon geprüft wird. Wartet er auf Post, nur die Tat danach: Mit „sobald die Werkstatt geantwortet hat“ davor meinte das Modell auf
+ * Englisch, er müsse dafür telefonieren. Ob er überhaupt davon erfährt, hat das Formular schon entschieden (ANSTOSS und FEHLT). */
+export const zuHalten = (a: { anstoss: Anstoss; text: string; wenn: string }): string => {
+  const tat = a.text.slice(a.wenn.length + 2);
+  return a.anstoss === "eingang" ? tat.charAt(0).toUpperCase() + tat.slice(1) : a.text;
+};
 
 export async function verstehen(satz: string, davor = "", jetzt = new Date(), gemeint = "", bisher = ""): Promise<Entwurf> {
   const r = await gespraechRunde([{ role: "system", content: fest`Du klärst, was Kim seinem Assistenten Alfred aufträgt, damit Alfred es später von selbst tut.\n${KANN}` },
     { role: "user", content: AUFTRAG_FRAGE(satz.slice(0, 500), davor.slice(0, 700), `${datumLang(heute(jetzt))}, ${uhrzeit(jetzt)} Uhr`, gemeint.slice(0, 400), bisher) }], [], 40, 260, () => {}, 0.1);
-  const e = entwurf(zeilenLesen(r.text), jetzt), fehlt = e.art === "auftrag" ? await kannErHalten(e.auftrag.text) : null;
+  const e = entwurf(zeilenLesen(r.text), jetzt), fehlt = e.art === "auftrag" ? await kannErHalten(zuHalten(e.auftrag)) : null;
   return fehlt ? { art: "fehlt", was: fehlt } : e;
 }
 
@@ -226,7 +241,7 @@ export async function anlegen(satz: string, davor: string, womit: string[], erse
   if (e.art !== "auftrag") return e;
   const a = e.auftrag, da = await offene();
   const alt = ersetzt ?? da.find((x) => x.text === a.text);
-  if (!alt && da.length >= HOECHSTENS) return { art: "unklar", frage: `Ich habe schon ${HOECHSTENS} Daueraufträge. Welcher kann weg?` };
+  if (!alt && da.length >= HOECHSTENS) return { art: "unklar", frage: spr`Ich habe schon ${HOECHSTENS} Daueraufträge. Welcher kann weg?` };
   const naechste = a.anstoss === "eingang" ? null : naechstesMal(a, jetzt);
   const c = await db.connect();
   try {
@@ -287,7 +302,7 @@ export async function istEsSo(wenn: string, gefunden: string, gesagt: string): P
   return /^\W*ja\b/i.test(r.text);
 }
 
-const nichtMehr = (a: Auftrag): Taste[][] | undefined => (a.einmal ? undefined : [[{ text: "Nicht mehr nötig", callback_data: `x:${a.id}` }]]);
+const nichtMehr = (a: Auftrag): Taste[][] | undefined => (a.einmal ? undefined : [[{ text: spr`Nicht mehr nötig`, callback_data: `x:${a.id}` }]]);
 
 /** Kim Bescheid geben: als Nachricht, und am Sprachgerät laut, wenn er es dort aufgetragen hat. Was von ihm handelt, wird laut nur
  * angekündigt: Im Raum hören auch andere zu. */
@@ -296,7 +311,7 @@ async function melden(a: Auftrag, text: string, benutzt: string[]): Promise<void
   if (erreichbar()) await senden(roh, nichtMehr(a)); else await merken("alfred", roh, nichtMehr(a), "seite", false);
   if (!satellit.lage().da) return;
   const harmlos = benutzt.length > 0 && benutzt.every((w) => HARMLOS.includes(w)), t = uhrzeit();
-  const laut = harmlos && a.kanal === "geraet" ? text : STUFEN[stufe()].laut && t >= "08:00" && t < "21:00" ? "Ich habe dir etwas geschrieben, um das du mich gebeten hattest." : "";
+  const laut = harmlos && a.kanal === "geraet" ? text : STUFEN[stufe()].laut && t >= "08:00" && t < "21:00" ? spr`Ich habe dir etwas geschrieben, um das du mich gebeten hattest.` : "";
   if (!laut) return;
   try { satellit.ansageLegen(laut.replace(/<[^>]+>/g, ""), sprache.wav(await sprache.sprechen(fuersOhr(laut))).toString("base64")); }
   catch (e) { log("Dauerauftrag, Sprachgerät:", (e as Error).message); }
@@ -345,7 +360,7 @@ async function nachUhr(jetzt: Date, halt: boolean): Promise<void> {
       if (a.versuche + 1 < VERSUCHE) await db.query("UPDATE dauerauftrag SET versuche = versuche + 1, naechste = $2 WHERE id = $1", [a.id, new Date(jetzt.getTime() + NOCHMAL_MIN * 60_000)]);
       else {
         await db.query("UPDATE dauerauftrag SET versuche = 0 WHERE id = $1", [a.id]);
-        await melden(a, `Das ging heute nicht, meine KI antwortet nicht: ${h(a.text)}`, []).catch((f) => log("Dauerauftrag, melden:", (f as Error).message));
+        await melden(a, spr`Das ging heute nicht, meine KI antwortet nicht: ${h(a.text)}`, []).catch((f) => log("Dauerauftrag, melden:", (f as Error).message));
         if (wecker) await beenden(a.id, "gescheitert");
       }
     }
@@ -387,7 +402,7 @@ async function nachPost(jetzt: Date): Promise<void> {
 async function ablaufen(tag: string): Promise<void> {
   await db.query("UPDATE dauerauftrag SET ende = now(), wie = 'abgelaufen' WHERE ende IS NULL AND bis < $1", [tag]);
   const alt = (await db.query(`UPDATE dauerauftrag SET ende = now(), wie = 'abgelaufen' WHERE ende IS NULL AND einmal AND anstoss <> 'uhrzeit' AND erstellt < now() - make_interval(days => $1) RETURNING ${FELDER}`, [WARTET_TAGE])).rows.map(zeile);
-  for (const a of alt) await melden(a, `Darauf warte ich jetzt zwei Monate und höre damit auf: ${h(a.text)} Sag es mir noch einmal, wenn ich weiter aufpassen soll.`, []);
+  for (const a of alt) await melden(a, spr`Darauf warte ich jetzt zwei Monate und höre damit auf: ${h(a.text)} Sag es mir noch einmal, wenn ich weiter aufpassen soll.`, []);
 }
 
 let laeuft = false;

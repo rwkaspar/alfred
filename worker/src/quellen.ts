@@ -2,7 +2,7 @@
 //   eingang: Liste holen (liste), Unbekanntes einzeln lesen (lesen), als Eintrag speichern
 //   termine: Termine eines Tages live abfragen
 // Welcher MCP-Server dahinter steckt und wie seine Felder heißen, steht nur in der Konfiguration.
-import { db, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit } from "./grundlagen.ts";
+import { TZ, db, heute, log, merkerLesen, merkerSetzen, plusTage, uhrzeit, spr, wochentagName } from "./grundlagen.ts";
 import { eintragSpeichern } from "./einlesen.ts";
 import { amPfad, aufrufen, behalten, einmal, eintraegeAus, einsetzen, jeWerte, konfig, mitZusatz, ohneLeere, quelleBereit, type Aufruf, type Quelle } from "./mcp.ts";
 import { saeubern } from "./text.ts";
@@ -28,7 +28,7 @@ async function liste(q: Quelle, a: Aufruf, werte: Record<string, unknown>, zusat
     const r = await aufrufen(q.server, a.tool, args);
     const teil = eintraegeAus(r, a.eintraege);
     // Beim Abgleich darf eine unlesbare Antwort nicht wie eine leere Liste aussehen: Sonst gälte alles als erledigt
-    if (q.abgleich && !Array.isArray(teil)) throw new Error(`${q.name}: Die Antwort ist keine Liste.`);
+    if (q.abgleich && !Array.isArray(teil)) throw new Error(spr`${q.name}: Die Antwort ist keine Liste.`);
     if (!Array.isArray(teil) || !teil.length) break;
     // Erst nach der Prüfung auf eine leere Seite weglassen: Eine Seite nur aus eigenen Mails heißt nicht, dass nichts mehr kommt
     aus.push(...teil.filter((e) => behalten(e, a.weglassen)));
@@ -118,10 +118,9 @@ async function rueckwegNachholen(q: Quelle, offenDort: Map<string, { je?: string
  * Tag gelegt, würde so zur Frist. Den Wochentag rechnet der Code, das Modell rechnet Daten unzuverlässig, und ein Samstag sagt oft schon,
  * dass es ein vorgenommener
  * Tag ist. */
-const WOCHENTAG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 export function listenDatum(faellig: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(faellig) || Number.isNaN(Date.parse(faellig))) return "";
-  const tag = WOCHENTAG[new Date(`${faellig}T12:00:00Z`).getUTCDay()];
+  const tag = wochentagName(new Date(`${faellig}T12:00:00Z`).getUTCDay());
   return `Datum in der Liste: ${faellig} (${tag}). Die Liste sagt nicht, ob das eine Frist ist oder der Tag, an dem es dran sein soll.`;
 }
 
@@ -150,7 +149,7 @@ export async function quelleEinlesen(q: Quelle) {
   const alle: any[] = [];
   const dort = new Map<string, { je?: string; e: unknown }>();   // je Eintrag: aus welcher Liste er kommt
   const einzeln = jeWerte(q.liste);
-  if (!einzeln.length) throw new Error(`${q.name}: Es ist keine Liste ausgewählt.`);
+  if (!einzeln.length) throw new Error(spr`${q.name}: Es ist keine Liste ausgewählt.`);
   for (const je of einzeln) {
     for (const e of await liste(q, q.liste, je === undefined ? werte : { ...werte, je })) {
       alle.push(e);
@@ -184,7 +183,7 @@ export async function quelleEinlesen(q: Quelle) {
       const zuAlt = datum.getTime() < grenzeAlt;
       await eintragSpeichern({
         quelle: q.name, quelle_id: String(id),
-        titel: String(feld("titel") ?? "(ohne Titel)"), absender: mitName(String(feld("absender") ?? ""), feld("namen")),
+        titel: String(feld("titel") ?? spr`(ohne Titel)`), absender: mitName(String(feld("absender") ?? ""), feld("namen")),
         datum, text: [saeubern(String(feld("text") ?? "")), listenDatum(faellig)].filter(Boolean).join("\n"),
         // Der Link zum Original: ein Feld der Quelle (felder.link) oder ein Muster (link) mit {feld}
         link: (/^https:\/\//.test(String(feld("link") ?? "")) ? String(feld("link")) : "")
@@ -206,10 +205,12 @@ export async function quelleEinlesen(q: Quelle) {
 }
 
 /** Der Tag (JJJJ-MM-TT) eines Zeitpunkts in Berlin */
-const berlinerTag = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(d);
+const berlinerTag = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(d);
 
 /** Eine Zeile für Nachricht, Brett und Gespräch. `titel` und `ort` (wenn die Quelle ihn liefert, `felder.ort`) stehen einzeln
  * dabei: Die Vorarbeit sucht damit frühere Termine derselben Art (wo Kim zuletzt beim Friseur war). */
+/** Sagt eine Terminzeile nur, dass ein Kalender gerade nicht zu lesen war? */
+export const istAusfall = (zeile: string) => /(gerade nicht erreichbar|can't be reached right now)\)$/.test(zeile);
 /** `ausfall`: Diese Zeile sagt nur, dass ein Kalender gerade nicht erreichbar war. `beginn`: Anfang mit Uhrzeit (nicht bei Ganztägigem).
  * Dazu, was verabredet.ts braucht: `link` (eine Videokonferenz hängt daran), `mit` (Organisator und Gäste), `text` (der
  * Anfang der Beschreibung). */
@@ -247,7 +248,7 @@ export function gaesteText(gaeste: unknown, organisator: unknown, kalender = "",
   const alle = [...(organisator && typeof organisator === "object" ? [organisator as Person] : []), ...liste]
     .filter((g) => !g.self && !g.resource && !ich.has((g.email ?? "").toLowerCase()) && !/resource\.calendar\.google\.com$/i.test(g.email ?? ""));
   const namen = [...new Set(alle.map((g) => (g.displayName ?? "").trim() || bekannt.get((g.email ?? "").toLowerCase()) || nameAusAdresse(g.email ?? "")).filter(Boolean))];
-  return namen.length ? ` (mit ${namen.slice(0, 4).join(", ")}${namen.length > 4 ? ` und ${namen.length - 4} weiteren` : ""})` : "";
+  return namen.length ? spr` (mit ${namen.slice(0, 4).join(", ")}${namen.length > 4 ? spr` und ${namen.length - 4} weiteren` : ""})` : "";
 }
 
 /** Steht Kim selbst unter den Gästen und hat abgesagt? */
@@ -294,11 +295,11 @@ export async function termineVon(tag: string, tage = 1): Promise<Terminzeile[] |
         log(`Termine ${q.name}${je === undefined ? "" : ` (${je})`}:`, (e as Error).message);
       }
     }
-    if (ausfall) alle.push({ tag, ganztags: true, beginn: "", roh: "", ort: "", ausfall: true, titel: ausfall === einzeln.length ? `(${q.name} gerade nicht erreichbar)` : `(${ausfall} von ${einzeln.length} Kalendern gerade nicht erreichbar)` });
+    if (ausfall) alle.push({ tag, ganztags: true, beginn: "", roh: "", ort: "", ausfall: true, titel: ausfall === einzeln.length ? spr`(${q.name} gerade nicht erreichbar)` : spr`(${ausfall} von ${einzeln.length} Kalendern gerade nicht erreichbar)` });
   }
   const zeilen = alle
     .sort((a, b) => a.tag.localeCompare(b.tag) || Number(b.ganztags) - Number(a.ganztags) || a.beginn.localeCompare(b.beginn))
-    .map((t) => ({ tag: t.tag, zeile: `${t.ganztags ? (t.beginn ? "ganztägig" : "") : uhrzeit(alsDatum(t.beginn) ?? new Date())} ${t.titel}`.trim(),
+    .map((t) => ({ tag: t.tag, zeile: `${t.ganztags ? (t.beginn ? spr`ganztägig` : "") : uhrzeit(alsDatum(t.beginn) ?? new Date())} ${t.titel}`.trim(),
       ...(t.roh ? { titel: t.roh } : {}), ...(t.ort ? { ort: t.ort } : {}), ...(t.ausfall ? { ausfall: true as const } : {}),
       ...(!t.ganztags && t.beginn ? { beginn: t.beginn, ...(t.ende ? { ende: t.ende } : {}), ...t.dazu } : {}) }));
   // Derselbe Termin in zwei Kalendern steht nur einmal da
@@ -338,9 +339,9 @@ export function mitUeberschneidungen<T extends MitZeit & { zeile: string }>(zeil
   return zeilen.map((z) => {
     const andere = mitWem.get(z);
     if (!andere) return z;
-    const namen = andere.slice(0, 2).map((o) => `${uhrzeit(alsDatum(o.beginn) ?? new Date())} ${o.titel ?? "einem anderen Termin"}`);
-    const mehr = andere.length > 2 ? ` und ${andere.length - 2} weiteren` : "";
-    return { ...z, zeile: `${z.zeile} (überschneidet sich mit ${namen.join(" und ")}${mehr})` };
+    const namen = andere.slice(0, 2).map((o) => `${uhrzeit(alsDatum(o.beginn) ?? new Date())} ${o.titel ?? spr`einem anderen Termin`}`);
+    const mehr = andere.length > 2 ? spr` und ${andere.length - 2} weiteren` : "";
+    return { ...z, zeile: spr`${z.zeile} (überschneidet sich mit ${namen.join(spr` und `)}${mehr})` };
   });
 }
 

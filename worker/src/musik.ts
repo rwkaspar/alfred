@@ -4,7 +4,7 @@
 // sagt Alfred „ich spiele“, und es bleibt still). Kommt ein Sender trotzdem nicht an, meldet die Brücke das, und
 // Alfred sagt es.
 
-import { env, log } from "./grundlagen.ts";
+import { env, log, spr } from "./grundlagen.ts";
 import { ansageLegen, beiMusikFehler, lage, musikWunsch } from "./satellit.ts";
 import * as sprache from "./sprache.ts";
 import { fuersOhr } from "./sprechweise.ts";
@@ -46,7 +46,7 @@ async function suche(feld: "name" | "tag", wert: string): Promise<Sender[]> {
       if (r.ok) return senderAus(await r.json() as Roh[], feld === "tag" ? wert : "");
     } catch (e) { log("Radio-Verzeichnis:", (e as Error).message); }
   }
-  throw new Error("Das Radio-Verzeichnis antwortet nicht.");
+  throw new Error(spr`Das Radio-Verzeichnis antwortet nicht.`);
 }
 
 /** Einen Sender finden: zuerst nach dem Namen, den Kim nennt, dann nach der Musikrichtung. */
@@ -61,23 +61,23 @@ export async function senderFinden(name: string, stil: string): Promise<Sender |
 /** Das Werkzeug „musik“ (kern.ts). Gibt Alfreds Antwort zurück. */
 export async function musikTun(tun: string, name: string, stil: string): Promise<string> {
   const l = lage();
-  if (!l.da) return "Das Sprachgerät ist gerade nicht verbunden, da kann ich nichts abspielen.";
+  if (!l.da) return spr`Das Sprachgerät ist gerade nicht verbunden, da kann ich nichts abspielen.`;
   if (tun === "stoppen") {
-    if (!l.musik) return "Es läuft gerade keine Musik.";
+    if (!l.musik) return spr`Es läuft gerade keine Musik.`;
     musikWunsch({ aus: true });
-    return "Die Musik ist aus.";
+    return spr`Die Musik ist aus.`;
   }
-  if (!name && !stil) return "Was möchtest du hören? Nenn mir einen Sender oder eine Musikrichtung.";
+  if (!name && !stil) return spr`Was möchtest du hören? Nenn mir einen Sender oder eine Musikrichtung.`;
   let s: Sender | null;
-  try { s = await senderFinden(name.slice(0, 60), stil.slice(0, 40)); } catch { return "Das Radio-Verzeichnis erreiche ich gerade nicht."; }
-  if (!s) return `Einen Sender für ${name || stil} finde ich nicht. Nenn mir einen anderen.`;
+  try { s = await senderFinden(name.slice(0, 60), stil.slice(0, 40)); } catch { return spr`Das Radio-Verzeichnis erreiche ich gerade nicht.`; }
+  if (!s) return spr`Einen Sender für ${name || stil} finde ich nicht. Nenn mir einen anderen.`;
   log(`Musik: ${s.name} (${s.land || "?"}, ${s.bitrate || "?"} kbit/s)`);
   musikWunsch({ url: s.url, name: s.name });
-  return `Gern, ich spiele ${s.name}.`;
+  return spr`Gern, ich spiele ${s.name}.`;
 }
 
 /** Was Alfred sagt, wenn ein Sender nicht ankam. Er hatte „ich spiele …“ gesagt, also sagt er auch, dass es nicht geklappt hat. */
-export const fehlerSatz = (name: string) => `${name} kommt leider nicht an. Soll ich einen anderen Sender suchen?`;
+export const fehlerSatz = (name: string) => spr`${name} kommt leider nicht an. Soll ich einen anderen Sender suchen?`;
 
 beiMusikFehler(async (name) => {
   log(`Musik: ${name} kam am Gerät nicht an.`);

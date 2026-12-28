@@ -4,7 +4,7 @@
 //
 // Das Modell sagt nur, welcher Art ein Termin ist, je Titel einmal (Alfred merkt es sich). Abstände, Fälligkeit und die Aufgabe rechnet der
 // Code. Aus dem Kalender geht nichts hinaus: Die Titel liest nur das Modell im Heimnetz, ins Protokoll kommen nur Zahlen.
-import { datumKurz, db, env, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, fest } from "./grundlagen.ts";
+import { datumKurz, db, env, heute, log, merkerLesen, merkerSetzen, plusTage, tageZwischen, fest, spr } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
 import { termineVon, type Terminzeile } from "./quellen.ts";
 import { spiegelnBald } from "./spiegel.ts";
@@ -62,21 +62,21 @@ export function faellige(besuche: Besuch[], tag: string): Faellig[] {
 
 /** „etwa alle 6 Wochen“, „etwa alle 3 Monate“, „etwa einmal im Jahr“. */
 export function abstandText(tage: number): string {
-  if (tage < 60) return `etwa alle ${Math.round(tage / 7)} Wochen`;
-  if (tage < 330) return `etwa alle ${Math.round(tage / 30.4)} Monate`;
-  return tage < 420 ? "etwa einmal im Jahr" : `etwa alle ${Math.round(tage / 30.4)} Monate`;
+  if (tage < 60) return spr`etwa alle ${Math.round(tage / 7)} Wochen`;
+  if (tage < 330) return spr`etwa alle ${Math.round(tage / 30.4)} Monate`;
+  return tage < 420 ? spr`etwa einmal im Jahr` : spr`etwa alle ${Math.round(tage / 30.4)} Monate`;
 }
 
 /** Die Aufgabe, die aufs Brett kommt. */
 export function aufgabeFuer(f: Faellig, tag: string) {
   const name = gross(f.art);
-  const vor = f.seit < 14 ? `vor ${f.seit} Tagen` : f.seit < 60 ? `vor ${Math.round(f.seit / 7)} Wochen` : `vor ${Math.round(f.seit / 30.4)} Monaten`;
+  const vor = f.seit < 14 ? spr`vor ${f.seit} Tagen` : f.seit < 60 ? spr`vor ${Math.round(f.seit / 7)} Wochen` : spr`vor ${Math.round(f.seit / 30.4)} Monaten`;
   const ort = f.ort ? f.ort.split(",")[0].trim().slice(0, 60) : "";
   return {
     // „Friseurtermin ausmachen“; aus zwei Wörtern wird kein Wortungetüm („Hausarzt check-uptermin“)
-    titel: /[\s-]/.test(f.art) ? `Termin ausmachen: ${name}` : `${name}termin ausmachen`,
-    warum: `Letzter Termin (${name}) am ${datumKurz(f.letzter)}, ${vor}. Sonst ${abstandText(f.abstand)}. Im Kalender steht noch keiner.`,
-    naechster_schritt: ort ? `Bei ${ort} anrufen oder online buchen` : "Anrufen oder online buchen",
+    titel: /[\s-]/.test(f.art) ? spr`Termin ausmachen: ${name}` : spr`${name}termin ausmachen`,
+    warum: spr`Letzter Termin (${name}) am ${datumKurz(f.letzter)}, ${vor}. Sonst ${abstandText(f.abstand)}. Im Kalender steht noch keiner.`,
+    naechster_schritt: ort ? spr`Bei ${ort} anrufen oder online buchen` : spr`Anrufen oder online buchen`,
     faellig: [plusTage(f.letzter, f.abstand), plusTage(tag, 3)].sort()[1],
     quelle_id: `${f.schluessel}:${f.letzter}`,
   };
@@ -114,7 +114,7 @@ async function alleTermine(tag: string): Promise<Terminzeile[] | null> {
     if (teil === null) return null;
     da = true;
     // War ein Kalender gerade nicht erreichbar, fehlt ein Stück: Dann rechnet Alfred lieber nicht
-    if (teil.some((z) => z.ausfall)) throw new Error("Ein Kalender war gerade nicht erreichbar.");
+    if (teil.some((z) => z.ausfall)) throw new Error(spr`Ein Kalender war gerade nicht erreichbar.`);
     aus.push(...teil);
   }
   return da ? aus : null;

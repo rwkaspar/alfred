@@ -3,54 +3,49 @@
 // Die rohen Mails und Dokumente bekommt er nicht.
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { db, datumLang, heute, uhrzeit, fest, mitName, nutzerName } from "./grundlagen.ts";
+import { db, datumLang, heute, uhrzeit, mitName, nutzerName, spr } from "./grundlagen.ts";
 import { eintragSpeichern } from "./einlesen.ts";
 import { eintragAuswerten } from "./auswerten.ts";
 import { fragen } from "./fragen.ts";
 import { feld, sortiert } from "./rangfolge.ts";
 import { aufgabeAendern, dingeDesPlans, faelligText, offene, planRechnen, type Ding, type Was } from "./tagesplan.ts";
 
-const FELD = { 1: "wichtig und dringend", 2: "wichtig, hat Zeit", 3: "dringend, weniger wichtig", 4: "kann warten" } as const;
-const STAND: Record<string, string> = { offen: "offen", erledigt: "erledigt", verworfen: "als unwichtig verworfen", abgelegt: "abgelegt" };
+const FELD = { 1: spr`wichtig und dringend`, 2: spr`wichtig, hat Zeit`, 3: spr`dringend, weniger wichtig`, 4: spr`kann warten` } as const;
+const STAND: Record<string, string> = { offen: spr`offen`, erledigt: spr`erledigt`, verworfen: spr`als unwichtig verworfen`, abgelegt: spr`abgelegt` };
 
 const WERKZEUGE = [
   {
     name: "heute",
-    description: fest`Kims Plan für heute: höchstens drei Dinge mit Frist und nächstem Schritt, dazu die Termine des Tages. ` +
-      "Nimm dieses Werkzeug, wenn gefragt wird, was heute ansteht oder was als Nächstes dran ist.",
+    description: spr`Kims Plan für heute: höchstens drei Dinge mit Frist und nächstem Schritt, dazu die Termine des Tages. Nimm dieses Werkzeug, wenn gefragt wird, was heute ansteht oder was als Nächstes dran ist.`,
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "offene_dinge",
-    description: fest`Alles, was bei Kim offen ist, in Alfreds Rangfolge (das Wichtigste zuerst), mit Eisenhower-Feld und Frist. ` +
-      "Die Rangfolge rechnet Alfred, ordne sie nicht um.",
-    inputSchema: { type: "object", properties: { anzahl: { type: "integer", minimum: 1, maximum: 30, description: "Wie viele Dinge höchstens (Standard 10)" } } },
+    description: spr`Alles, was bei Kim offen ist, in Alfreds Rangfolge (das Wichtigste zuerst), mit Eisenhower-Feld und Frist. Die Rangfolge rechnet Alfred, ordne sie nicht um.`,
+    inputSchema: { type: "object", properties: { anzahl: { type: "integer", minimum: 1, maximum: 30, description: spr`Wie viele Dinge höchstens (Standard 10)` } } },
   },
   {
     name: "abhaken",
-    description: "Ein Ding abhaken: erledigt, auf morgen schieben oder als unwichtig verwerfen. Die id steht bei heute und offene_dinge. " +
-      fest`Nur aufrufen, wenn Kim es ausdrücklich sagt.`,
+    description: spr`Ein Ding abhaken: erledigt, auf morgen schieben oder als unwichtig verwerfen. Die id steht bei heute und offene_dinge. Nur aufrufen, wenn Kim es ausdrücklich sagt.`,
     inputSchema: {
       type: "object", required: ["id", "was"],
-      properties: { id: { type: "integer", description: "id des Dings" }, was: { type: "string", enum: ["erledigt", "morgen", "unwichtig"] } },
+      properties: { id: { type: "integer", description: spr`id des Dings` }, was: { type: "string", enum: ["erledigt", "morgen", "unwichtig"] } },
     },
   },
   {
     name: "notiz",
-    description: fest`Etwas für Kim festhalten, das ihm eingefallen ist, z. B. „Morgen Oma anrufen“. Alfred macht daraus eine Aufgabe oder einen Termin. ` +
-      fest`Gib Kims Worte unverändert weiter.`,
-    inputSchema: { type: "object", required: ["text"], properties: { text: { type: "string", description: fest`Die Notiz in Kims Worten` } } },
+    description: spr`Etwas für Kim festhalten, das ihm eingefallen ist, z. B. „Morgen Oma anrufen“. Alfred macht daraus eine Aufgabe oder einen Termin. Gib Kims Worte unverändert weiter.`,
+    inputSchema: { type: "object", required: ["text"], properties: { text: { type: "string", description: spr`Die Notiz in Kims Worten` } } },
   },
   {
     name: "frage",
-    description: fest`Eine Frage an Kims Unterlagen (Mails, Dokumente, Notizen), z. B. „Wann läuft der Handyvertrag aus?“. ` +
-      "Alfred sucht, antwortet kurz und nennt die Quellen. Gib die Antwort mit den Quellen weiter und ergänze nichts aus eigenem Wissen.",
-    inputSchema: { type: "object", required: ["frage"], properties: { frage: { type: "string", description: "Die Frage als ganzer Satz" } } },
+    description: spr`Eine Frage an Kims Unterlagen (Mails, Dokumente, Notizen), z. B. „Wann läuft der Handyvertrag aus?“. Alfred sucht, antwortet kurz und nennt die Quellen. Gib die Antwort mit den Quellen weiter und ergänze nichts aus eigenem Wissen.`,
+    inputSchema: { type: "object", required: ["frage"], properties: { frage: { type: "string", description: spr`Die Frage als ganzer Satz` } } },
   },
 ];
 
 const zeile = (d: Ding, nr: number, tag: string) =>
-  [`${nr}. ${d.titel} (id ${d.id})`, faelligText(d.faellig, tag, d), d.naechster_schritt && `nächster Schritt: ${d.naechster_schritt}`,
+  [`${nr}. ${d.titel} (id ${d.id})`, faelligText(d.faellig, tag, d), d.naechster_schritt && spr`nächster Schritt: ${d.naechster_schritt}`,
     d.stand !== "offen" && STAND[d.stand]].filter(Boolean).join(" · ");
 
 async function heuteText(): Promise<string> {
@@ -60,25 +55,25 @@ async function heuteText(): Promise<string> {
   // Ist die Morgennachricht schon raus, gilt ihr Plan, auch wenn inzwischen etwas dazugekommen ist
   const liste = gesendet.length ? gesendet : dinge;
   return [
-    `Heute ist ${datumLang(tag)}.`,
-    termine === null ? "Termine: Der Kalender ist noch nicht verbunden." : termine.length ? "Termine:\n" + termine.map((t) => `- ${t}`).join("\n") : "Termine: keine.",
-    liste.length ? `Die Dinge für heute:\n` + liste.map((d, i) => zeile(d, i + 1, tag)).join("\n") : "Für heute liegt nichts an.",
-    sonst > 0 ? `Sonst offen: ${sonst}.` : "",
+    spr`Heute ist ${datumLang(tag)}.`,
+    termine === null ? spr`Termine: Der Kalender ist noch nicht verbunden.` : termine.length ? spr`Termine:` + "\n" + termine.map((t) => `- ${t}`).join("\n") : spr`Termine: keine.`,
+    liste.length ? spr`Die Dinge für heute:` + "\n" + liste.map((d, i) => zeile(d, i + 1, tag)).join("\n") : spr`Für heute liegt nichts an.`,
+    sonst > 0 ? spr`Sonst offen: ${sonst}.` : "",
   ].filter(Boolean).join("\n\n");
 }
 
 async function offenText(anzahl: number): Promise<string> {
   const tag = heute();
   const liste = sortiert(await offene(), tag, uhrzeit()) as Ding[];
-  if (!liste.length) return "Es ist nichts offen.";
-  return `${liste.length} offen. In Alfreds Rangfolge:\n` +
+  if (!liste.length) return spr`Es ist nichts offen.`;
+  return spr`${liste.length} offen. In Alfreds Rangfolge:` + "\n" +
     liste.slice(0, anzahl).map((d, i) => `${zeile(d, i + 1, tag)} · ${FELD[feld(d, tag)]}`).join("\n");
 }
 
 async function abhaken(id: number, was: Was): Promise<string> {
   const titel = await aufgabeAendern(id, was, "mcp");
-  if (!titel) throw new Error(`Ein Ding mit der id ${id} gibt es nicht.`);
-  return { erledigt: "Erledigt", morgen: "Auf morgen geschoben", unwichtig: "Als unwichtig verworfen" }[was] + `: ${titel}`;
+  if (!titel) throw new Error(spr`Ein Ding mit der id ${id} gibt es nicht.`);
+  return { erledigt: spr`Erledigt`, morgen: spr`Auf morgen geschoben`, unwichtig: spr`Als unwichtig verworfen` }[was] + `: ${titel}`;
 }
 
 async function notiz(text: string): Promise<string> {
@@ -90,26 +85,25 @@ async function notiz(text: string): Promise<string> {
     const d = await eintragAuswerten(e);
     const frist = faelligText(d.faellig || null, heute(), d);
     return d.art === "info" || d.art === "ablage"
-      ? `Notiert, ohne Aufgabe: ${d.titel}`
-      : `Notiert als ${d.art === "termin" ? "Termin" : "Aufgabe"}: ${d.titel} (id ${d.id})${frist ? ` · ${frist}` : ""}` +
-        (d.vorbereitung_id ? `\nDazu als Aufgabe: ${d.vorbereitung} (id ${d.vorbereitung_id})` : "");
+      ? spr`Notiert, ohne Aufgabe: ${d.titel}`
+      : (d.art === "termin" ? spr`Notiert als Termin: ${d.titel} (id ${d.id})` : spr`Notiert als Aufgabe: ${d.titel} (id ${d.id})`) + (frist ? ` · ${frist}` : "") +
+        (d.vorbereitung_id ? "\n" + spr`Dazu als Aufgabe: ${d.vorbereitung} (id ${d.vorbereitung_id})` : "");
   } catch {
-    return "Notiert. Einsortiert wird es beim nächsten Lauf, die KI zuhause antwortet gerade nicht.";
+    return spr`Notiert. Einsortiert wird es beim nächsten Lauf, die KI zuhause antwortet gerade nicht.`;
   }
 }
 
 async function frage(text: string): Promise<string> {
   const a = await fragen(text);
   if (!a.gefunden) return a.antwort;
-  return `${a.antwort}\n\nQuellen:\n` + a.quellen.map((q) => `- ${q.titel}${q.absender ? `, von ${q.absender}` : ""}${q.link ? ` · ${q.link}` : ""}`).join("\n");
+  return `${a.antwort}\n\n${spr`Quellen:`}\n` + a.quellen.map((q) => `- ${q.titel}${q.absender ? spr`, von ${q.absender}` : ""}${q.link ? ` · ${q.link}` : ""}`).join("\n");
 }
 
 /** Ein frischer Server je Anfrage: Alfred merkt sich zwischen zwei Aufrufen nichts über den Agenten. */
 export function alfredServer(): Server {
   const server = new Server({ name: "alfred", version: "1.0.0" }, {
     capabilities: { tools: {} },
-    instructions: mitName(fest`Alfred ist Kims Organisationshilfe. {{Er}} kennt Kims offene Dinge, den Plan für heute und seine Unterlagen. ` +
-      fest`Alle Angaben kommen aus Alfred. Ergänze nichts aus eigenem Wissen und ändere nichts, was Kim nicht ausdrücklich verlangt.`),
+    instructions: mitName(spr`Alfred ist Kims Organisationshilfe. {{Er}} kennt Kims offene Dinge, den Plan für heute und seine Unterlagen. Alle Angaben kommen aus Alfred. Ergänze nichts aus eigenem Wissen und ändere nichts, was Kim nicht ausdrücklich verlangt.`),
   });
   // Die Namen wie überall, wo Text hinausgeht: den des Menschen (in Alfreds Texten markiert) und den gewählten des Assistenten
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: JSON.parse(mitName(JSON.stringify(WERKZEUGE))) }));

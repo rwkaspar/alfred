@@ -11,6 +11,7 @@ COPY package.json package-lock.json* ./
 RUN npm install --omit=dev --no-audit --no-fund
 COPY src ./src
 COPY seite ./seite
+COPY sprachen ./sprachen
 COPY --from=schrift /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf ./seite/schrift/emoji.ttf
 COPY --from=schrift /usr/share/doc/fonts-noto-color-emoji/copyright ./seite/schrift/emoji-lizenz.txt
 COPY beispiele ./beispiele

@@ -6,7 +6,7 @@
 // vom Tag des Abhakens): Die Tonne bleibt am Montag, auch wenn sie einmal am Dienstag abgehakt wurde. Bleibt eine liegen, kommt keine
 // zweite dazu. Gestrichen endet die Reihe, außer Kim sagt, dass nur dieses eine Mal ausfällt (abhaken.ts). Mails und Dokumente bekommen
 // keine Wiederholung: Die nächste Rechnung kommt ohnehin als eigene Mail.
-import { db, heute, log, plusTage } from "./grundlagen.ts";
+import { db, heute, log, plusTage, spr } from "./grundlagen.ts";
 
 /** Die Wörter so, wie das Modell sie von selbst schreibt, jedes mit einem anderen Anfang. */
 export const WIEDERHOLUNGEN = ["täglich", "wöchentlich", "zweiwöchentlich", "monatlich", "vierteljährlich", "jährlich"] as const;
@@ -18,8 +18,8 @@ export const EIGENE_QUELLEN = ["notiz", "telegram"];
 
 /** Wie Alfred es sagt: "jeden Tag", "jede Woche" … */
 export const WIE_OFT: Record<Wiederholung, string> = {
-  täglich: "jeden Tag", wöchentlich: "jede Woche", zweiwöchentlich: "alle zwei Wochen", monatlich: "jeden Monat",
-  vierteljährlich: "alle drei Monate", jährlich: "jedes Jahr",
+  täglich: spr`jeden Tag`, wöchentlich: spr`jede Woche`, zweiwöchentlich: spr`alle zwei Wochen`, monatlich: spr`jeden Monat`,
+  vierteljährlich: spr`alle drei Monate`, jährlich: spr`jedes Jahr`,
 };
 
 const TAGE: Partial<Record<Wiederholung, number>> = { täglich: 1, wöchentlich: 7, zweiwöchentlich: 14 };

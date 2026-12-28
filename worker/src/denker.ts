@@ -1,5 +1,13 @@
 // Der Denker: ein Ollama-Modell im Heimnetz (Adresse in OLLAMA_DENKER). Antwortet immer als JSON nach Schema.
-import { db, env, kiAdresse, log, mitName } from "./grundlagen.ts";
+import { db, env, kiAdresse, log, mitName, englisch, gebiet } from "./grundlagen.ts";
+
+// Die Anweisungen sind deutsch, auch für einen englischen Menschen: Das Modell versteht sie, und so gibt es sie nur einmal. In der Probe
+// (25 Gespräche, 6 Mails) antwortete es mit diesem Zusatz durchweg richtig auf Englisch. Tageswörter bleiben deutsch, damit rechnet der Code.
+const AUF_ENGLISCH = () => `
+
+LANGUAGE: The person you work for speaks English. These instructions are in German, but everything the person will read or hear is written in natural ${gebiet() === "en-US" ? "American" : "British"} English: answers, titles, notes, reasons, first steps, drafts, reports. Quote English words with “ ”. Names, quotes and fixed words that the instructions ask for (JA, NEIN, field names, listed choices, and day words such as heute, morgen, Montag, täglich in fields for a day) stay exactly as given. A reply to someone else is written in the language of their message.`;
+export const inSprache = (system: string): string =>
+  englisch() ? system.replace(/\bauf Deutsch\b/g, "auf Englisch").replace(/\bdeutscher Satz\b/g, "englischer Satz") + AUF_ENGLISCH() : system;
 
 export const MODELL = env("DENKER_MODELL", "gemma4:26b");
 /** Modelle mit Denkmodus sollen direkt antworten, sonst dauert jeder Eintrag Minuten oder die Antwort bleibt leer.
@@ -56,7 +64,7 @@ const anfrage = async (system: string, eingabe: string, schema: object, sekunden
       model: MODELL, ...OHNE_DENKEN, stream, format: schema, keep_alive: halten(),
       options: { temperature: temperatur, num_ctx, num_predict: laenge },
       // Das System bleibt vorne gleich, damit Ollama diesen Teil aus dem Zwischenspeicher nimmt
-      messages: [{ role: "system", content: mitName(system) }, { role: "user", content: mitName(eingabe) }],
+      messages: [{ role: "system", content: inSprache(mitName(system)) }, { role: "user", content: mitName(eingabe) }],
     }),
     signal,
   });
@@ -205,7 +213,7 @@ export async function gespraechRunde(nachrichten: Nachricht[], werkzeuge: Werkze
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({
         model: MODELL, ...OHNE_DENKEN, stream: true, keep_alive: halten(), options: { temperature: temperatur, num_ctx, num_predict: laenge },
-        messages: nachrichten.map((n) => ({ ...n, content: mitName(n.content) })), ...(werkzeuge.length ? { tools: mitNamen(werkzeuge) } : {}),
+        messages: nachrichten.map((n, i) => ({ ...n, content: i || n.role !== "system" ? mitName(n.content) : inSprache(mitName(n.content)) })), ...(werkzeuge.length ? { tools: mitNamen(werkzeuge) } : {}),
       }),
       signal: ab.signal,
     });
@@ -258,7 +266,7 @@ export async function gespraechAnwaermen(system: string, werkzeuge: Werkzeug[], 
       const r = await fetch(`${kiAdresse("OLLAMA_DENKER")}/api/chat`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ model: MODELL, ...OHNE_DENKEN, stream: false, keep_alive: halten(), options: { temperature: 0.3, num_ctx, num_predict: 1 },
-          messages: [{ role: "system", content: mitName(system) }, ...(angaben ? [{ role: "system", content: mitName(angaben) }] : [])],
+          messages: [{ role: "system", content: inSprache(mitName(system)) }, ...(angaben ? [{ role: "system", content: mitName(angaben) }] : [])],
           ...(werkzeuge.length ? { tools: mitNamen(werkzeuge) } : {}) }),
         signal: AbortSignal.timeout(60_000),
       });
@@ -306,7 +314,7 @@ async function lesenLassen(system: string, anfang: string): Promise<void> {
       body: JSON.stringify({
         model: MODELL, ...OHNE_DENKEN, stream: false, keep_alive: halten(),
         options: { temperature: 0.1, num_ctx, num_predict: 1 },
-        messages: [{ role: "system", content: mitName(system) }, { role: "user", content: mitName(anfang) }],
+        messages: [{ role: "system", content: inSprache(mitName(system)) }, { role: "user", content: mitName(anfang) }],
       }),
       signal: AbortSignal.timeout(60_000),
     });
