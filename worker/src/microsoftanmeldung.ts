@@ -57,12 +57,12 @@ const freigabeLink = (v: Versuch) => `${LOGIN().replace(/\/[^/]+\/oauth2\/v2\.0$
   client_id: v.client, redirect_uri: "http://localhost", scope: v.scope.split(" ").filter((r) => r !== EWIG).map((r) => `https://graph.microsoft.com/${r}`).join(" ") })}`;
 
 /** Was Microsoft an der App-Anmeldung auszusetzen hat, so gesagt, dass man es beheben kann. */
-function anmeldeFehler(a: TokenAntwort): string {
+export function anmeldeFehler(a: TokenAntwort): string {
   const nr = a.error_codes?.[0] ?? Number(String(a.error_description ?? "").match(/AADSTS(\d+)/)?.[1] ?? 0);
-  if (nr === 700016 || nr === 900971 || a.error === "unauthorized_client") return spr`Microsoft kennt diese Anwendungs-ID nicht oder lässt sie hier nicht zu. Steht bei der App unter „Unterstützte Kontotypen“ die Auswahl mit allen Verzeichnissen und persönlichen Konten?`;
+  if (nr === 50059 || nr === 700016 || nr === 900971 || a.error === "unauthorized_client") return spr`Microsoft kennt diese Anwendungs-ID nicht oder lässt sie hier nicht zu. Steht bei der App unter „Unterstützte Kontotypen“ die Auswahl mit allen Verzeichnissen und persönlichen Konten?`;
   if (nr === 7000218 || a.error === "invalid_client") return spr`In deiner App-Anmeldung bei Microsoft ist „Öffentliche Clientflows zulassen“ noch aus. Du findest es dort unter „Authentifizierung“.`;
-  if (a.error === "authorization_declined" || a.error === "access_denied") return spr`Die Anmeldung wurde abgebrochen. Versuch es noch einmal und stimm zu.`;
   if (nr === 65001 || nr === 90094 || nr === 90095 || a.error === "consent_required") return spr`Deine Firma lässt das nur zu, wenn ihre IT zustimmt. Schick ihr den Link zum Freigeben.`;
+  if (a.error === "authorization_declined" || a.error === "access_denied") return spr`Die Anmeldung wurde abgebrochen. Versuch es noch einmal und stimm zu.`;
   if (a.error === "expired_token" || a.error === "bad_verification_code") return spr`Der Code ist abgelaufen. Hol dir einen neuen.`;
   if (nr === 53003 || nr === 50105) return spr`Deine Firma sperrt diese Anmeldung. Nimm den anderen Weg mit der Adresszeile, oder frag eure IT.`;
   return spr`Microsoft hat die Anmeldung nicht angenommen (${nr ? `AADSTS${nr}` : a.error ?? "?"}).`;
