@@ -4,7 +4,7 @@
 // eigene Antworten sind nie Wissen, sonst merkt er sich seine Irrtümer. Das Lernen läuft nach dem Gespräch im Hintergrund und braucht das
 // Modell im Haus. Im Protokoll stehen nur Zahlen, nie der Wortlaut.
 import { TZ, abstand, db, env, lauf, log, vektoren, vektorText, fest, spr, nutzerName } from "./grundlagen.ts";
-import { denken } from "./denker.ts";
+import { denken, gespraechRunde } from "./denker.ts";
 import { passtZu, stichworte } from "./sprechweise.ts";
 
 /** `GEDAECHTNIS=0` schaltet alles ab: Alfred lernt nichts dazu und liest die Liste nicht mit. */
@@ -204,7 +204,23 @@ export type Wechselwort = { frage: string; antwort: string; satz: string; kanal:
 export async function lehreAus(w: Wechselwort): Promise<{ anlass: string; zusage: string } | null> {
   const a = await denken<{ urteil?: string; worte?: string; zusage?: string }>(LEHR_SYSTEM, LEHR_FRAGE(w.frage.slice(0, 400), w.antwort.slice(0, 400), w.satz.slice(0, 400)), LEHR_SCHEMA, 60, 220);
   const zusage = String(a.zusage ?? "").trim(), anlass = String(a.worte ?? "").trim();
-  return a.urteil === "missverstanden" && anlass && zusage.length >= 12 ? { anlass, zusage } : null;
+  return a.urteil === "missverstanden" && anlass && zusage.length >= 12 && await lagAmVerstehen(w) ? { anlass, zusage } : null;
+}
+// Lernen hilft nur, wenn Alfred etwas falsch verstanden hat. Kann er es gar nicht oder hat das Gehör ein Wort verstümmelt, käme eine Zusage
+// heraus, die er nicht hält („Wenn du ein Lied nennst, spiele ich es“), und die verwirrt ihn beim nächsten Mal. Eine eigene Frage mit einem Wort
+// als Antwort: Nebenbei im Formular oben beantwortet das Modell so etwas falsch
+export const WORAN_FRAGE = (w: Wechselwort) => fest`KIM SAGTE (so kam es bei Alfred an): „${w.frage.slice(0, 400)}“
+ALFRED TAT UND SAGTE: „${w.antwort.slice(0, 400)}“
+KIM SAGT DANACH: „${w.satz.slice(0, 400)}“
+
+Woran lag es, dass Kim nicht bekam, was er wollte? Schreib nur ein Wort:
+Unvermögen: Alfred kann das, was Kim wollte, gar nicht. Er sagt das, oder er tut ersatzweise etwas anderes.
+Gehör: Ein Wort, ein Name oder eine Zahl kam falsch bei Alfred an, und Kim wiederholt nur, was er gesagt hatte.
+Deutung: Die Worte kamen richtig an, und Alfred könnte es. Er hat nur anders gedeutet, was Kim damit meint.`;
+async function lagAmVerstehen(w: Wechselwort): Promise<boolean> {
+  const r = await gespraechRunde([{ role: "system", content: fest`Du findest heraus, woran es bei einem Sprachassistenten lag. ${KANN} Er kann nicht: ein bestimmtes Lied, ein Album oder einen Künstler spielen, Geräte im Haus schalten, telefonieren, bestellen, bezahlen.` },
+    { role: "user", content: WORAN_FRAGE(w) }], [], 20, 8, () => {}, 0);
+  return /deutung/i.test(r.text);
 }
 const nachlese: Wechselwort[] = [];
 /** Ein Satz mitten im Gespräch, zum Nachlesen, wenn Ruhe ist. */

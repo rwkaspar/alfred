@@ -71,8 +71,13 @@ const musikFehlerHoerer: ((name: string) => void | Promise<void>)[] = [];
 /** Wer erfahren will, dass ein Sender nicht ankam (musik.ts). */
 export function beiMusikFehler(f: (name: string) => void | Promise<void>): void { musikFehlerHoerer.push(f); }
 
+let musikAn = 0;
+/** Fängt gleich Musik an? Dann hört das Gerät nach Alfreds Antwort nicht weiter zu: Die Musik wartet sonst, bis das Gespräch zu Ende ist. */
+export const musikGleich = (): boolean => Date.now() - musikAn < 30_000;
+
 export function musikWunsch(m: MusikWunsch): void {
   musikOffen = { m, um: Date.now() };
+  musikAn = "url" in m ? Date.now() : 0;
   anstossen();
 }
 

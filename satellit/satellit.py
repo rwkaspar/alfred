@@ -66,6 +66,7 @@ STUFE = re.compile(r"stufe (\d{1,2})")
 # So lange nach dem Übergeben einer Antwort oder Ansage gilt das, was das Gerät abspielt, als Alfreds Stimme (das Brett lässt seine
 # Figur dann mitreden). Der Ton zum Weckwort und das Klingeln laufen über denselben Lautsprecher, die zählen nicht.
 SPRECHEN_ANLAUF = 15.0
+SPRECHEN_LUFT = 2.0                                                        # bis das Gerät die Antwort geholt hat und anfängt
 # Timer und Wecker: Alfred sagt, wann es klingeln soll, die Brücke gibt dem Gerät zur Zeit Bescheid. Es klingelt
 # dann selbst, bis jemand „Stopp“ sagt (oder 15 Minuten lang). War die Brücke so lange weg, dass es zu spät wäre, klingelt sie
 # nicht mehr: Dann schreibt Alfred über Telegram.
@@ -286,6 +287,7 @@ class Lauf:
                 else:
                     log("Das Gerät hat die Antwort nicht abgeholt, während sie noch wuchs (bei schlechtem Funk kommt das vor). Die nächste kommt wieder Satz für Satz.")
             rest = strom.rest()
+            self.b.spricht_noch(rest)
             # Der nächste Start nach dieser Antwort ist dann das Gerät selbst, nicht das Weckwort (siehe im_ganzen)
             self.b.nachfrage_bis = time.monotonic() + rest + 25 if weiter else 0.0
             self.b.mitlesen_an(rest + 25)
@@ -338,6 +340,7 @@ class Lauf:
         self.melde(E.VOICE_ASSISTANT_TTS_START, {"text": str(a["antwort"])[:480]})
         self.b.gleich_sprechen()
         self.melde(E.VOICE_ASSISTANT_TTS_END, {"url": self.b.tondatei(wav)})
+        self.b.spricht_noch(laenge)
         self.b.mitlesen_an(laenge + 25)          # so lange kann das Abspielen dauern
         # Was gesagt wurde, steht nicht im Protokoll: nur wie lang es war und wie lange Alfred brauchte
         log(f"{'Nachfrage' if self.nachfrage else 'Satz'} von {len(self.puffer) / 32000:.1f} s beantwortet in {time.monotonic() - beginn:.1f} s, "
@@ -689,7 +692,10 @@ class Bruecke:
                 self.musik_lief = True
             # Die Musik ist zu Ende (der Sender ist weg, die Taste am Gerät): Alfred soll wissen, dass keine mehr läuft
             if self.musik and self.musik_lief and s.state == MediaPlayerState.IDLE:
-                log("Die Musik ist zu Ende.")
+                # Hörte das Gerät auf, bevor vom Sender Ton kam, war es nur Stille: Dann soll Alfred das sagen
+                if self.ablage.radio_ton != self.ablage.radio_name:
+                    self.musik_fehler = self.musik
+                log("Die Musik ist zu Ende." if not self.musik_fehler else "Vom Sender kam kein Ton.")
                 self.musik, self.ablage.radio_name = "", ""
                 self.geaendert.set()
         # Das Klingeln ist vorbei („Stopp“, die Taste oder nach 15 Minuten): Jetzt sagt Alfred, wofür es war
@@ -699,8 +705,8 @@ class Bruecke:
 
     # ── Musik ────────────────────────────────────────────────────────
     def musik_annehmen(self, m: dict) -> None:
-        """Musik an oder aus, wie Alfred es sagt (worker/src/musik.ts). Erst wenn Alfred fertig gesprochen hat: Sonst liefe die
-        Musik über seine Antwort, und ein „Aus“ könnte die Antwort mit abschneiden."""
+        """Musik an oder aus, wie Alfred es sagt (worker/src/musik.ts). An erst, wenn Alfred fertig gesprochen hat: Sonst liefe die
+        Musik über seine Antwort."""
         url, name = str(m.get("url") or ""), str(m.get("name") or "Musik")[:80]
         if not m.get("aus") and not url.startswith(("http://", "https://")):
             return                          # nur Adressen aus dem Netz
@@ -713,11 +719,13 @@ class Bruecke:
         return self.spricht or time.monotonic() < self.sprechen_bis or (self.lauf_aufgabe is not None and not self.lauf_aufgabe.done())
 
     async def musik_wechseln(self, url: str, name: str) -> None:
-        """Einen Sender spielen (`url`) oder die Musik ausmachen (leer)."""
-        bis = time.monotonic() + MUSIK_WARTEN
-        while self.redet() and time.monotonic() < bis:
-            await asyncio.sleep(0.3)
-        await asyncio.sleep(0.5)
+        """Einen Sender spielen (`url`) oder die Musik ausmachen (leer). Aus geht sie sofort: Das Gerät spielt Alfreds Stimme und
+        die Musik auf zwei getrennten Wegen, ein Stopp ohne `announcement` trifft nur die Musik."""
+        if url:
+            bis = time.monotonic() + MUSIK_WARTEN
+            while self.redet() and time.monotonic() < bis:
+                await asyncio.sleep(0.3)
+            await asyncio.sleep(0.5)
         if self.lautsprecher is None or self.lage != "bereit":
             log("Musik: Das Gerät ist gerade nicht bereit.")
             return
@@ -740,7 +748,7 @@ class Bruecke:
             return
         # Spielt das Gerät nach einer Weile nicht, kam der Sender nicht an. Dann soll Alfred das sagen, statt dass Kim wartet
         await asyncio.sleep(MUSIK_ANLAUF)
-        if self.musik == name and not self.musik_lief and not self.ablage.radio_spielt(sender):
+        if self.musik == name and not (self.musik_lief and self.ablage.radio_ton == sender) and not self.ablage.radio_spielt(sender):
             log(f"Musik: Das Gerät spielt {name} nicht.")
             self.musik, self.musik_fehler, self.ablage.radio_name = "", name, ""
             try:
@@ -752,6 +760,11 @@ class Bruecke:
     def gleich_sprechen(self) -> None:
         """Gleich spielt das Gerät, was Alfred sagt: eine Antwort oder eine Ansage."""
         self.sprechen_bis = time.monotonic() + SPRECHEN_ANLAUF
+
+    def spricht_noch(self, sekunden: float) -> None:
+        """So lange dauert der Rest von dem, was Alfred sagt. Läuft Musik, meldet das Gerät seine Stimme nicht immer: Ohne diese
+        Grenze wartete ein neuer Sender die ganzen SPRECHEN_ANLAUF ab."""
+        self.sprechen_bis = min(self.sprechen_bis, time.monotonic() + sekunden + SPRECHEN_LUFT)
 
     def abspielen(self, spielt: bool) -> None:
         """Das Gerät meldet, ob es etwas abspielt: Dann redet die Figur

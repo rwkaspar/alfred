@@ -282,7 +282,7 @@ const NUR_IM_GESPRAECH = ["dazulernen", "vergessen", "neue_faehigkeit", "dauerau
 /** Werkzeuge, die nur etwas nachsehen und nichts ändern. */
 export const NACHSEHEN = ["wetter", "im_netz_suchen", "unterlagen_suchen", "aufgabe_nachlesen", "arbeitstag", "uhrzeit_anderswo"];
 /** Was man sieht oder hört, muss er nicht auch noch schreiben. */
-const MERKT_MAN = ["bildschirm", "musik", "lautstaerke"];
+const MERKT_MAN = ["bildschirm", "musik", "musik_aus", "lautstaerke"];
 /** Was daraus kommt, darf laut im Raum gesagt werden: Es handelt nicht von Kim. */
 const HARMLOS = ["wetter", "im_netz_suchen", "uhrzeit_anderswo"];
 

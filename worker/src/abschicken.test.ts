@@ -17,6 +17,8 @@ test("Selbst nur an Bekannte, ohne Geld, ohne Zusage, ohne Lücken; sonst fragen
   // Die Prüfung vor dem Senden sagt, die Antwort passt nicht genau zur Mail: Kim entscheidet
   assert.equal(wahl({ moeglich: true, bekannt: true, geld: false, entscheidet: false, passt: false, text: t }), "fragen");
   assert.equal(wahl({ moeglich: true, bekannt: true, geld: false, entscheidet: false, passt: true, text: t }), "selbst");
+  // Erfährt der Absender etwas über Kim, geht auch an Bekannte nichts von selbst
+  assert.equal(wahl({ moeglich: true, bekannt: true, geld: false, entscheidet: false, passt: true, verraet: true, text: t }), "fragen");
   assert.equal(luecken("Ich komme um [Uhrzeit]."), true);
   assert.equal(luecken("Siehe Anhang (Seite 2)."), false);
 });

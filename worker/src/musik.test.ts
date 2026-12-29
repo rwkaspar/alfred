@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fehlerSatz, senderAus } from "./musik.ts";
-import { lage, melden, musikWunsch } from "./satellit.ts";
+import { fehlerSatz, heisst, kurzname, senderAus } from "./musik.ts";
+import { lage, melden, musikGleich, musikWunsch } from "./satellit.ts";
 
 test("Sender aus dem Verzeichnis: nur laufende MP3- und AAC-Sender, die mit vielen Stimmen zuerst, dünne zuletzt", () => {
   const s = senderAus([
@@ -24,6 +24,11 @@ test("Sender aus dem Verzeichnis: nur laufende MP3- und AAC-Sender, die mit viel
     { name: "Beispiel Lounge", url_resolved: "https://g.example/c.mp3", codec: "MP3", clickcount: 900, lastcheckok: 1, tags: "jazz,lounge" },
   ], "jazz");
   assert.deepEqual(j.map((x) => x.name), ["Beispiel Smooth Jazz", "Beispiel Lounge", "Beispiel Bunt"]);
+  const m = senderAus([
+    { name: "### TOP 100, Jazz, Pop", url_resolved: "https://e.example/a.mp3", codec: "MP3", clickcount: 900, lastcheckok: 1, tags: "jazz" },
+    { name: "Beispiel Jazz", url_resolved: "https://f.example/b.mp3", codec: "MP3", clickcount: 3, lastcheckok: 1, tags: "jazz" },
+  ], "jazz");
+  assert.equal(m[0].name, "Beispiel Jazz", "wer sich nach vorn mogelt, kommt zuletzt");
 });
 
 test("Musik an die Brücke: einmal mit der nächsten Meldung, und Alfred weiß, was läuft", () => {
@@ -38,4 +43,26 @@ test("Musik an die Brücke: einmal mit der nächsten Meldung, und Alfred weiß, 
 
 test("Kam ein Sender nicht an, sagt Alfred es und bietet einen anderen an", () => {
   assert.equal(fehlerSatz("Beispiel Jazz"), "Beispiel Jazz kommt leider nicht an. Soll ich einen anderen Sender suchen?");
+});
+
+test("Ein Name zählt nur als ganzes Wort, Leerzeichen sind egal", () => {
+  assert.equal(heisst("Fox News Radio", "X"), false);
+  assert.equal(heisst("Bayern 3", "Bayern 3"), true);
+  assert.equal(heisst("SWR3", "SWR 3"), true);
+  assert.equal(heisst("Bayern 31", "Bayern 3"), false);
+  assert.equal(heisst("Exclusively Dua Lipa", "Dua Lipa"), true);
+  assert.equal(heisst("Beispiel", ""), false);
+});
+
+test("Sendernamen zum Aussprechen: ohne Zeichen davor und Anhängsel dahinter", () => {
+  for (const [roh, rein] of [["+Exclusively Beispiel", "Exclusively Beispiel"], ["# TOP 100 HITS @ Charts, Pop, (DE", "TOP 100 HITS"], ["Beispiel Ö3 | HQ", "Beispiel Ö3"], ["1LIVE", "1LIVE"], ["***", "***"]]) assert.equal(kurzname({ name: roh }), rein);
+});
+
+test("Fängt gleich Musik an, hört das Gerät nach der Antwort nicht weiter zu", () => {
+  musikWunsch({ aus: true });
+  assert.equal(musikGleich(), false);
+  musikWunsch({ url: "https://d.example/jazz.mp3", name: "Beispiel Jazz" });
+  assert.equal(musikGleich(), true);
+  musikWunsch({ aus: true });
+  assert.equal(musikGleich(), false);
 });

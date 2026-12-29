@@ -14,7 +14,7 @@ import { letzte, merken, tastenWeg, type Taste } from "./verlauf.ts";
 import { ABHAKEN, befehl, fragtModell, fuersOhr, istFrage, passtZu, stichworte, wartetAufAntwort } from "./sprechweise.ts";
 import { morgenErzaehlen, QUELLEN_ZEILE, WARTESAETZE, type Wechsel } from "./auskunft.ts";
 import { antworten, vorwaermen } from "./kern.ts";
-import { beiLautstaerke } from "./satellit.ts";
+import { beiLautstaerke, musikGleich } from "./satellit.ts";
 import { vortritt } from "./denker.ts";
 import { aufZuruf } from "./vorarbeit.ts";
 import { standSetzen } from "./uebersicht.ts";
@@ -410,7 +410,7 @@ async function gesprochenGanz(text: string, start: number, warten: number, warte
   // Nur Zeiten, nie der Wortlaut
   log(`Sprachgerät: hören ${gehoert - start} ms, ${frage ? "antworten" : "einordnen"} ${bedacht - gehoert} ms, sprechen ${Date.now() - bedacht} ms`);
   // Hat Alfred auf eine Frage geantwortet, bleibt das Gespräch offen: Das Gerät darf dann ohne Weckwort weiter zuhören
-  return { verstanden: text, antwort: satz, ton: wav.toString("base64"), weiter: !!gesagt && !!imGespraech("geraet") };
+  return { verstanden: text, antwort: satz, ton: wav.toString("base64"), weiter: !!gesagt && !!imGespraech("geraet") && !musikGleich() };
 }
 
 /** Wo gesprochen wird: am Sprachgerät im Raum oder in der App auf dem Handy (Gesprächsmodus). */
@@ -454,7 +454,7 @@ async function gesprochenWeiter(text: string, melde: (e: Record<string, unknown>
     reihe = reihe.then(async () => {
       const wav = sprache.wav(await sprache.sprechen(satz));
       erster ||= Date.now();
-      melde({ satz, ton: wav.toString("base64"), weiter });
+      melde({ satz, ton: wav.toString("base64"), weiter: weiter && !(ort === AM_GERAET && musikGleich()) });
     }).catch((e) => log(`${ort.name}, Satz:`, (e as Error).message));
   };
   let erste = (_t: string) => {};

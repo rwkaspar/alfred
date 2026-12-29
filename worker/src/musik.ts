@@ -4,7 +4,8 @@
 // sagt Alfred „ich spiele“, und es bleibt still). Kommt ein Sender trotzdem nicht an, meldet die Brücke das, und
 // Alfred sagt es.
 
-import { env, log, spr } from "./grundlagen.ts";
+import { englisch, env, log, merkerLesen, merkerSetzen, spr } from "./grundlagen.ts";
+import { klingtWie } from "./klang.ts";
 import { ansageLegen, beiMusikFehler, lage, musikWunsch } from "./satellit.ts";
 import * as sprache from "./sprache.ts";
 import { fuersOhr } from "./sprechweise.ts";
@@ -21,7 +22,8 @@ const SERVER = env("RADIO_VERZEICHNIS", "https://de1.api.radio-browser.info,http
 /** Brauchbare Sender aus der Antwort des Verzeichnisses, die besten zuerst: läuft, MP3 oder AAC, Adresse mit http. Dann, wie gut er zur
  * Musikrichtung passt: Steht sie im Namen, ist es ein Sender genau dafür; unter wenigen Stichwörtern ein Sender, der vor allem das
  * spielt (sonst kommt auf „Jazz“ ein Sender, bei dem „jazz“ eines von acht Stichwörtern ist). Dann der beliebteste.
- * Unter 64 kbit/s klingt Musik dünn, solche Sender kommen nur, wenn es keine anderen gibt. */
+ * Unter 64 kbit/s klingt Musik dünn, solche Sender kommen nur, wenn es keine anderen gibt. Ebenso Sender, die sich mit Zeichen vor dem
+ * Namen oder allen Musikrichtungen darin nach vorn mogeln („### Top 100, Pop, Rock, Jazz“). */
 export function senderAus(roh: Roh[], stil = ""): Sender[] {
   const w = stil.toLowerCase().trim();
   const passt = (x: Roh) => {
@@ -35,45 +37,102 @@ export function senderAus(roh: Roh[], stil = ""): Sender[] {
     .map((x) => ({ name: String(x.name).trim().replace(/\s+/g, " ").slice(0, 80), url: String(x.url_resolved || x.url), land: String(x.countrycode ?? ""), bitrate: Number(x.bitrate) || 0,
       beliebt: Number(x.clickcount) || Number(x.votes) || 0, passt: passt(x) }));
   const duenn = (s: Sender) => s.bitrate > 0 && s.bitrate < 64;
-  return gut.sort((a, b) => Number(duenn(a)) - Number(duenn(b)) || b.passt - a.passt || b.beliebt - a.beliebt);
+  const mogelt = (s: Sender) => /^[^\p{L}\p{N}]/u.test(s.name) || s.name.length > 45;
+  return gut.sort((a, b) => Number(duenn(a)) - Number(duenn(b)) || Number(mogelt(a)) - Number(mogelt(b)) || b.passt - a.passt || b.beliebt - a.beliebt);
 }
 
-async function suche(feld: "name" | "tag", wert: string): Promise<Sender[]> {
-  const q = new URLSearchParams({ [feld]: wert, hidebroken: "true", order: "clickcount", reverse: "true", limit: "50" });
+async function fragen(q: Record<string, string>): Promise<Roh[]> {
+  const was = new URLSearchParams({ ...q, hidebroken: "true", order: "clickcount", reverse: "true" });
   for (const s of SERVER) {
     try {
-      const r = await fetch(`${s}/json/stations/search?${q}`, { headers: { "user-agent": "Alfred/1.0" }, signal: AbortSignal.timeout(8000) });
-      if (r.ok) return senderAus(await r.json() as Roh[], feld === "tag" ? wert : "");
+      const r = await fetch(`${s}/json/stations/search?${was}`, { headers: { "user-agent": "Alfred/1.0" }, signal: AbortSignal.timeout(8000) });
+      if (r.ok) return await r.json() as Roh[];
     } catch (e) { log("Radio-Verzeichnis:", (e as Error).message); }
   }
   throw new Error(spr`Das Radio-Verzeichnis antwortet nicht.`);
 }
 
-/** Einen Sender finden: zuerst nach dem Namen, den Kim nennt, dann nach der Musikrichtung. */
-export async function senderFinden(name: string, stil: string): Promise<Sender | null> {
-  if (name) { const n = await suche("name", name); if (n.length) return n[0]; }
-  if (stil) { const t = await suche("tag", stil.toLowerCase()); if (t.length) return t[0]; }
-  // Nennt Kim eine Richtung als Namen („Spiel Jazz“), steht sie oft im Namen eines Senders
-  if (!name && stil) { const n = await suche("name", stil); if (n.length) return n[0]; }
+/** Die beliebtesten Sender in Kims Sprache, einen Tag lang gemerkt: für Namen, die das Gehör verstümmelt hat, und damit auf „Pop“ ein Sender
+ * kommt, den man hier kennt. */
+let bekannt: { liste: Roh[]; um: number } | null = null;
+async function bekannte(): Promise<Roh[]> {
+  if (bekannt && Date.now() - bekannt.um < 24 * 3_600_000) return bekannt.liste;
+  try { bekannt = { liste: await fragen({ language: englisch() ? "english" : "german", limit: "700" }), um: Date.now() }; } catch { return bekannt?.liste ?? []; }
+  return bekannt.liste;
+}
+
+/** Steht der Name als ganzes Wort im Sendernamen? Das Verzeichnis sucht auch mitten im Wort, auf „X“ kam so „Fox News“. Leerzeichen sind
+ * egal („SWR 3“ und „SWR3“). */
+export function heisst(sender: string, name: string): boolean {
+  const teile = name.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+  return !!teile && new RegExp(`(^|[^\\p{L}\\p{N}])${teile.join("[^\\p{L}\\p{N}]*")}($|[^\\p{L}\\p{N}])`, "u").test(sender.toLowerCase());
+}
+/** Der Name zum Aussprechen: ohne das, was Sender dahinter hängen („ORF Hitradio Ö3 | HQ“), und ohne die Zeichen davor, mit denen sich
+ * manche im Verzeichnis nach oben mogeln („+++ Hits“). */
+export const kurzname = (s: { name: string }): string => s.name.replace(/^[^\p{L}\p{N}]+/u, "").split(/[|(@]/)[0].replace(/[\s,;:–-]+$/, "") || s.name;
+
+/** Einen Sender nach seinem Namen finden: erst wörtlich, dann nach dem Klang. */
+async function nachName(name: string, auchKlang: boolean): Promise<Sender | null> {
+  const eng = name.replace(/\s+/g, "");
+  for (const n of new Set([name, eng])) {
+    const t = senderAus((await fragen({ name: n, limit: "50" })).filter((x) => heisst(String(x.name ?? ""), name)));
+    if (t.length) return t[0];
+  }
+  return auchKlang ? klingtWie(name, senderAus(await bekannte()), kurzname) : null;
+}
+
+/** Einen Sender zur Musikrichtung finden: erst unter denen, die man hier kennt, dann überall. „dance pop“ führt kaum einer, „pop“ viele. */
+async function nachStil(stil: string): Promise<Sender | null> {
+  const woerter = stil.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  for (const w of new Set([woerter.join(" "), ...woerter.reverse()])) {
+    if (!w) continue;
+    const hier = senderAus(await bekannte(), w).filter((s) => s.passt > 0);
+    if (hier.length) return hier[0];
+    const t = senderAus(await fragen({ tag: w, limit: "50" }), w);
+    if (t.length) return t[0];
+    // Steht die Richtung nur im Namen eines Senders
+    const n = senderAus((await fragen({ name: w, limit: "50" })).filter((x) => heisst(String(x.name ?? ""), w)));
+    if (n.length) return n[0];
+  }
   return null;
 }
 
+/** Welchen Sender Kim mitten im Gespräch gemeint haben könnte, wenn sein Satz fast so klingt („Eier und drei“ für „Bayern 3“). Das Modell
+ * bekommt es als Hinweis dazugelegt und entscheidet selbst, ob es um Musik geht (kern.ts). Fehlt die Liste noch, wartet Kim nicht lange darauf. */
+export async function senderHinweis(satz: string): Promise<string> {
+  if (satz.length > 40) return "";
+  const liste = await Promise.race([bekannte(), new Promise<Roh[]>((r) => setTimeout(() => r([]), 1500))]);
+  const s = klingtWie(satz, senderAus(liste), kurzname);
+  return s ? kurzname(s) : "";
+}
+
+export type MusikWas = { art: string; name: string; stil: string };
+
+/** Das Werkzeug „musik_aus“. */
+export function musikAus(): string {
+  if (!lage().musik) return spr`Es läuft gerade keine Musik.`;
+  musikWunsch({ aus: true });
+  return spr`Die Musik ist aus.`;
+}
+
 /** Das Werkzeug „musik“ (kern.ts). Gibt Alfreds Antwort zurück. */
-export async function musikTun(tun: string, name: string, stil: string): Promise<string> {
-  const l = lage();
-  if (!l.da) return spr`Das Sprachgerät ist gerade nicht verbunden, da kann ich nichts abspielen.`;
-  if (tun === "stoppen") {
-    if (!l.musik) return spr`Es läuft gerade keine Musik.`;
-    musikWunsch({ aus: true });
-    return spr`Die Musik ist aus.`;
-  }
-  if (!name && !stil) return spr`Was möchtest du hören? Nenn mir einen Sender oder eine Musikrichtung.`;
-  let s: Sender | null;
-  try { s = await senderFinden(name.slice(0, 60), stil.slice(0, 40)); } catch { return spr`Das Radio-Verzeichnis erreiche ich gerade nicht.`; }
-  if (!s) return spr`Einen Sender für ${name || stil} finde ich nicht. Nenn mir einen anderen.`;
-  log(`Musik: ${s.name} (${s.land || "?"}, ${s.bitrate || "?"} kbit/s)`);
-  musikWunsch({ url: s.url, name: s.name });
-  return spr`Gern, ich spiele ${s.name}.`;
+export async function musikTun({ art, name, stil }: MusikWas): Promise<string> {
+  if (!lage().da) return spr`Das Sprachgerät ist gerade nicht verbunden, da kann ich nichts abspielen.`;
+  name = name.trim().slice(0, 60); stil = stil.trim().slice(0, 40);
+  let s: Pick<Sender, "name" | "url"> | null = null, statt = false;
+  try {
+    // „Radio an“, ohne mehr zu sagen: was zuletzt lief, sonst der Sender, den hier die meisten hören
+    if (!name && !stil) s = (await merkerLesen<{ name: string; url: string }>("musik_zuletzt").catch(() => null)) ?? senderAus(await bekannte())[0] ?? null;
+    if (name && art !== "musikrichtung") s = await nachName(name, art !== "kuenstler");
+    // Ein einzelnes Lied gibt das Radio nicht her. Dann wenigstens etwas in der Richtung, und Alfred sagt ehrlich, dass es das nicht ist
+    if (!s && stil && (art !== "sender" || !name)) { s = await nachStil(stil); statt = art === "kuenstler" && !!name; }
+  } catch { return spr`Das Radio-Verzeichnis erreiche ich gerade nicht.`; }
+  if (!s && art === "kuenstler") return spr`Einzelne Lieder kann ich noch nicht spielen, nur Radio. Nenn mir einen Sender oder eine Musikrichtung.`;
+  if (!s) return name || stil ? spr`Einen Sender für ${name || stil} finde ich nicht. Nenn mir einen anderen.` : spr`Was möchtest du hören? Nenn mir einen Sender oder eine Musikrichtung.`;
+  log(`Musik: ${s.name}`);
+  musikWunsch({ url: s.url, name: kurzname(s) });
+  void merkerSetzen("musik_zuletzt", { name: kurzname(s), url: s.url }).catch(() => {});
+  return statt ? spr`Einzelne Lieder von ${name} kann ich noch nicht spielen, nur Radio. Ich mache dir solange ${kurzname(s)} an.` : spr`Gern, ich spiele ${kurzname(s)}.`;
 }
 
 /** Was Alfred sagt, wenn ein Sender nicht ankam. Er hatte „ich spiele …“ gesagt, also sagt er auch, dass es nicht geklappt hat. */

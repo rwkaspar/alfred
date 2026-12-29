@@ -2,6 +2,7 @@
 // - An Leute, mit denen Kim schon geschrieben hat, und ohne Geld und ohne Zusage: Alfred sendet und meldet es danach.
 // - Sonst (unbekannt, es geht um Geld): Der fertige Text kommt per Telegram mit „Senden“ und „in Entwürfe“.
 // - Mit Lücken in eckigen Klammern („[Termin wählen]“): nur als Entwurf, die füllt Kim.
+// - Erführe der Absender aus der Antwort etwas über Kim (Termine, Nummern, Vorhaben): auch über Telegram.
 // - Passt die Antwort laut der Prüfung vor dem Senden nicht genau zur Mail: auch über Telegram. Nie zahlen, nie löschen,
 // nichts zusagen (das prüft die Vorarbeit vorher, siehe ENTWURF_FRAGE).
 //
@@ -29,10 +30,11 @@ export const luecken = (text: string): boolean => /\[[^\]\n]{1,120}\]/.test(text
 export type Wahl = "selbst" | "fragen" | "entwurf";
 /** Was mit einer fertigen Antwort geschieht. `entscheidet`: Der Text sagt etwas für Kim zu oder ab (die Vorarbeit lässt so
  * einen gar nicht erst durch, hier nur zur Sicherheit). */
-export function wahl(w: { moeglich: boolean; bekannt: boolean; geld: boolean; entscheidet: boolean; passt?: boolean; text: string; heuteSchon?: number }): Wahl {
+export function wahl(w: { moeglich: boolean; bekannt: boolean; geld: boolean; entscheidet: boolean; passt?: boolean; verraet?: boolean; text: string; heuteSchon?: number }): Wahl {
   if (!w.moeglich || luecken(w.text)) return "entwurf";
   // `passt` false: Die Prüfung vor dem Senden sieht, dass die Antwort nicht genau zur Mail passt. Dann entscheidet Kim
-  return w.bekannt && !w.geld && !w.entscheidet && w.passt !== false && (w.heuteSchon ?? 0) < SELBST_JE_TAG ? "selbst" : "fragen";
+  // `verraet`: Der Absender erführe etwas über Kim, das er nicht selbst geschrieben hat
+  return w.bekannt && !w.geld && !w.entscheidet && w.passt !== false && !w.verraet && (w.heuteSchon ?? 0) < SELBST_JE_TAG ? "selbst" : "fragen";
 }
 
 /** Wie viele Antworten Alfred heute schon von selbst gesendet hat. */

@@ -624,6 +624,9 @@ class Testbruecke:
     def mitlesen_an(self, _sekunden: float) -> None:
         pass
 
+    def spricht_noch(self, sekunden: float) -> None:
+        pass
+
     def gleich_sprechen(self) -> None:
         self.sprechen_ab.append(len(self.meldungen))               # nach wie vielen Meldungen ans Gerät
 
@@ -977,6 +980,7 @@ class MusikTest(unittest.IsolatedAsyncioTestCase):
         # Alfred spricht über die Musik: Das ist seine Stimme, die Musik selbst nicht
         self.stand(b, satellit.MediaPlayerState.PLAYING)
         self.assertFalse(b.spricht)
+        b.ablage.radio_ton = b.ablage.radio_name
         await b.musik_aufgabe
         self.assertEqual((b.musik, b.musik_fehler), ("Beispiel Jazz", ""), "das Gerät spielt")
         b.gleich_sprechen()
@@ -986,11 +990,42 @@ class MusikTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(b.spricht)
         self.assertEqual(b.musik, "Beispiel Jazz")
 
+    async def test_musik_aus_wartet_auf_nichts(self):
+        """„Stopp“ heißt jetzt: auch solange Alfred noch antwortet oder das Gerät weiter zuhört."""
+        b, befehle = self.bruecke()
+        b.musik, b.musik_lief, b.spricht = "A", True, True
+        b.lauf_aufgabe = asyncio.create_task(asyncio.sleep(5))
+        los = time.monotonic()
+        b.musik_annehmen({"aus": True})
+        await b.musik_aufgabe
+        self.assertLess(time.monotonic() - los, 0.2)
+        self.assertEqual(befehle[-1][3], satellit.MediaPlayerCommand.STOP)
+        self.assertFalse(befehle[-1][2], "nur die Musik, nicht die Ansage")
+        self.assertEqual(b.musik, "")
+        b.lauf_aufgabe.cancel()
+
+    async def test_neuer_sender_wartet_nur_bis_die_antwort_vorbei_ist(self):
+        """Meldet das Gerät Alfreds Stimme nicht (über laufender Musik), zählt, wie lang die Antwort ist."""
+        b, befehle = self.bruecke()
+        luft, satellit.SPRECHEN_LUFT = satellit.SPRECHEN_LUFT, 0.2
+        self.addCleanup(setattr, satellit, "SPRECHEN_LUFT", luft)
+        b.gleich_sprechen()
+        self.assertGreater(b.sprechen_bis, time.monotonic() + 10)
+        b.spricht_noch(0.5)
+        self.assertTrue(b.redet())
+        los = time.monotonic()
+        b.musik_annehmen({"url": "http://radio.example/f.mp3", "name": "F"})
+        await self.bis(lambda: befehle)
+        self.assertGreater(time.monotonic() - los, 0.6, "erst die Antwort")
+        self.assertLess(time.monotonic() - los, 3)
+        b.musik_aufgabe.cancel()
+
     async def test_musik_aus_und_ende(self):
         b, befehle = self.bruecke()
         b.musik_annehmen({"url": "http://radio.example/a.mp3", "name": "A"})
         await self.bis(lambda: befehle)
         self.stand(b, satellit.MediaPlayerState.PLAYING)
+        b.ablage.radio_ton = b.ablage.radio_name
         await b.musik_aufgabe
         b.musik_annehmen({"aus": True})
         await b.musik_aufgabe
@@ -1002,8 +1037,9 @@ class MusikTest(unittest.IsolatedAsyncioTestCase):
         self.stand(b, satellit.MediaPlayerState.IDLE)
         self.assertEqual(b.musik, "B", "lädt noch")
         self.stand(b, satellit.MediaPlayerState.PLAYING)
+        b.ablage.radio_ton = b.ablage.radio_name
         self.stand(b, satellit.MediaPlayerState.IDLE)
-        self.assertEqual(b.musik, "")
+        self.assertEqual((b.musik, b.musik_fehler), ("", ""))
         # Nur Adressen aus dem Netz
         vorher = b.musik_aufgabe
         b.musik_annehmen({"url": "file:///etc/passwd", "name": "X"})
@@ -1022,9 +1058,15 @@ class MusikTest(unittest.IsolatedAsyncioTestCase):
         b.musik_fehler = ""
         b.musik_annehmen({"url": "http://radio.example/d.mp3", "name": "D"})
         await self.bis(lambda: b.musik == "D")
-        b.ablage.radio_holt = (b.ablage.radio_name, time.monotonic() - 10)
+        b.ablage.radio_holt, b.ablage.radio_ton = (b.ablage.radio_name, time.monotonic() - 10), b.ablage.radio_name
         await b.musik_aufgabe
         self.assertEqual((b.musik, b.musik_fehler), ("D", ""))
+        # Kam nur Stille (der Sender schweigt), hat das Gerät zwar gespielt, zu hören war aber nichts
+        b.musik_annehmen({"url": "http://radio.example/e.mp3", "name": "E"})
+        await self.bis(lambda: b.musik == "E")
+        self.stand(b, satellit.MediaPlayerState.PLAYING)
+        self.stand(b, satellit.MediaPlayerState.IDLE)
+        self.assertEqual((b.musik, b.musik_fehler), ("", "E"))
 
     def test_senderart_am_ton(self):
         self.assertEqual(ton.senderart(b"ID3\x04\x00" + bytes(20)), "mp3")
@@ -1063,13 +1105,41 @@ class MusikTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(daten[:4], b"fLaC")
                     dauer, rate, kanaele = flac_dauer(daten)
                     self.assertEqual((rate, kanaele), (48000, 2), pfad)
-                    self.assertAlmostEqual(dauer, 2.0, delta=0.2, msg=pfad)
+                    self.assertAlmostEqual(dauer, 2.0 + ton.RADIO_VORSPRUNG, delta=0.3, msg=pfad)
+                    self.assertEqual(ablage.radio_ton, name)
                     self.assertIsNone(ablage.radio_holt, "nach dem Ende holt das Gerät nichts mehr")
                 self.assertEqual((await geraet.get("/ton/geraten.flac")).status, 404)
                 # Für viele Antworten danach bleibt der Sender da
                 for i in range(12):
                     ablage.legen(b"x", "wav", "audio/wav")
                 self.assertTrue(ablage.radio_name == name)
-                # Antwortet der Sender nicht, bekommt das Gerät das gesagt
+                # Gibt es den Sender nicht, kommt nur kurz Stille, und die Brücke weiß, dass kein Ton da war
                 name = ablage.radio(str(quelle.make_url("/gibt-es-nicht.mp3")))
-                self.assertEqual((await geraet.get(f"/ton/{name}")).status, 502)
+                self.assertLess(flac_dauer(await (await geraet.get(f"/ton/{name}")).read())[0], 1.5)
+                self.assertNotEqual(ablage.radio_ton, name)
+
+    async def test_ein_langsamer_sender_laesst_das_geraet_nicht_warten(self):
+        """Das Gerät legt nach fünf Sekunden ohne Antwort auf. Es bekommt deshalb sofort Stille, und die reißt nicht ab, bis der Sender da ist."""
+        from aiohttp import web
+        from aiohttp.test_utils import TestClient, TestServer
+        sender, mp3 = web.Application(), sendung("mp3")
+
+        async def spaet(anfrage):
+            await asyncio.sleep(1.5)
+            return web.Response(body=mp3, content_type="audio/mpeg")
+        sender.router.add_get("/spaet.mp3", spaet)
+        async with TestServer(sender) as quelle:
+            ablage = ton.Ablage()
+            async with TestClient(TestServer(ablage.seite())) as geraet:
+                name, beginn = ablage.radio(str(quelle.make_url("/spaet.mp3"))), time.monotonic()
+                r = await geraet.get(f"/ton/{name}")
+                daten = await r.content.readany()
+                self.assertLess(time.monotonic() - beginn, 1.0, "die Antwort kommt vor dem Sender")
+                self.assertNotEqual(ablage.radio_ton, name, "bis hierher ist es nur Stille")
+                pause, letzte = 0.0, time.monotonic()
+                async for stueck in r.content.iter_any():
+                    pause, letzte = max(pause, time.monotonic() - letzte), time.monotonic()
+                    daten += stueck
+                self.assertLess(pause, 1.0, "dem Gerät geht der Ton nicht aus")
+                self.assertAlmostEqual(flac_dauer(daten)[0], 1.5 + ton.RADIO_VORSPRUNG + 2.0, delta=0.5)
+                self.assertEqual(ablage.radio_ton, name)

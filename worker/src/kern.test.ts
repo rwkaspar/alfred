@@ -1,10 +1,21 @@
 // Prüft, was der Gesprächskern aus mehreren Bitten in einem Satz macht und wie er ein Ende liest: node --experimental-strip-types --test src/kern.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { behauptetNichts, bisWunsch, verbunden, werkzeuge } from "./kern.ts";
+import { alsVerlauf, behauptetNichts, bisWunsch, verbunden, werkzeuge } from "./kern.ts";
 import { db } from "./grundlagen.ts";
 
 test.after(() => db.end());
+
+test("Im Verlauf steht, mit welchem Werkzeug Alfred etwas getan hat, nicht nur sein Satz dazu", () => {
+  const w = { frage: "Spiel Jazz", antwort: "Gern, ich spiele Beispiel Jazz." }, aufrufe = [{ function: { name: "musik", arguments: { art: "musikrichtung", name: "", stil: "jazz" } } }];
+  const taten = [{ frage: "Spiel Jazz", kanal: "geraet", um: 1000, aufrufe }];
+  const v = alsVerlauf(w, "geraet", taten, 2000);
+  assert.deepEqual(v.map((n) => n.role), ["user", "assistant", "tool"]);
+  assert.deepEqual(v[1].tool_calls, aufrufe);
+  assert.match(v[2].content, /Beispiel Jazz/);
+  // Aus einem anderen Gespräch, zu alt oder nur geantwortet: der Satz, wie er war
+  for (const [kanal, jetzt] of [["telegram", 2000], ["geraet", 1000 + 31 * 60_000]] as const) assert.deepEqual(alsVerlauf(w, kanal, taten, jetzt).map((n) => n.role), ["user", "assistant"]);
+});
 
 test("Mehrere Bitten in einem Satz: Alles kommt an, nichts doppelt (26.12.)", () => {
   const nicht = "Das Sprachgerät ist gerade nicht verbunden.";
