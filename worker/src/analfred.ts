@@ -1,13 +1,15 @@
 // Mails an Alfred. Kim gibt Alfred eine Mail, und Alfred kümmert sich darum, als hätte Kim es ihm gesagt. Zwei Wege:
 // - Weiterleiten an die eigene Adresse mit „+alfred“ vor dem @ (aus name@gmail.com wird name+alfred@gmail.com). Das geht aus jedem
 // Mailprogramm und jedem Konto und braucht keine Einrichtung: Gmail stellt solche Mails ins eigene Postfach.
+// - In Outlook dasselbe mit der Kategorie „Alfred“. Auch dort kommen Mails an „+alfred“ im eigenen Postfach an.
 // - Das Label „Alfred“ in Gmail. Das Label legt Kim einmal in Gmail an: Alfred darf nur lesen, also auch keine Labels anlegen. Solche Mails
 // tragen das Zeichen "an_alfred" (eintrag.tags). Beim Einsortieren fällt die Gegenprobe weg (Kim hat ja gesagt, dass es ihn angeht), und
 // Alfred schreibt in Telegram, was er daraus gemacht hat. Hat Kim sie selbst weitergeleitet (Absender ist seine eigene Adresse, Zeichen
 // "von_mir"), schreibt Alfred keinen Antwortentwurf: Der ginge an Kim selbst (vorarbeit.ts).
 import { db, env, log, merkerLesen, merkerSetzen, nutzerName, spr } from "./grundlagen.ts";
 import { aufrufen, amPfad, einsetzen, konfig, type Quelle } from "./mcp.ts";
-import { eigeneAdresse, gmailAn, SERVER, type GMail } from "./gmail.ts";
+import { eigeneAdresse, microsoftAn, MICROSOFT, postfach, SERVER, type GMail } from "./gmail.ts";
+import { fuerAlfred } from "./microsoft.ts";
 import { eintragSpeichern } from "./einlesen.ts";
 import { mitName } from "./quellen.ts";
 import { saeubern } from "./text.ts";
@@ -69,29 +71,41 @@ export function bestaetigung(betreff: string, d: { art: string; titel: string; f
 
 let labelCache: { um: number; id: string | null } | null = null;
 
-/** Neue Mails an Alfred holen, einsortieren und bestätigen. null = Gmail läuft nicht über die Google-Anmeldung. */
+/** Die Mails der letzten Tage, unter denen welche an Alfred sein können, nach Unterhaltungen, und woran das Label zu erkennen ist. */
+async function kandidaten(plus: string): Promise<{ unterhaltungen: GMail[][]; label: string | null }> {
+  if (microsoftAn()) {
+    const nach = new Map<string, GMail[]>();
+    for (const m of await fuerAlfred()) nach.set(m.threadId ?? m.id, [...(nach.get(m.threadId ?? m.id) ?? []), m]);
+    return { unterhaltungen: [...nach.values()], label: `KATEGORIE:${LABEL}` };
+  }
+  const r = await aufrufen(SERVER, "search_threads", { query: suche(plus), pageSize: 20 });
+  const unterhaltungen = ((r?.threads ?? []) as { messages?: GMail[] }[]).map((t) => t.messages ?? []);
+  if (unterhaltungen.length && (!labelCache || Date.now() - labelCache.um > 3_600_000)) labelCache = { um: Date.now(), id: labelIdAus(await aufrufen(SERVER, "list_labels", {}).catch(() => null)) };
+  return { unterhaltungen, label: labelCache?.id ?? null };
+}
+
+/** Neue Mails an Alfred holen, einsortieren und bestätigen. null = die Mails kommen über IMAP, dort geht das nicht. */
 export async function mailsAnAlfred(tag: string): Promise<{ neu: number; aufgaben: number } | null> {
-  if (!gmailAn()) return null;
-  // Die Mail-Quelle über Google: Ihre Felder sagen, wie aus einer Mail ein Eintrag wird (wie beim Einlesen in quellen.ts)
-  const q = konfig().quellen.find((x) => x.server === SERVER && x.lesen) as Quelle | undefined;
+  if (!postfach()) return null;
+  const server = microsoftAn() ? MICROSOFT : SERVER;
+  // Die Mail-Quelle dieses Postfachs: Ihre Felder sagen, wie aus einer Mail ein Eintrag wird (wie beim Einlesen in quellen.ts)
+  const q = konfig().quellen.find((x) => x.server === server && x.lesen) as Quelle | undefined;
   if (!q?.lesen) return null;
   const eigene = await eigeneAdresse().catch(() => "");
   const plus = eigene ? plusAdresse(eigene) : "";
-  const r = await aufrufen(SERVER, "search_threads", { query: suche(plus), pageSize: 20 });
-  const threads = ((r?.threads ?? []) as { messages?: GMail[] }[]);
-  if (!threads.length) return { neu: 0, aufgaben: 0 };
-  if (!labelCache || Date.now() - labelCache.um > 3_600_000) labelCache = { um: Date.now(), id: labelIdAus(await aufrufen(SERVER, "list_labels", {}).catch(() => null)) };
+  const { unterhaltungen, label } = await kandidaten(plus);
+  if (!unterhaltungen.length) return { neu: 0, aufgaben: 0 };
   const merker = (await merkerLesen<{ ids: string[] }>("an_alfred"))?.ids ?? [];
   const erledigt = new Set(merker);
   // Höchstens fünf je Runde, die neuesten zuerst: Fände die Suche einmal viel mehr als gedacht, käme keine Flut in Telegram
-  const neue = threads.flatMap((t) => gemeinte(t.messages ?? [], labelCache!.id, plus)).filter((m) => m.id && !erledigt.has(m.id))
+  const neue = unterhaltungen.flatMap((t) => gemeinte(t, label, plus)).filter((m) => m.id && !erledigt.has(m.id))
     .sort((a, b) => zeit(b) - zeit(a)).slice(0, 5);
   let aufgaben = 0;
   for (const m of neue) {
     // Erst merken, dann einsortieren: Geht das Einsortieren schief, holt es die normale Runde nach (das Zeichen bleibt am Eintrag)
     erledigt.add(m.id);
     await merkerSetzen("an_alfred", { ids: [...erledigt].slice(-300) });
-    const voll = { ...m, ...(await aufrufen(SERVER, q.lesen.tool, einsetzen(q.lesen.args ?? {}, { ...m, id: m.id }))) };
+    const voll = { ...m, ...(await aufrufen(server, q.lesen.tool, einsetzen(q.lesen.args ?? {}, { ...m, id: m.id }))) };
     const feld = (name: string) => (q.felder[name] ? amPfad(voll, q.felder[name]) : undefined);
     const roh = String(feld("absender") ?? "");
     const vonMir = !!eigene && (roh.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? roh).trim().toLowerCase() === eigene;

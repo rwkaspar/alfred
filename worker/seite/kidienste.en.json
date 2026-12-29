@@ -1,0 +1,50 @@
+{
+  "hinweis": "Die englische Fassung von kidienste.json. Dieselben id, Adressen und Seiten, nur die Sätze sind englisch.",
+  "dienste": [
+    {
+      "id": "anthropic",
+      "name": "Claude (Anthropic)",
+      "art": "anthropic",
+      "adresse": "https://api.anthropic.com",
+      "schluessel_seite": "https://platform.claude.com/settings/keys",
+      "daten_seite": "https://privacy.claude.com/en/articles/7996866-data-retention",
+      "daten": "Anthropic is based in the US. It says it does not train on what arrives through the API and normally deletes it after 30 days."
+    },
+    {
+      "id": "openai",
+      "name": "ChatGPT (OpenAI)",
+      "art": "openai",
+      "adresse": "https://api.openai.com/v1",
+      "schluessel_seite": "https://platform.openai.com/api-keys",
+      "daten_seite": "https://developers.openai.com/api/docs/guides/your-data",
+      "daten": "OpenAI is based in the US. It says it does not train on what arrives through the API and normally keeps it for up to 30 days."
+    },
+    {
+      "id": "google",
+      "name": "Gemini (Google)",
+      "art": "openai",
+      "adresse": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "schluessel_seite": "https://aistudio.google.com/apikey",
+      "daten_seite": "https://ai.google.dev/gemini-api/terms",
+      "daten": "Google is based in the US. On the free tier Google may use the data and have people read it, except in the EU, Switzerland and the UK. On the paid tier it says it does not."
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral",
+      "art": "openai",
+      "adresse": "https://api.mistral.ai/v1",
+      "schluessel_seite": "https://console.mistral.ai/api-keys",
+      "daten_seite": "https://docs.mistral.ai/admin/monitor-comply/privacy-data-controls",
+      "daten": "Mistral is based in France. On the free tier it may train on the data until you switch that off in its settings. On the paid tier it says it does not."
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "art": "openai",
+      "adresse": "https://openrouter.ai/api/v1",
+      "schluessel_seite": "https://openrouter.ai/settings/keys",
+      "daten_seite": "https://openrouter.ai/docs/guides/privacy/data-collection",
+      "daten": "OpenRouter is based in the US and passes each request on to changing providers. Some of them store or train on it. Under “Privacy” there, allow only providers that keep nothing."
+    }
+  ]
+}

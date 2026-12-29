@@ -3,7 +3,8 @@
 [Deutsch](README.de.md)
 
 **An assistant that runs in your home, reads along and tells you in the morning what matters today.** An AI on your own machine reads your
-mail, calendar, tasks and documents. None of it goes to an AI service on the internet.
+mail, calendar, tasks and documents, and none of it goes to an AI service on the internet. If you don't have a machine for that, you can
+[connect a service](#an-ai-service-instead) instead. That is your decision, and Alfred tells you what it means first.
 
 He speaks English and German: the pages, his answers, his voice and what he hears.
 
@@ -121,7 +122,7 @@ He answers with what he understood. He does not promise what he can't keep.
 ### Filing
 
 If you have connected [Paperless-ngx](https://docs.paperless-ngx.com), he files bills, contracts and official notices from email attachments there
-and tells you what he filed. He never deletes or changes anything there. So far this only works with Gmail through the Google sign-in.
+and tells you what he filed. He never deletes or changes anything there. So far this works with Gmail through the Google sign-in and with Outlook.
 
 ### At your computer
 
@@ -146,8 +147,9 @@ Everything here is optional. Alfred works with what you give him.
 
 | What | With | Setup |
 |---|---|---|
-| **Mail** | Gmail, iCloud Mail, Yahoo Mail and any other mailbox with IMAP. Outlook.com and Microsoft 365 don't work yet | in the browser, with steps for your provider |
+| **Mail** | Gmail, iCloud Mail, Yahoo Mail and any other mailbox with IMAP | in the browser, with steps for your provider |
 | **Calendar** | iCloud, Nextcloud, anything with CalDAV | in the browser |
+| **Microsoft** | mail and calendars from Outlook.com, Hotmail and Microsoft 365 ([new](#how-far-along-he-is)) | in the browser. For now you register your own app with Microsoft first, about ten minutes once |
 | **Google** | all calendars of the account and Google Tasks. Checked off here means checked off there | in the browser, about ten minutes once for your own free Google project |
 | **Documents** | Paperless-ngx | in the browser |
 | **Messages** | Telegram, or the app with notifications on your phone | in the browser |
@@ -163,7 +165,7 @@ Everything here is optional. Alfred works with what you give him.
 **A machine that is always on**, running Linux (Debian or Ubuntu, x86_64 or arm64): a mini PC, a small server or a VM. 4 GB of memory and 15 GB
 of disk space. With less than 4 GB, Alfred runs without hearing and speaking.
 
-**A machine for the AI** with [Ollama](https://ollama.com/download). It can be the same one. The recommended model `gemma4:26b` is 17 GB in size
+**An AI.** We recommend one in your home. For that you need a machine with [Ollama](https://ollama.com/download), which can be the same one. The recommended model `gemma4:26b` is 17 GB in size
 and needs about 24 GB of free memory, ideally on a graphics card or a machine with unified memory. Only a small part of the model is active at a
 time, so it is reasonably fast even without a big graphics card: on a mini PC with integrated graphics it writes about 20 tokens per second, and
 an answer in the chat usually takes 5 to 20 seconds there.
@@ -175,6 +177,22 @@ Saving on the model is not worth it. Measured with twelve made-up sentences abou
 | `gemma4:26b` | 12 of 12 | |
 | `gemma4:e4b` | 9 of 12 | read the list out instead of adding something |
 | `gemma3:4b` | 2 of 12 | made up entries and promised to place an order |
+
+### An AI service instead
+
+No machine with that much memory? Alfred can also think with an AI service: Claude, ChatGPT, Gemini, Mistral, OpenRouter, or any other that
+speaks the OpenAI API. A server in your own network works the same way (LM Studio, vLLM, llama.cpp).
+
+**Think about it first.** To think, Alfred then sends the service what he needs: your mail, appointments and documents, what you tell him and what
+he has remembered about you. Other people appear in there too. Whether the service stores it, trains on it and in which country it is located
+depends on the provider, so the setup page shows a summary and a link for each one. You can switch back to an AI at home at any time, but that
+doesn't bring back what has already been sent.
+
+- You need an API key from the service, not a subscription to its chat app. Set a spending limit there.
+- The service charges by volume. For every answer, Alfred sends about 7,000 tokens, often two or three times. On top of that comes every new email.
+  The setup page shows what he has used today.
+- Pick a model that can use tools and answers quickly. Alfred tries it out before he uses it.
+- Searching your documents still runs on Alfred's machine (about 600 MB more disk space), and so do hearing and speaking.
 
 ## Installation
 
@@ -214,7 +232,10 @@ top of the page, along with the language (British or American English, or German
 
 - **The AI** is the only thing required: enter the address of the machine running Ollama. If it is the same machine, leave the field empty. If the
   model is missing, Alfred downloads it. If Ollama runs on another machine, it has to be reachable in your network (`OLLAMA_HOST=0.0.0.0`).
+  Or choose [an AI service](#an-ai-service-instead) and enter its key.
 - **Mail** and **Calendar**: choose your provider and follow the steps. For Gmail, an app password is enough.
+- **Outlook.com and Microsoft 365** need a sign-in in the browser instead of a password: Alfred shows you a code, you enter it on Microsoft's page.
+  One sign-in covers mail and calendars. In a company, the IT department may have to approve Alfred once, and there is a link for that.
 - **Google calendars and Google Tasks** are connected with a single sign-in, on the card *Task list* further down. You create your
   own free Google project for it, and the page shows every step.
 - **Everything else** can be connected now or later, in any order.
@@ -265,11 +286,12 @@ Your backups stay in `~/backups/alfred` until you delete them.
 
 ## What leaves your home
 
-Only the AI in your home reads your mail, appointments and documents. You connect your accounts (Google, mail provider, Telegram) yourself, and
-Alfred reads and stores there what you allow. Apart from that, this goes out:
+Only the AI in your home reads your mail, appointments and documents, unless you choose an AI service. You connect your accounts (Google, Microsoft,
+mail provider, Telegram) yourself, and Alfred reads and stores there what you allow. Apart from that, this goes out:
 
 | What | Where to | Turning it off |
 |---|---|---|
+| **Only if you choose an AI service:** everything Alfred thinks about, including mail, appointments, documents and what he remembers | the service you chose | use an AI at home |
 | Search terms when Alfred looks something up, and opening the first two results | search engines through your own SearXNG, the two pages | `ALFRED_INTERNET=aus` |
 | Your town for the weather | Open-Meteo | `ALFRED_INTERNET=aus` |
 | For travel times, the address of an appointment and the location of your town, without title, time and names | OpenStreetMap (Nominatim, FOSSGIS) | `ALFRED_INTERNET=aus` |
@@ -297,7 +319,7 @@ flowchart LR
     S --> R[Rank]
     R --> V[Groundwork]
     DB[(Database<br/>and memory)]
-    KI{{Ollama<br/>your machine}}
+    KI{{AI<br/>your machine}}
     S <--> KI
     V <--> KI
     S --> DB
@@ -341,6 +363,7 @@ values are German: `an` means on, `aus` means off.
 | `VORARBEIT_ANZAHL` | `8` | how many tasks per run |
 | `DENKER_MODELL` | `gemma4:26b` | the model that reads and answers |
 | `DENKER_HALTEN` | `10m` | how long it stays loaded afterwards, `-1` means always |
+| `DENKER_ART`, `DENKER_ADRESSE`, `DENKER_SCHLUESSEL` | empty | the [AI service](#an-ai-service-instead), set on the setup page |
 | `ALFRED_SPRACHE` | set during setup | `en-GB`, `en-US` or `de` |
 | `ALFRED_ZEITZONE` | set during setup | your time zone, for example `Europe/London` |
 | `ALFRED_CHARAKTER` | butler | `schlicht` (plain) if the British butler is too snooty for you |
@@ -466,13 +489,14 @@ conversations and emails this worked well. Emails and letters may be in any lang
 **Does it work without a graphics card?** Yes, with enough memory. It takes longer then. Sorting happens in the background, where it hardly
 matters. You will notice it in conversation.
 
-**Does it work with ChatGPT, Claude or another AI on the internet?** No. Alfred only talks to Ollama. Your mail not leaving the house is the whole
-point.
+**Does it work with ChatGPT, Claude or another AI on the internet?** Yes, if you choose that. We recommend an AI at home, because then your mail
+doesn't leave the house. [What a service means for your data](#an-ai-service-instead).
 
 **Does he run on Windows or a Mac?** Alfred himself needs Linux, a small VM is enough. Ollama may run on Windows or a Mac, where it has to be
 reachable in your network (`OLLAMA_HOST=0.0.0.0`).
 
-**Is a Raspberry Pi enough?** As a display on the wall, yes. For the AI, no.
+**Is a Raspberry Pi enough?** As a display on the wall, yes. For the AI, no. A Raspberry Pi 5 with a 64-bit system and an AI service should work, but
+we haven't tried it.
 
 **Can several people use him?** He works for one person. He knows who else lives in the household, but there are no separate accounts with separate
 permissions yet.
@@ -495,7 +519,10 @@ is why he says what he has done, and most of it can be undone.
 What is still missing or shaky:
 
 - English is new: he has been used in German every day, in English only in tests.
-- Outlook.com and Microsoft 365 mailboxes don't work yet, because Microsoft requires a sign-in Alfred doesn't have.
+- Outlook.com and Microsoft 365 are new. They are built from Microsoft's documentation and tested against an imitation, not yet with a real account.
+  Alfred doesn't have his own registration with Microsoft yet, which is why you need one of your own for now.
+- AI services are new, too. The connection works with OpenAI-compatible servers. The commercial services are built from their documentation and not
+  yet tested with a paid account.
 - The voice device and the shopping list need manual work.
 - He can only send on his own with Gmail.
 - His checks don't reliably catch made-up facts in a draft reply. Read drafts before you send them.

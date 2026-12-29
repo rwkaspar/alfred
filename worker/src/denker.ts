@@ -1,5 +1,7 @@
-// Der Denker: ein Ollama-Modell im Heimnetz (Adresse in OLLAMA_DENKER). Antwortet immer als JSON nach Schema.
+// Der Denker: ein Ollama-Modell im Heimnetz (Adresse in OLLAMA_DENKER), oder ein Dienst mit Schnittstelle, wenn einer eingetragen ist
+// (dienst.ts). Antwortet immer als JSON nach Schema.
 import { db, env, kiAdresse, log, mitName, englisch, gebiet } from "./grundlagen.ts";
+import { antwortLesen, dienst, dienstChat, type Anfrage } from "./dienst.ts";
 
 // Die Anweisungen sind deutsch, auch für einen englischen Menschen: Das Modell versteht sie, und so gibt es sie nur einmal. In der Probe
 // (25 Gespräche, 6 Mails) antwortete es mit diesem Zusatz durchweg richtig auf Englisch. Tageswörter bleiben deutsch, damit rechnet der Code.
@@ -41,6 +43,7 @@ export const kontextFuer = (soll: number, geladenMit: number): number => (gelade
 let geladen = { ctx: 0, um: 0 };
 async function kontext(): Promise<number> {
   const soll = Number(env("DENKER_CTX", "8192"));
+  if (dienst()) return soll;
   if (Date.now() - geladen.um > 15_000) {
     geladen = { ctx: 0, um: Date.now() };
     try {
@@ -53,21 +56,23 @@ async function kontext(): Promise<number> {
   return kontextFuer(soll, geladen.ctx);
 }
 
+/** Die Anfrage dorthin schicken, wo Alfred denkt. Ein Dienst bekommt sie übersetzt und antwortet, wie Ollama es täte. */
+const chat = (koerper: Anfrage & Record<string, unknown>, signal: AbortSignal): Promise<Response> => dienst() ? dienstChat(koerper, signal)
+  : fetch(`${kiAdresse("OLLAMA_DENKER")}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(koerper), signal });
+/** Die fertige Antwort als JSON-Text. Ein Dienst hält sich nicht so streng an die Form wie Ollama. */
+const alsForm = (text: string, schema: object) => (dienst() ? antwortLesen(text, schema) : text);
+
 const anfrage = async (system: string, eingabe: string, schema: object, sekunden: number, laenge: number, stream: boolean, temperatur = 0.1,
   signal: AbortSignal = AbortSignal.timeout(sekunden * 1000)) => {
   await vorgewaermt(system);
   zuletzt = { system, eingabe, um: Date.now() };
   const num_ctx = await kontext();
-  return fetch(`${kiAdresse("OLLAMA_DENKER")}/api/chat`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      model: MODELL, ...OHNE_DENKEN, stream, format: schema, keep_alive: halten(),
-      options: { temperature: temperatur, num_ctx, num_predict: laenge },
-      // Das System bleibt vorne gleich, damit Ollama diesen Teil aus dem Zwischenspeicher nimmt
-      messages: [{ role: "system", content: inSprache(mitName(system)) }, { role: "user", content: mitName(eingabe) }],
-    }),
-    signal,
-  });
+  return chat({
+    model: MODELL, ...OHNE_DENKEN, stream, format: schema, keep_alive: halten(),
+    options: { temperature: temperatur, num_ctx, num_predict: laenge },
+    // Das System bleibt vorne gleich, damit Ollama diesen Teil aus dem Zwischenspeicher nimmt
+    messages: [{ role: "system", content: inSprache(mitName(system)) }, { role: "user", content: mitName(eingabe) }],
+  }, signal);
 };
 
 /** War der Denker zu lange belegt oder zu langsam? Dann lohnt es sich gerade nicht, gleich die nächste Frage zu stellen. */
@@ -79,7 +84,7 @@ export async function denken<T>(system: string, eingabe: string, schema: object,
   if (!r.ok) throw new Error(`Denker: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
   const antwort = (await r.json()) as Stueck;
   messen(antwort);
-  return deuten(antwort.message?.content ?? "");
+  return deuten(alsForm(antwort.message?.content ?? "", schema));
 }
 
 /** Antwortet der Denker überhaupt? Eine winzige Frage nach einem Fehler: So zeigt sich, ob es an der Sache lag oder ob der KI-Rechner weg
@@ -124,7 +129,7 @@ export async function denkenStrom<T>(system: string, eingabe: string, schema: ob
       if (genug) { messung = { laden: 0, lesen: 0, schreiben: 0, gelesen: 0, geschrieben: 0 }; break; }
     }
     if (!genug) zeile(rest);
-    return deuten(text);
+    return deuten(alsForm(text, schema));
   } finally { clearTimeout(uhr); clearInterval(wache); }
 }
 
@@ -209,14 +214,10 @@ export async function gespraechRunde(nachrichten: Nachricht[], werkzeuge: Werkze
     // Der vorgewärmte Anfang: die Systemnachrichten am Anfang (Vorgabe, Angaben), siehe gespraechAnwaermen
     await vorgewaermt(nachrichten.filter((n) => n.role === "system").map((n) => n.content).join("\n\n"));
     const num_ctx = await kontext();
-    const r = await fetch(`${kiAdresse("OLLAMA_DENKER")}/api/chat`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: MODELL, ...OHNE_DENKEN, stream: true, keep_alive: halten(), options: { temperature: temperatur, num_ctx, num_predict: laenge },
-        messages: nachrichten.map((n, i) => ({ ...n, content: i || n.role !== "system" ? mitName(n.content) : inSprache(mitName(n.content)) })), ...(werkzeuge.length ? { tools: mitNamen(werkzeuge) } : {}),
-      }),
-      signal: ab.signal,
-    });
+    const r = await chat({
+      model: MODELL, ...OHNE_DENKEN, stream: true, keep_alive: halten(), options: { temperature: temperatur, num_ctx, num_predict: laenge },
+      messages: nachrichten.map((n, i) => ({ ...n, content: i || n.role !== "system" ? mitName(n.content) : inSprache(mitName(n.content)) })), ...(werkzeuge.length ? { tools: mitNamen(werkzeuge) } : {}),
+    }, ab.signal);
     if (!r.ok || !r.body) throw new Error(`Denker: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
     const lesen = new TextDecoder();
     let text = "", rest = "", genug = false;
@@ -257,6 +258,7 @@ export async function gespraechRunde(nachrichten: Nachricht[], werkzeuge: Werkze
  * Systemnachricht hinter die Werkzeuge: Die Vorlage des Modells setzt die Werkzeuge hinter die erste. Standen die Angaben dort,
  * las das Modell bei jeder Änderung einer Aufgabe auch alle Werkzeuge neu (7.200 Wortteile, 21 Sekunden). */
 export async function gespraechAnwaermen(system: string, werkzeuge: Werkzeug[], angaben = ""): Promise<void> {
+  if (dienst()) return;   // Dort gibt es nichts zu laden, und jedes Lesen kostet
   const schluessel = angaben ? `${system}\n\n${angaben}` : system;
   if (zuletzt.system === schluessel && zuletzt.eingabe === "" && Date.now() - zuletzt.um < 60_000) return;
   zuletzt = { system: schluessel, eingabe: "", um: Date.now() };
@@ -283,6 +285,7 @@ export async function gespraechAnwaermen(system: string, werkzeuge: Werkzeug[], 
  * Weckwort, und bis der Satz gesprochen und verstanden ist, hat das Modell den Anfang im Zwischenspeicher. Das spart bei jeder
  * Antwort Sekunden. Es schreibt nichts. Hat das Modell genau diesen Anfang in der letzten Minute schon gelesen, entfällt es. */
 export async function anwaermen(system: string, anfang = "ANGABEN", immer = false): Promise<void> {
+  if (dienst()) return;
   if (!immer && zuletzt.system === system && zuletzt.eingabe.startsWith(anfang) && Date.now() - zuletzt.um < 60_000) return;
   zuletzt = { system, eingabe: anfang, um: Date.now() };
   const eintrag = { system, fertig: lesenLassen(system, anfang) };
@@ -371,7 +374,7 @@ export function haltezeit(wert: string): string | number {
   return /^-?\d+$/.test(w) ? Number(w) : w || "10m";
 }
 export const halten = () => haltezeit(env("DENKER_HALTEN", "10m"));
-const bleibtGeladen = () => { const h = halten(); return typeof h === "number" && h < 0; };
+const bleibtGeladen = () => { if (dienst()) return true; const h = halten(); return typeof h === "number" && h < 0; };
 
 /** Modell nach einem Lauf entladen, damit der Rechner wieder schlafen kann. Soll es immer geladen bleiben (DENKER_HALTEN=-1), nicht. */
 export async function entladen() {

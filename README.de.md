@@ -3,7 +3,8 @@
 [English](README.md)
 
 **Ein Assistent, der bei dir zu Hause läuft, mitliest und dir morgens sagt, was heute wichtig ist.** Mail, Kalender, Aufgaben und Dokumente
-liest eine KI auf deinem eigenen Rechner. Nichts davon geht an einen KI-Dienst im Netz.
+liest eine KI auf deinem eigenen Rechner, und nichts davon geht an einen KI-Dienst im Netz. Hast du dafür keinen Rechner, kannst du stattdessen
+[einen Dienst anbinden](#stattdessen-ein-ki-dienst). Das entscheidest du, und Alfred sagt dir vorher, was es bedeutet.
 
 ![Alfreds Brett: die nächsten drei Dinge, daneben alles Offene nach wichtig und dringend](bilder/brett.webp)
 
@@ -118,7 +119,7 @@ Er antwortet mit dem, was er verstanden hat. Was er nicht halten kann, sagt er n
 ### Ablegen
 
 Rechnungen, Verträge und Bescheide aus Mail-Anhängen legt er in [Paperless-ngx](https://docs.paperless-ngx.com) ab, wenn du es verbunden hast,
-und sagt dir, was. Löschen und ändern tut er dort nichts. Bisher geht das nur mit Gmail über die Google-Anmeldung.
+und sagt dir, was. Löschen und ändern tut er dort nichts. Bisher geht das mit Gmail über die Google-Anmeldung und mit Outlook.
 
 ### Am Rechner
 
@@ -143,8 +144,9 @@ Alles hier ist freiwillig. Alfred nimmt, was du ihm gibst.
 
 | Was | Womit | Einrichten |
 |---|---|---|
-| **Mail** | Gmail, GMX, WEB.DE und jedes andere Postfach mit IMAP. Outlook.com und Microsoft 365 gehen noch nicht | im Browser, mit Schritten für deinen Anbieter |
+| **Mail** | Gmail, GMX, WEB.DE und jedes andere Postfach mit IMAP | im Browser, mit Schritten für deinen Anbieter |
 | **Kalender** | iCloud, Nextcloud, alles mit CalDAV | im Browser |
+| **Microsoft** | Mails und Kalender aus Outlook.com, Hotmail und Microsoft 365 ([neu](#wie-weit-er-ist)) | im Browser. Vorerst legst du dafür bei Microsoft einmal eine eigene App an, etwa zehn Minuten |
 | **Google** | alle Kalender des Kontos und Google Tasks. Hier abgehakt heißt dort abgehakt | im Browser, einmalig etwa zehn Minuten für ein eigenes, kostenloses Google-Projekt |
 | **Dokumente** | Paperless-ngx | im Browser |
 | **Nachrichten** | Telegram oder die App mit Mitteilungen auf dem Handy | im Browser |
@@ -160,7 +162,7 @@ Alles hier ist freiwillig. Alfred nimmt, was du ihm gibst.
 **Einen Rechner, der immer an ist**, mit Linux (Debian oder Ubuntu, x86_64 oder arm64): ein Mini-PC, ein kleiner Server oder eine VM. 4 GB
 Arbeitsspeicher und 15 GB Platz. Mit weniger als 4 GB läuft Alfred ohne Hören und Sprechen.
 
-**Einen Rechner für die KI** mit [Ollama](https://ollama.com/download). Das kann derselbe sein. Das empfohlene Modell `gemma4:26b` ist 17 GB
+**Eine KI.** Wir empfehlen eine bei dir zu Hause. Dafür brauchst du einen Rechner mit [Ollama](https://ollama.com/download), das kann derselbe sein. Das empfohlene Modell `gemma4:26b` ist 17 GB
 groß und braucht etwa 24 GB freien Speicher, am besten auf einer Grafikkarte oder einem Rechner mit gemeinsamem Speicher. Es rechnet immer nur
 einen kleinen Teil des Modells und ist deshalb auch ohne große Grafikkarte brauchbar schnell: Auf einem Mini-PC mit eingebauter Grafik
 schreibt es etwa 20 Wortteile pro Sekunde, eine Antwort im Chat dauert dort meist 5 bis 20 Sekunden.
@@ -172,6 +174,22 @@ Am Modell zu sparen lohnt sich nicht. Gemessen an zwölf erfundenen Sätzen zur 
 | `gemma4:26b` | 12 von 12 | |
 | `gemma4:e4b` | 9 von 12 | las die Liste vor, statt etwas einzutragen |
 | `gemma3:4b` | 2 von 12 | erfand Einträge und versprach eine Bestellung |
+
+### Stattdessen ein KI-Dienst
+
+Kein Rechner mit so viel Speicher? Alfred kann auch mit einem KI-Dienst denken: Claude, ChatGPT, Gemini, Mistral, OpenRouter oder jeder andere,
+der die Schnittstelle von OpenAI versteht. Ein Server in deinem eigenen Netz geht genauso (LM Studio, vLLM, llama.cpp).
+
+**Überleg es dir vorher.** Zum Denken schickt Alfred dem Dienst dann, was er braucht: deine Mails, Termine und Dokumente, was du ihm sagst und was
+er sich über dich gemerkt hat. Darin stehen auch andere Menschen. Ob der Dienst das speichert, damit trainiert und in welchem Land er sitzt,
+hängt vom Anbieter ab. Die Einrichtung zeigt zu jedem eine kurze Auskunft und einen Link zum Nachlesen. Du kannst jederzeit zu einer KI zu Hause
+wechseln, aber was schon beim Dienst war, holt das nicht zurück.
+
+- Du brauchst einen API-Schlüssel des Dienstes, kein Abo seiner Chat-App. Stell dort eine Grenze für die Ausgaben ein.
+- Der Dienst rechnet nach Menge ab. Für jede Antwort schickt Alfred etwa 7.000 Wortteile, oft zwei- oder dreimal. Dazu kommt jede neue Mail. Die
+  Einrichtung zeigt, was er heute verbraucht hat.
+- Nimm ein Modell, das Werkzeuge benutzen kann und schnell antwortet. Alfred probiert es aus, bevor er es nimmt.
+- Die Suche in deinen Unterlagen rechnet weiter auf Alfreds Rechner (etwa 600 MB mehr Platz), ebenso Hören und Sprechen.
 
 ## Aufspielen
 
@@ -188,8 +206,11 @@ einmal ab und wieder an und rufst es noch einmal auf. Wer ein Skript aus dem Net
 **2. Die Adresse öffnen**, die am Ende dasteht, auch am Handy im selben WLAN. Sie enthält einen Schlüssel, den sich der Browser merkt.
 Wiederfinden: `~/alfred/scripts/alfred adresse`
 
-**3. Der Einrichtung folgen.** Nötig ist nur die KI: die Adresse des Rechners mit Ollama. Fehlt das Modell, lädt Alfred es. Alles andere kannst
-du sofort oder später verbinden, in beliebiger Reihenfolge.
+**3. Der Einrichtung folgen.** Nötig ist nur die KI: die Adresse des Rechners mit Ollama (fehlt das Modell, lädt Alfred es) oder der Schlüssel
+eines [KI-Dienstes](#stattdessen-ein-ki-dienst). Alles andere kannst du sofort oder später verbinden, in beliebiger Reihenfolge.
+
+Für Outlook.com und Microsoft 365 meldest du dich im Browser an: Alfred zeigt dir einen Code, den gibst du auf Microsofts Seite ein. Eine Anmeldung
+gilt für Mails und Kalender. In einer Firma muss die IT Alfred vielleicht einmal freigeben, dafür gibt es einen Link.
 
 ![Eine Karte der Einrichtung: das Postfach verbinden, mit Schritten für den eigenen Anbieter](bilder/einrichtung.webp)
 
@@ -201,11 +222,12 @@ Für unterwegs lässt sich Alfred als App aufs Handy holen. Dafür braucht es ei
 
 ## Was hinausgeht
 
-Deine Mails, Termine und Dokumente liest nur die KI bei dir zu Hause. Deine Konten (Google, Mailanbieter, Telegram) verbindest du selbst, Alfred liest
-dort und legt ab, was du ihm erlaubst. Außerdem geht das hier hinaus:
+Deine Mails, Termine und Dokumente liest nur die KI bei dir zu Hause, es sei denn, du wählst einen KI-Dienst. Deine Konten (Google, Microsoft,
+Mailanbieter, Telegram) verbindest du selbst, Alfred liest dort und legt ab, was du ihm erlaubst. Außerdem geht das hier hinaus:
 
 | Was | Wohin | Abschalten |
 |---|---|---|
+| **Nur, wenn du einen KI-Dienst wählst:** alles, worüber Alfred nachdenkt, auch Mails, Termine, Dokumente und was er sich gemerkt hat | der Dienst, den du gewählt hast | eine KI zu Hause nehmen |
 | Suchwörter, wenn Alfred im Internet nachsieht, und der Aufruf der ersten zwei Treffer | Suchmaschinen über dein eigenes SearXNG, die beiden Seiten | `ALFRED_INTERNET=aus` |
 | Dein Ort für das Wetter | Open-Meteo | `ALFRED_INTERNET=aus` |
 | Für die Wegzeit die Adresse eines Termins und die Lage deines Wohnorts, ohne Titel, Uhrzeit und Namen | OpenStreetMap (Nominatim, FOSSGIS) | `ALFRED_INTERNET=aus` |
@@ -233,7 +255,7 @@ flowchart LR
     S --> R[Rangfolge]
     R --> V[Vorarbeit]
     DB[(Datenbank<br/>und Gedächtnis)]
-    KI{{Ollama<br/>dein Rechner}}
+    KI{{KI<br/>dein Rechner}}
     S <--> KI
     V <--> KI
     S --> DB
@@ -276,6 +298,7 @@ Das meiste stellst du im Browser ein. Der Rest steht in `~/.config/alfred/env`, 
 | `VORARBEIT_ANZAHL` | `8` | wie viele Aufgaben je Lauf |
 | `DENKER_MODELL` | `gemma4:26b` | das Modell, das liest und antwortet |
 | `DENKER_HALTEN` | `10m` | wie lange es danach geladen bleibt, `-1` heißt immer |
+| `DENKER_ART`, `DENKER_ADRESSE`, `DENKER_SCHLUESSEL` | leer | der [KI-Dienst](#stattdessen-ein-ki-dienst), kommt aus der Einrichtung |
 | `ALFRED_SPRACHE` | aus der Einrichtung | `de`, `en-GB` oder `en-US` |
 | `ALFRED_ZEITZONE` | aus der Einrichtung | deine Zeitzone, zum Beispiel `Europe/Vienna` |
 | `ALFRED_CHARAKTER` | Butler | `schlicht`, wenn dir der britische Butler zu pikiert ist |
@@ -391,12 +414,14 @@ Sprache. Mails und Briefe dürfen in jeder Sprache sein, die das Modell kennt.
 **Geht es ohne Grafikkarte?** Ja, mit genug Arbeitsspeicher. Es dauert dann länger. Einsortiert wird im Hintergrund, da stört das kaum. Im
 Gespräch merkst du es.
 
-**Geht es mit ChatGPT, Claude oder einer anderen KI aus dem Netz?** Nein. Alfred spricht nur mit Ollama. Dass deine Post das Haus nicht verlässt, ist der Sinn der Sache.
+**Geht es mit ChatGPT, Claude oder einer anderen KI aus dem Netz?** Ja, wenn du das möchtest. Wir empfehlen eine KI zu Hause, denn dann verlässt
+deine Post das Haus nicht. [Was ein Dienst für deine Daten bedeutet](#stattdessen-ein-ki-dienst).
 
 **Läuft er unter Windows oder auf dem Mac?** Alfred selbst braucht Linux, eine kleine VM genügt. Ollama darf auf Windows oder dem Mac
 laufen, dort muss es im Heimnetz erreichbar sein (`OLLAMA_HOST=0.0.0.0`).
 
-**Reicht ein Raspberry Pi?** Als Display an der Wand ja. Für die KI nicht.
+**Reicht ein Raspberry Pi?** Als Display an der Wand ja. Für die KI nicht. Ein Raspberry Pi 5 mit 64-Bit-System und einem KI-Dienst müsste
+gehen, ausprobiert haben wir es nicht.
 
 **Können ihn mehrere Leute benutzen?** Er arbeitet für einen Menschen. Er weiß, wer sonst im Haushalt lebt, aber eigene Zugänge mit eigenen Rechten gibt es noch nicht.
 
@@ -417,7 +442,10 @@ sagt er, was er getan hat, und das meiste lässt sich zurücknehmen.
 Was noch fehlt oder wackelt:
 
 - Englisch ist neu: Auf Deutsch ist er jeden Tag im Einsatz, auf Englisch bisher nur in Proben.
-- Postfächer bei Outlook.com und Microsoft 365 gehen noch nicht, weil Microsoft eine Anmeldung verlangt, die Alfred nicht hat.
+- Outlook.com und Microsoft 365 sind neu: gebaut nach Microsofts Beschreibung und an einer Nachbildung geprüft, noch nicht mit einem echten Konto.
+  Alfred hat bei Microsoft noch keine eigene Anmeldung als App, deshalb brauchst du vorerst eine eigene.
+- KI-Dienste sind auch neu. Mit Servern, die die Schnittstelle von OpenAI verstehen, funktioniert es. Die kommerziellen Dienste sind nach deren
+  Beschreibung gebaut und noch nicht mit einem bezahlten Konto geprüft.
 - Sprachgerät und Einkaufsliste brauchen Handarbeit.
 - Selbst senden kann er nur bei Gmail.
 - Erfundene Tatsachen in einem Antwortentwurf erkennt seine Prüfung nicht sicher. Lies Entwürfe, bevor du sie abschickst.

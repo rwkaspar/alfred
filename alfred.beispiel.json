@@ -7,6 +7,10 @@
       "url": "https://gmailmcp.googleapis.com/mcp/v1self",
       "anmeldung": "/konfig/google-konto/tokens.json"
     },
+    "microsoft": {
+      "hinweis": "Outlook.com und Microsoft 365. Läuft in Alfred selbst (worker/src/microsoft.ts), die Anmeldung kommt aus der Einrichtung (Karte „Mail“ oder „Kalender“). Alfred liest nur, mit Haken legt er zusätzlich Antwortentwürfe an. Senden kann er nicht.",
+      "eingebaut": "microsoft"
+    },
     "einkauf": {
       "hinweis": "Die gemeinsame Einkaufsliste (KitchenOwl, Dienst einkauf, Profil einkauf). Alfred liest und setzt Dinge darauf, über den MCP-Server von KitchenOwl. EINKAUF_TOKEN ist der Dauerschlüssel von Alfreds Konto dort.",
       "url": "http://einkauf:8080/mcp",
@@ -60,12 +64,33 @@
   "quellen": [
     {
       "name": "mail",
+      "hinweis": "Mails aus Outlook.com oder Microsoft 365. Gilt, sobald die Einrichtung sie lesen konnte (MICROSOFT_MAIL_BEREIT), dann ruhen die anderen Mail-Quellen.",
+      "art": "eingang",
+      "server": "microsoft",
+      "braucht": ["MICROSOFT_MAIL_BEREIT"],
+      "alle_minuten": 15,
+      "erstlauf_tage": 90,
+      "auswerten_tage": 14,
+      "liste": {
+        "tool": "search_messages",
+        "args": { "since": "{seit}", "pageSize": 100 },
+        "eintraege": "messages",
+        "id": "id",
+        "blaettern": { "arg": "pageToken", "naechste": "nextPageToken" },
+        "weglassen": { "labelIds": ["SENT", "DRAFT", "CHAT", "SPAM", "TRASH"] }
+      },
+      "lesen": { "tool": "get_message", "args": { "messageId": "{id}" } },
+      "felder": { "titel": "subject", "absender": "sender", "namen": "addressDisplayNames", "datum": "date", "text": "plaintextBody", "link": "viewUrl" }
+    },
+    {
+      "name": "mail",
       "hinweis": "Mails über die Google-Anmeldung statt über IMAP. Gilt, sobald die Einrichtung Gmail darüber lesen konnte (GOOGLE_MAIL_BEREIT), dann ruht die IMAP-Quelle. Vor dem ersten Lauf bekommen die über IMAP bekannten Mails Googles Kennung (gmailUmzug).",
       "art": "eingang",
       "server": "gmail",
       "braucht": [
         "GOOGLE_MAIL_BEREIT"
       ],
+      "ausser_wenn": ["MICROSOFT_MAIL_BEREIT"],
       "alle_minuten": 15,
       "erstlauf_tage": 90,
       "auswerten_tage": 14,
@@ -116,7 +141,7 @@
       "art": "eingang",
       "server": "mail",
       "braucht": ["MAIL_SERVER", "MAIL_USER", "MAIL_PASSWORT"],
-      "ausser_wenn": ["GOOGLE_MAIL_BEREIT"],
+      "ausser_wenn": ["GOOGLE_MAIL_BEREIT", "MICROSOFT_MAIL_BEREIT"],
       "alle_minuten": 15,
       "erstlauf_tage": 90,
       "auswerten_tage": 14,
@@ -164,6 +189,14 @@
         "args": { "calendarId": "{je}", "timeMin": "{von}", "timeMax": "{bis}", "timeZone": "Europe/Berlin" },
         "eintraege": "events"
       },
+      "felder": { "titel": "summary", "beginn": "start.dateTime|start.date", "ende": "end.dateTime|end.date", "gaeste": "attendees", "organisator": "organizer", "ort": "location" }
+    },
+    {
+      "name": "kalender-microsoft",
+      "art": "termine",
+      "server": "microsoft",
+      "braucht": ["MICROSOFT_KALENDER"],
+      "liste": { "tool": "list-events", "je": "${MICROSOFT_KALENDER}", "args": { "calendarId": "{je}", "timeMin": "{von}", "timeMax": "{bis}" }, "eintraege": "events" },
       "felder": { "titel": "summary", "beginn": "start.dateTime|start.date", "ende": "end.dateTime|end.date", "gaeste": "attendees", "organisator": "organizer", "ort": "location" }
     },
     {

@@ -3,7 +3,7 @@
 //
 // - Googles Gmail-MCP nennt Anhänge nur (Name und Art) und gibt eine Mail mit Anhang auch nicht im Rohformat heraus. Aufbau und Anhang holt
 // Alfred deshalb bei Googles Gmail-Schnittstelle, mit derselben Anmeldung und demselben Recht (gmail.readonly), wie vorstellung.ts den
-// Absendernamen. Den Text der Mail liefert der MCP (er macht aus HTML lesbaren Text).
+// Absendernamen. Den Text der Mail liefert der MCP (er macht aus HTML lesbaren Text). Bei Outlook kommt beides über microsoft.ts.
 // - Paperless über seine eigene Schnittstelle: Der Paperless-Anschluss kann eine Aufgabe nicht nach ihrer Kennung suchen.
 // - Nur, wenn der Paperless-Benutzer Dokumente hinzufügen darf. Wer Alfred dort nur ansehen lässt, bekommt nichts abgelegt.
 // - Alfred legt nur ab, er löscht und ändert nichts. Dieselbe Datei ein zweites Mal lehnt Paperless selbst ab.
@@ -13,7 +13,8 @@
 // - Ins Protokoll kommen nur Zahlen, nie Namen, Betreffe oder Titel.
 import { assistentName, datumKurz, db, env, fest, heute, log, merkerLesen, merkerSetzen, spr } from "./grundlagen.ts";
 import { aufrufen, einsetzen, googleZugangAus, konfig } from "./mcp.ts";
-import { eigeneAdresse, gmailAn, sicherheit, SERVER, type GMail } from "./gmail.ts";
+import { eigeneAdresse, microsoftAn, MICROSOFT, postfach, sicherheit, SERVER, type GMail } from "./gmail.ts";
+import * as microsoft from "./microsoft.ts";
 import { plusAdresse } from "./analfred.ts";
 import { warnzeichen } from "./vorarbeit.ts";
 import { denkenImHintergrund } from "./denker.ts";
@@ -139,8 +140,39 @@ async function paperless<T>(pfad: string, init: RequestInit = {}, sekunden = 30)
   return await r.json() as T;
 }
 
-/** Ist alles da: Gmail über die Google-Anmeldung und ein Zugang zu Paperless. `ALFRED_ABLAGE=aus` schaltet es ab. */
-export const ablageAn = () => gmailAn() && !!env("PAPERLESS_URL") && !!env("PAPERLESS_TOKEN") && env("ALFRED_ABLAGE", "an") !== "aus";
+// Was der Lauf vom Postfach braucht, für Gmail und für Outlook
+
+/** Neue Mails mit Anhang, nur ihre Kennungen. */
+const mitAnhang = async (seit: number): Promise<string[]> => (microsoftAn() ? (await microsoft.mitAnhang(new Date(seit))).map((m) => m.id)
+  : ((await gmail<{ messages?: { id: string }[] }>(`messages?maxResults=30&q=${encodeURIComponent(suche(seit / 1000))}`)).messages ?? []).map((m) => m.id));
+
+type MitAnhang = { betreff: string; von: string; an: string; gesendet: boolean; anhaenge: Anhang[]; lesen: () => Promise<{ text: string; datum: string; warnung: boolean }> };
+/** Eine Mail mit ihren Anhängen. Den Text und die Prüfung holt erst `lesen`: Die meisten Mails haben nichts zum Ablegen. */
+async function mailMitAnhang(id: string): Promise<MitAnhang> {
+  if (microsoftAn()) {
+    const m = await aufrufen(MICROSOFT, "get_message", { messageId: id }) as GMail;
+    const name = m.addressDisplayNames?.find((a) => a.emailAddress === m.sender)?.displayName;
+    return { betreff: m.subject ?? "", von: name ? `${name} <${m.sender}>` : m.sender ?? "", an: (m.toRecipients ?? []).join(", "), gesendet: (m.labelIds ?? []).includes("SENT"),
+      anhaenge: (await microsoft.anhaenge(id)).map((a) => ({ teil: a.id, name: a.name, art: artVon(a.art, a.name), groesse: a.groesse, anhangId: a.id })),
+      lesen: async () => ({ text: m.plaintextBody ?? "", datum: String(m.date ?? ""), warnung: warnzeichen(sicherheit(m, m.authentication, microsoft.PRUEFSTELLE)).length > 0 }) };
+  }
+  const voll = await gmail<{ labelIds?: string[]; payload?: Teil }>(`messages/${encodeURIComponent(id)}?format=full`);
+  return { betreff: kopf(voll.payload, "Subject"), von: kopf(voll.payload, "From"), an: kopf(voll.payload, "To"),
+    gesendet: (voll.labelIds ?? []).includes("SENT"), anhaenge: anhaengeAus(voll.payload),
+    lesen: async () => {
+      const m = await aufrufen(SERVER, "get_message", { messageId: id }) as GMail;
+      // Die oberste Absenderprüfung ist die von Google (Gmail liefert die Kopfzeilen von oben nach unten)
+      return { text: m.plaintextBody ?? "", datum: String(m.date ?? kopf(voll.payload, "Date")), warnung: warnzeichen(sicherheit(m, kopf(voll.payload, "Authentication-Results") || undefined)).length > 0 };
+    } };
+}
+
+async function anhangDaten(mail: string, a: Anhang): Promise<Buffer> {
+  if (microsoftAn()) return microsoft.anhangDaten(mail, a.anhangId);
+  return Buffer.from(String((await gmail<{ data?: string }>(`messages/${encodeURIComponent(mail)}/attachments/${encodeURIComponent(a.anhangId)}`, 120)).data ?? ""), "base64url");
+}
+
+/** Ist alles da: Gmail oder Outlook über eine Anmeldung (nicht IMAP) und ein Zugang zu Paperless. `ALFRED_ABLAGE=aus` schaltet es ab. */
+export const ablageAn = () => !!postfach() && !!env("PAPERLESS_URL") && !!env("PAPERLESS_TOKEN") && env("ALFRED_ABLAGE", "an") !== "aus";
 
 let recht: { um: number; darf: boolean } | null = null;
 /** Darf der Paperless-Benutzer Dokumente hinzufügen? Einmal je Stunde nachgesehen. */
@@ -227,11 +259,10 @@ async function vermerken(mail: string, teil: string, stand: string, felder: { be
 
 /** Eine Datei zu Paperless. Gibt die Kennung der Aufgabe zurück, unter der Paperless sie verarbeitet. */
 async function hochladen(mail: string, a: Anhang, titel: string): Promise<string> {
-  const roh = await gmail<{ data?: string }>(`messages/${encodeURIComponent(mail)}/attachments/${encodeURIComponent(a.anhangId)}`, 120);
-  const daten = Buffer.from(String(roh.data ?? ""), "base64url");
-  if (!daten.length) throw new Error("Gmail: Anhang leer");
+  const daten = await anhangDaten(mail, a);
+  if (!daten.length) throw new Error("Anhang leer");
   const form = new FormData();
-  form.append("document", new Blob([daten], { type: a.art }), a.name);
+  form.append("document", new Blob([new Uint8Array(daten)], { type: a.art }), a.name);
   form.append("title", titel);
   const tag = await schlagwortId().catch(() => null);
   if (tag) form.append("tags", String(tag));
@@ -246,7 +277,7 @@ async function mailsDurchsehen(z: Zahlen, tag: string) {
   const seitMerker = await merkerLesen<{ seit: string }>("ablage_seit");
   if (!seitMerker) { await merkerSetzen("ablage_seit", { seit: new Date().toISOString() }); return; }   // erst ab jetzt
   const seit = Math.max(new Date(seitMerker.seit).getTime(), Date.now() - TAGE_ZURUECK * 86_400_000);
-  const ids = ((await gmail<{ messages?: { id: string }[] }>(`messages?maxResults=30&q=${encodeURIComponent(suche(seit / 1000))}`)).messages ?? []).map((m) => m.id);
+  const ids = await mitAnhang(seit);
   if (!ids.length) return;
   const durch = new Set((await db.query("SELECT mail_id FROM ablage WHERE teil = '' AND mail_id = ANY($1)", [ids])).rows.map((r) => r.mail_id as string));
   const eigene = await eigeneAdresse().catch(() => "");
@@ -254,22 +285,20 @@ async function mailsDurchsehen(z: Zahlen, tag: string) {
 
   for (const id of ids.filter((i) => !durch.has(i)).slice(0, MAILS_JE_LAUF)) {
     z.mails++;
-    const voll = await gmail<{ labelIds?: string[]; payload?: Teil }>(`messages/${encodeURIComponent(id)}?format=full`);
-    const betreff = kopf(voll.payload, "Subject");
+    const m = await mailMitAnhang(id);
+    const betreff = m.betreff;
     // Was Kim selbst geschickt hat, nur wenn er es Alfred gegeben hat (an „+alfred“, analfred.ts)
-    if ((voll.labelIds ?? []).includes("SENT") && !(plus && kopf(voll.payload, "To").toLowerCase().includes(plus))) { await vermerken(id, "", "eigene"); continue; }
-    const anhaenge = anhaengeAus(voll.payload).filter(ablegbar).slice(0, ANHAENGE_JE_MAIL);
+    if (m.gesendet && !(plus && m.an.toLowerCase().includes(plus))) { await vermerken(id, "", "eigene"); continue; }
+    const anhaenge = m.anhaenge.filter(ablegbar).slice(0, ANHAENGE_JE_MAIL);
     if (!anhaenge.length) { await vermerken(id, "", "keiner"); continue; }
     const schon = new Map((await db.query("SELECT teil, stand, titel FROM ablage WHERE mail_id = $1", [id])).rows.map((r) => [r.teil as string, r as { stand: string; titel: string }]));
     const fehlen = anhaenge.filter((a) => !schon.has(a.teil) || schon.get(a.teil)!.stand === "bereit");
     let fertig = true;
     if (fehlen.length) {
       // Text und Prüfung der Mail wie bei der Vorarbeit: Warnt das Mailprogramm, legt Alfred nichts davon ab
-      const m = await aufrufen(SERVER, "get_message", { messageId: id }) as GMail;
-      // Die oberste Absenderprüfung ist die von Google (Gmail liefert die Kopfzeilen von oben nach unten)
-      const warn = warnzeichen(sicherheit(m, kopf(voll.payload, "Authentication-Results") || undefined));
-      if (warn.length) { await vermerken(id, "", "warnung"); log(`Ablage: Mail mit Warnung, nichts abgelegt`); continue; }
-      const mail = { von: kopf(voll.payload, "From"), betreff, datum: String(m.date ?? kopf(voll.payload, "Date")).slice(0, 16), text: sanitizeText(String(m.plaintextBody ?? ""), 1500) };
+      const { text, datum, warnung } = await m.lesen();
+      if (warnung) { await vermerken(id, "", "warnung"); log(`Ablage: Mail mit Warnung, nichts abgelegt`); continue; }
+      const mail = { von: m.von, betreff, datum: datum.slice(0, 16), text: sanitizeText(text, 1500) };
       for (const a of fehlen) {
         let titel = schon.get(a.teil)?.titel ?? "";
         if (!schon.has(a.teil)) {

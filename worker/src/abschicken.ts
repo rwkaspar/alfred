@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { env, log, merkerLesen, merkerSetzen, spr } from "./grundlagen.ts";
 import { aufrufen, googleZugangAus } from "./mcp.ts";
-import { gmailAn, gmailEntwurf, SERVER, type GMail } from "./gmail.ts";
+import { gmailAn, mailEntwurf, SERVER, type GMail } from "./gmail.ts";
 
 const SENDEN_RECHT = "https://www.googleapis.com/auth/gmail.send";
 const tokenPfad = () => env("GOOGLE_KONTO_TOKEN", "/konfig/google-konto/tokens.json");
@@ -119,7 +119,7 @@ export async function wartendErledigen(id: string, was: "senden" | "entwurf"): P
       log(`Abschicken: Antwort zu Aufgabe ${w.aufgabe} auf Knopfdruck gesendet`);
       return spr`Gesendet an ${w.an} 📤`;
     }
-    await gmailEntwurf(w.antwortAuf, w.an, w.betreff, w.text);
+    await mailEntwurf(w.antwortAuf, w.an, w.betreff, w.text);
     return spr`Liegt in deinen Entwürfen ✏️`;
   } catch (e) {
     // Ging es schief, liegt der Text wieder bereit

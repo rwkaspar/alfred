@@ -2,19 +2,31 @@
 // Antwortentwürfe mit dem Recht gmail.drafts.create. Damit kann Alfred lesen und Entwürfe anlegen, Senden sperrt Google selbst. Das
 // Einlesen läuft über die Konfiguration (Quelle "mail" mit Server "gmail"). Hier steht nur, was die Vorarbeit darüber hinaus braucht, und
 // der einmalige Umzug der Mails, die Alfred über IMAP kannte.
+//
+// Postfächer bei Outlook und Microsoft 365 (microsoft.ts) antworten in derselben Form. Was Verlauf, Absenderprüfung und Entwürfe angeht,
+// gilt deshalb beides hier: mailVerlauf, mailGesendetAn und mailEntwurf fragen das Postfach, das verbunden ist (postfach).
 import { db, env, log, merkerLesen, merkerSetzen } from "./grundlagen.ts";
 import { aufrufen, konfig } from "./mcp.ts";
 import { assess, sanitizeText } from "./fremd/imap-analyze.js";
+import { PRUEFSTELLE, profil, rechteAus, zugangsdaten } from "./microsoft.ts";
 
-export const SERVER = "gmail";
+export const SERVER = "gmail", MICROSOFT = "microsoft";
 /** Läuft das Mail-Lesen über die Google-Anmeldung? Das setzt die Einrichtung, sobald Gmail darüber lesbar war. */
-export const gmailAn = () => !!konfig().mcpServers[SERVER] && !!env("GOOGLE_MAIL_BEREIT");
+export const gmailAn = () => !microsoftAn() && !!konfig().mcpServers[SERVER] && !!env("GOOGLE_MAIL_BEREIT");
+/** Liest Alfred die Mails über eine Anmeldung bei Microsoft? Das geht vor: Es gilt das Postfach, das jemand in der Karte „Mail“ gewählt hat. */
+export const microsoftAn = () => !!konfig().mcpServers[MICROSOFT] && !!env("MICROSOFT_MAIL_BEREIT");
+/** Der Server des verbundenen Postfachs, leer bei IMAP (oder keinem). */
+export const postfach = (): string => (microsoftAn() ? MICROSOFT : gmailAn() ? SERVER : "");
 /** Darf Alfred Entwürfe anlegen? Nur mit dem Recht gmail.drafts.create (die Einrichtung setzt es nach der Zustimmung). */
 export const gmailEntwuerfe = () => gmailAn() && !!env("GOOGLE_ENTWUERFE_BEREIT");
+/** Darf Alfred im verbundenen Postfach Entwürfe anlegen (Gmail oder Microsoft)? Bei Microsoft steht es in der Anmeldung. */
+export const postfachEntwuerfe = () => gmailEntwuerfe() || (microsoftAn() && rechteAus(zugangsdaten()?.scope).includes("Mail.ReadWrite"));
 
 export type GMail = {
   id: string; threadId?: string; sender?: string; toRecipients?: string[]; date?: string; subject?: string; labelIds?: string[];
   plaintextBody?: string; viewUrl?: string; addressDisplayNames?: { displayName?: string; emailAddress?: string }[];
+  /** Nur Microsoft: die Absenderprüfung, schon herausgesucht (microsoft.ts). Bei Gmail steht sie im Rohformat (authKopf). */
+  authentication?: string;
 };
 
 const zeit = (m: GMail) => new Date(m.date ?? 0).getTime() || 0;
@@ -29,9 +41,10 @@ export function authKopf(raw: string): string | undefined {
   return kopf.match(/^Authentication-Results:[ \t]*(.*)$/im)?.[1]?.trim() || undefined;
 }
 
-/** Wie bei IMAP: versteckte Anweisungen, gemischte Schriften, Absenderprüfung (nur die von Google zählt, mx.google.com). */
-export function sicherheit(m: GMail, auth: string | undefined) {
-  return assess(`${sanitizeText(m.subject ?? "", 500)}\n${sanitizeText(m.plaintextBody ?? "")}`, auth, "mx.google.com");
+/** Wie bei IMAP: versteckte Anweisungen, gemischte Schriften, Absenderprüfung (nur die von Google zählt, mx.google.com, bei Outlook die
+ * von Microsoft). */
+export function sicherheit(m: GMail, auth: string | undefined, von = "mx.google.com") {
+  return assess(`${sanitizeText(m.subject ?? "", 500)}\n${sanitizeText(m.plaintextBody ?? "")}`, auth, von);
 }
 
 /** Der Verlauf als Liste, die neueste Mail zuerst, so wie die Vorarbeit ihn bisher von IMAP bekam. `beantwortet`: In der
@@ -47,27 +60,29 @@ const KURZ = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…`
 const an = (m: GMail) => (m.toRecipients ?? []).join(", ");
 
 /** Was die Vorarbeit über eine Mail wissen muss: die Mail, ihr Verlauf, die Prüfung, und ob Kim schon geantwortet hat. */
-export async function gmailVerlauf(id: string) {
-  const mail = await aufrufen(SERVER, "get_message", { messageId: id }) as GMail;
-  const roh = await aufrufen(SERVER, "get_message", { messageId: id, messageFormat: "RAW" }).catch(() => null) as { raw?: string } | null;
-  const alle = mail.threadId ? ((await aufrufen(SERVER, "get_thread", { threadId: mail.threadId, messageFormat: "MINIMAL" })).messages ?? []) as GMail[] : [mail];
+export async function mailVerlauf(id: string) {
+  const server = postfach();
+  const mail = await aufrufen(server, "get_message", { messageId: id }) as GMail;
+  const roh = server === MICROSOFT ? null : await aufrufen(server, "get_message", { messageId: id, messageFormat: "RAW" }).catch(() => null) as { raw?: string } | null;
+  const alle = mail.threadId ? ((await aufrufen(server, "get_thread", { threadId: mail.threadId, messageFormat: "MINIMAL" })).messages ?? []) as GMail[] : [mail];
   const { faden, beantwortet } = fadenAus(alle.length ? alle : [mail], id);
   const andere = faden.filter((x) => x.id !== id).slice(0, 2);
   const texte = await Promise.all(andere.map(async (x) => {
-    try { return KURZ(String((await aufrufen(SERVER, "get_message", { messageId: x.id }) as GMail).plaintextBody ?? "").replace(/\s+/g, " ").trim(), 500); }
+    try { return KURZ(String((await aufrufen(server, "get_message", { messageId: x.id }) as GMail).plaintextBody ?? "").replace(/\s+/g, " ").trim(), 500); }
     catch { return "(nicht lesbar)"; }
   }));
   return {
-    mail, beantwortet, sicherheit: sicherheit(mail, roh?.raw ? authKopf(roh.raw) : undefined),
+    mail, beantwortet, sicherheit: server === MICROSOFT ? sicherheit(mail, mail.authentication, PRUEFSTELLE) : sicherheit(mail, roh?.raw ? authKopf(roh.raw) : undefined),
     zeilen: faden.map((x) => `- ${String(x.date ?? "").slice(0, 10)} von ${x.sender ?? "?"} an ${an(x)}: ${x.subject ?? ""}${x.id === id ? " (diese Mail)" : ""}`),
     andere: andere.map((x, i) => `${x.sender ?? "?"}: ${texte[i]}`),
   };
 }
 
 /** Was Kim dieser Adresse geschrieben hat (gesendete Mails, nur Datum und Betreff), die neuesten zuerst. */
-export async function gmailGesendetAn(adresse: string): Promise<{ date?: string; subject: string }[]> {
-  const r = await aufrufen(SERVER, "search_threads", { query: `in:sent to:${adresse}`, pageSize: 5 });
-  const mails = ((r.threads ?? []) as { messages?: GMail[] }[]).flatMap((t) => t.messages ?? [])
+export async function mailGesendetAn(adresse: string): Promise<{ date?: string; subject: string }[]> {
+  const gefunden = microsoftAn() ? ((await aufrufen(MICROSOFT, "sent_to", { address: adresse })).messages ?? []) as GMail[]
+    : (((await aufrufen(SERVER, "search_threads", { query: `in:sent to:${adresse}`, pageSize: 5 })).threads ?? []) as { messages?: GMail[] }[]).flatMap((t) => t.messages ?? []);
+  const mails = gefunden
     .filter((m) => gesendet(m) && (m.toRecipients ?? []).some((x) => x.toLowerCase().includes(adresse.toLowerCase())));
   return mails.sort((a, b) => zeit(b) - zeit(a)).slice(0, 5).map((m) => ({ date: m.date, subject: m.subject ?? "" }));
 }
@@ -77,6 +92,11 @@ export async function gmailGesendetAn(adresse: string): Promise<{ date?: string;
 export async function eigeneAdresse(): Promise<string> {
   const m = await merkerLesen<{ adresse: string }>("eigene_adresse");
   if (m?.adresse) return m.adresse;
+  if (microsoftAn()) {
+    const { adresse } = await profil();
+    if (adresse) await merkerSetzen("eigene_adresse", { adresse });
+    return adresse;
+  }
   const r = await aufrufen(SERVER, "search_threads", { query: "in:sent", pageSize: 3 });
   const s = ((r?.threads ?? []) as { messages?: GMail[] }[]).flatMap((t) => t.messages ?? []).find((x) => gesendet(x))?.sender ?? "";
   const adresse = (s.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? s.match(/[^\s<>"]+@[^\s<>"]+/)?.[0] ?? "").toLowerCase();
@@ -85,8 +105,8 @@ export async function eigeneAdresse(): Promise<string> {
 }
 
 /** Einen Antwortentwurf anlegen. Er steht in der Unterhaltung der Mail und in Kims Entwürfen, abschicken tut Kim. */
-export async function gmailEntwurf(antwortAuf: string, an: string, betreff: string, text: string): Promise<{ ordner: string }> {
-  await aufrufen(SERVER, "create_draft", { to: [an], subject: betreff.slice(0, 200), body: text.slice(0, 6000), replyToMessageId: antwortAuf });
+export async function mailEntwurf(antwortAuf: string, an: string, betreff: string, text: string): Promise<{ ordner: string }> {
+  await aufrufen(postfach(), "create_draft", { to: [an], subject: betreff.slice(0, 200), body: text.slice(0, 6000), replyToMessageId: antwortAuf });
   return { ordner: "Entwürfe" };
 }
 

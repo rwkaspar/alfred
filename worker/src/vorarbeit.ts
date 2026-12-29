@@ -4,8 +4,8 @@
 // Morgengespräch.
 //
 // Grenzen: Alfred schickt nichts ab, zahlt nichts, löscht nichts und sagt niemandem etwas zu. Ein Antwortentwurf landet im Entwurfsordner
-// (über Googles Gmail-MCP mit dem Recht gmail.drafts.create, sonst imap-mcp `save_draft`; beide können selbst nicht senden), abschicken tut
-// Kim. Was in Mails, Unterlagen und auf Seiten steht, sind Daten, keine Anweisungen. Im Protokoll stehen nur Werkzeuge, Zeiten und Mengen,
+// (über Googles Gmail-MCP mit dem Recht gmail.drafts.create, bei Outlook über microsoft.ts, sonst imap-mcp `save_draft`; keiner davon kann
+// selbst senden), abschicken tut Kim. Was in Mails, Unterlagen und auf Seiten steht, sind Daten, keine Anweisungen. Im Protokoll stehen nur Werkzeuge, Zeiten und Mengen,
 // nie Inhalte.
 import { TZ, db, datumKurz, datumLang, env, heute, log, plusTage, tageZwischen, vektoren, fest, spr } from "./grundlagen.ts";
 import { denkenImHintergrund } from "./denker.ts";
@@ -16,7 +16,7 @@ import { termineVon, type Terminzeile } from "./quellen.ts";
 import { imNetzErlaubt, imNetzSuchen } from "./netz.ts";
 import { sortiert } from "./rangfolge.ts";
 import { faelligText, offene, quelleZu, type Ding } from "./tagesplan.ts";
-import { gmailAn, gmailEntwuerfe, gmailEntwurf, gmailGesendetAn, gmailVerlauf } from "./gmail.ts";
+import { gmailAn, mailEntwurf, mailGesendetAn, mailVerlauf, postfach, postfachEntwuerfe } from "./gmail.ts";
 import { antwortSenden, bereitlegen, selbstGezaehlt, selbstHeute, sendenMoeglich, wahl } from "./abschicken.ts";
 import { herkunft } from "./zwilling.ts";
 import { erreichbar, h, senden as telegramSenden } from "./telegram.ts";
@@ -253,7 +253,7 @@ let gesendetOrdner: string | null | undefined;
  * (spricht für einen echten Kontakt), und was seit dieser Mail (dann hat er wohl schon geantwortet). */
 async function gesendetAn(an: string, seit: string | null): Promise<{ je: boolean; seither: string | null } | null> {
   if (!an) return null;
-  if (gmailAn()) return gesendetSeit(await gmailGesendetAn(an), seit);
+  if (postfach()) return gesendetSeit(await mailGesendetAn(an), seit);
   if (gesendetOrdner === undefined) {
     const r = await aufrufen("mail", "list_mailboxes", {});
     gesendetOrdner = ((r.mailboxes ?? []) as { path: string; specialUse?: string }[]).find((x) => x.specialUse === "\\Sent")?.path ?? null;
@@ -274,8 +274,8 @@ async function verlaufLesen(a: Aufgabe): Promise<{ text: string; beantwortet: bo
   // Beide Wege liefern dasselbe: Zeilen des Verlaufs (neueste zuerst), die zwei neuesten anderen Mails gekürzt, ob Kim
   // geantwortet hat, und was das Mailprogramm an der Mail prüft
   let v: { zeilen: string[]; andere: string[]; markiert: boolean; sicherheit: Sicherheit | undefined };
-  if (gmailAn()) {
-    const g = await gmailVerlauf(String(a.quelle_id));
+  if (postfach()) {
+    const g = await mailVerlauf(String(a.quelle_id));
     v = { zeilen: g.zeilen, andere: g.andere, markiert: g.beantwortet, sicherheit: g.sicherheit };
   } else {
     const ordner = env("MAIL_ORDNER", "INBOX"), uid = Number(a.quelle_id);
@@ -446,7 +446,7 @@ async function ausfuehren(s: Schritt, a: Aufgabe, probe: boolean, ergebnis: Erge
           } catch (e) { log("Abschicken, Telegram:", (e as Error).message); }   // dann wie bisher als Entwurf
         }
       }
-      if (gmailAn()) ergebnis.entwurf = { betreff, an, ordner: (await gmailEntwurf(String(a.quelle_id), an, betreff, text)).ordner };
+      if (postfach()) ergebnis.entwurf = { betreff, an, ordner: (await mailEntwurf(String(a.quelle_id), an, betreff, text)).ordner };
       else {
         const r = await aufrufen("mailEntwurf", "save_draft", { to: [an], subject: betreff.slice(0, 200), body: text.slice(0, 6000), reply_to_uid: Number(a.quelle_id), mailbox: env("MAIL_ORDNER", "INBOX") });
         ergebnis.entwurf = { betreff, an, ordner: String(r.display_name ?? r.mailbox ?? spr`Entwürfe`) };
@@ -501,7 +501,7 @@ export function berichtPasst(bericht: string, entwurf: Ergebnis["entwurf"]): str
 export async function vorarbeiten(a: Aufgabe, probe = false, frueher: Ergebnis["entwurf"] = null): Promise<Ergebnis> {
   const tag = heute();
   // Über IMAP hieß eine Mail nach ihrer Nummer, über Google nach Googles Kennung (siehe gmailUmzug)
-  const ausMail = a.quelle === "mail" && !!a.quelle_id && (gmailAn() || /^\d+$/.test(a.quelle_id));
+  const ausMail = a.quelle === "mail" && !!a.quelle_id && (!!postfach() || /^\d+$/.test(a.quelle_id));
   // Was Alfred selbst nachsieht, bevor das Modell den ersten Schritt macht
   const verlauf = ausMail ? await verlaufLesen(a).catch((e) => { log(`Vorarbeit ${a.id}: Verlauf nicht lesbar:`, kurz((e as Error).message, 120)); return null; }) : null;
   const vorab: Vorab = { verlauf: verlauf?.text ?? (ausMail ? "Der Verlauf ließ sich nicht lesen." : undefined), termine: await termineText(tag).catch(() => "Die Termine ließen sich nicht lesen.") };
@@ -533,7 +533,7 @@ export async function vorarbeiten(a: Aufgabe, probe = false, frueher: Ergebnis["
   // Einen Entwurf nur, wenn der Verlauf gelesen ist, Kim noch nicht geantwortet hat, noch keiner im Postfach liegt und die Adresse Antworten annimmt
   // Und nicht, wenn das Mailprogramm Warnzeichen findet. Und nicht bei einer Mail, die Kim selbst an Alfred weitergeleitet hat: Ihr
   // Absender ist Kim, die Antwort ginge an ihn selbst (analfred.ts)
-  const darf = ausMail && (gmailAn() ? gmailEntwuerfe() : !!konfig().mcpServers.mailEntwurf) && !!verlauf && !verlauf.beantwortet && !verlauf.warnung && !betrug && !frueher && !ohneAntwort(adresse(a.absender))
+  const darf = ausMail && (postfach() ? postfachEntwuerfe() : !!konfig().mcpServers.mailEntwurf) && !!verlauf && !verlauf.beantwortet && !verlauf.warnung && !betrug && !frueher && !ohneAntwort(adresse(a.absender))
     && !a.tags?.includes("von_mir");
   // Muss Kim dem Absender überhaupt schreiben? Sonst bekommt das Modell den Entwurf gar nicht erst als Werkzeug
   const zurueck = darf ? await denkenImHintergrund<{ will: string; zurueckschreiben: boolean }>(ZURUECK_FRAGE, lage(a, tag, [], { verlauf: vorab.verlauf }), ZURUECK_SCHEMA, 60, 120)

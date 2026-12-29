@@ -1,5 +1,5 @@
 {
-  "hinweis": "Anbieter, die die Einrichtungsseite zur Auswahl stellt. Ein neuer Anbieter ist ein Eintrag in dieser Datei, kein Code. mail: 'server' leer = die Seite fragt danach; 'ordner': 'alle' = der Ordner mit allen Mails statt des Posteingangs. kalender: art 'google' (Freigabe für das Dienstkonto) oder 'caldav'; 'url' leer = die Seite fragt danach.",
+  "hinweis": "Anbieter, die die Einrichtungsseite zur Auswahl stellt. Ein neuer Anbieter ist ein Eintrag in dieser Datei, kein Code. mail: 'server' leer = die Seite fragt danach; 'ordner': 'alle' = der Ordner mit allen Mails statt des Posteingangs. art 'microsoft' = Anmeldung im Browser (microsoftanmeldung.ts). kalender: art 'google' (Freigabe für das Dienstkonto) oder 'caldav'; 'url' leer = die Seite fragt danach.",
   "mail": [
     {
       "id": "gmail",
@@ -18,6 +18,11 @@
         "Trag hier deine Gmail-Adresse und die 16 Buchstaben ein."
       ],
       "abgelehnt": "Dein normales Google-Passwort geht hier nicht, es muss das App-Passwort mit 16 Buchstaben sein."
+    },
+    {
+      "id": "outlook",
+      "name": "Outlook, Microsoft 365",
+      "art": "microsoft"
     },
     {
       "id": "gmx",
@@ -61,6 +66,11 @@
       "id": "google",
       "name": "Google Kalender",
       "art": "google"
+    },
+    {
+      "id": "outlook",
+      "name": "Outlook, Microsoft 365",
+      "art": "microsoft"
     },
     {
       "id": "icloud",

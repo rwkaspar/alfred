@@ -15,6 +15,7 @@ Alfred bringt fertige Bausteine mit. Eigene Dienste laufen neben Alfred in ihrem
 | [Piper](https://github.com/OHF-Voice/piper1-gpl) | Stimme | GPL-3.0-or-later |
 | [SearXNG](https://github.com/searxng/searxng) | Suche im Internet | AGPL-3.0 |
 | [KitchenOwl](https://github.com/TomBursch/kitchenowl) | Einkaufsliste, wenn eingeschaltet | AGPL-3.0 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Suchgedächtnis (Vektoren), nur wenn Alfred mit einem KI-Dienst statt mit Ollama denkt | MIT |
 
 ## In Alfred
 
@@ -31,7 +32,7 @@ Alfred bringt fertige Bausteine mit. Eigene Dienste laufen neben Alfred in ihrem
 Alfred lädt beim ersten Gebrauch dazu: [imap-mcp](https://github.com/ni-c/imap-mcp), caldav-mcp,
 [google-calendar-mcp](https://github.com/nspady/google-calendar-mcp), google-tasks-mcp und paperless-mcp.
 
-## Die Modelle (lädt Ollama, liegen nicht im Paket)
+## Die Modelle (lädt Ollama oder das Suchgedächtnis, liegen nicht im Paket)
 
 | Modell | Lizenz |
 |---|---|

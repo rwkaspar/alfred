@@ -36,7 +36,7 @@ test("Die englische Anbieterliste ist vollständig: jeder mit Namen, Schritten u
   for (const art of ["mail", "kalender"] as const) {
     assert.equal(en[art].at(-1).id, de[art].at(-1).id, "zuletzt steht der Weg für alle anderen");
     for (const a of en[art]) {
-      assert.ok(a.id && a.name && (a.schritte?.length || a.art === "google"), `${art}: ${a.id}`);
+      assert.ok(a.id && a.name && (a.schritte?.length || ["google", "microsoft"].includes(a.art)), `${art}: ${a.id}`);
       assert.doesNotMatch(JSON.stringify(a), /[äöüßÄÖÜ„]|\b(und|oder|nicht|dein|dort|dein Passwort)\b/, `${a.id} ist englisch`);
       const d = de[art].find((x: any) => x.id === a.id);
       if (d) for (const feld of ["server", "art", "muster", "pruefstelle", "leerzeichen_raus"]) assert.deepEqual(a[feld], d[feld], `${a.id}: ${feld} ist in beiden gleich`);

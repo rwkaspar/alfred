@@ -67,6 +67,10 @@
   .meldung a { color: inherit; overflow-wrap: anywhere; }
   .klar { margin: .75rem 0 0; color: #d9d4c9; }
   .klar b { color: var(--elfenbein); font-weight: 600; }
+  .achtung { margin: 0 0 1rem; padding: .9rem 1rem .95rem; border: 1px solid var(--glut); border-radius: .7rem; background: rgba(240,138,106,.07); }
+  .achtung p { margin: 0 0 .7rem; font-size: .95rem; }
+  .code { font-family: var(--mono, ui-monospace, monospace); font-size: 1.35rem; letter-spacing: .12em; color: var(--sonne-2); user-select: all; white-space: nowrap; }
+  .achtung b { color: var(--glut); }
   .leise { margin: .7rem 0 0; font-size: .84rem; color: var(--nebel); }
   .merkliste { list-style: none; margin: .2rem 0 0; padding: 0; }
   .merkliste li { display: flex; align-items: center; gap: .8rem; padding: .55rem 0; border-top: 1px solid rgba(255,255,255,.08); }
@@ -88,6 +92,7 @@
   details { margin-top: 2.2rem; font-size: .88rem; color: var(--nebel); }
   details summary { cursor: pointer; color: var(--elfenbein); }
   details p { margin: .6rem 0 0; }
+  .karte details { margin-top: 1rem; } .karte details form { margin-top: .8rem; }
   .ausfall { margin-top: 1.2rem; padding: .8rem 1rem; border-radius: .8rem; background: rgba(240,138,106,.1); color: var(--glut); }
   .wahl { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1rem; }
   .person p { margin: .8rem 0 .4rem; }
@@ -248,9 +253,9 @@ const mitLinks = (t) => esc(t).replace(/https:\/\/[^\s<]+/g, (ganz) => {
   return `<a href="${u}" target="_blank" rel="noopener noreferrer">${name.length > 56 ? name.slice(0, 53) + "…" : name}</a>${ende}`;
 });
 const NAMEN = { ki: "Die KI", app: "Auf dem Handy", sicherung: "Sicherung und Updates", geraete: "Was steht bei dir?", wir: "Wer bist du?", telegram: "Nachrichten", mail: "Mail", kalender: "Kalender", aufgaben: "Aufgabenliste", haushalt: "Haushalt", paperless: "Dokumente", anzeige: "Display", sprache: "Sprache", gedaechtnis: "Gedächtnis", rechner: "Am Rechner" };
-const TRENNEN = { haushalt: "Die Haushaltstabelle", telegram: "Telegram", mail: "Das Postfach", google: "Google Kalender", caldav: "Das Kalender-Konto", aufgaben: "Die Anmeldung bei Google (Aufgaben und Kalender aus deinem Konto)", paperless: "Paperless" };
+const TRENNEN = { haushalt: "Die Haushaltstabelle", telegram: "Telegram", mail: "Das Postfach", google: "Google Kalender", microsoft: "Die Anmeldung bei Microsoft (Mails und Kalender)", caldav: "Das Kalender-Konto", aufgaben: "Die Anmeldung bei Google (Aufgaben und Kalender aus deinem Konto)", paperless: "Paperless" };
 const WOFUER = {
-  ki: "Alfred denkt mit einem Modell, das bei dir zu Hause rechnet. Es braucht einen Rechner mit Ollama, das kann derselbe sein.",
+  ki: "Alfred denkt mit einem Sprachmodell. Am besten rechnet es bei dir zu Hause. Ohne passenden Rechner geht auch ein KI-Dienst.",
   app: "Alfred als App: schreiben, reden und Mitteilungen bekommen, auch unterwegs.",
   sicherung: "Jede Nacht eine Kopie von allem, was Alfred weiß. Danach sieht {{er}} nach, ob es eine neue Fassung gibt.",
   wir: "Damit Alfred dich beim Namen nennt und weiß, wessen Post wessen ist: Ein Brief an dein Kind geht dich an, einer nur für deine Partnerin nicht.",
@@ -280,6 +285,10 @@ const meldung = {};          // letzte Rückmeldung je Karte: { text, gut }
 const beschaeftigt = {};     // Karte prüft gerade
 let kiFund = null;           // was auf dem KI-Rechner liegt, nach dem Nachsehen
 let kiAendern = false;
+let kiWeg = "";              // "haus" (Ollama) oder "dienst", sobald gewählt
+let kiDienste = [];          // KI-Dienste zur Auswahl, aus /api/ki/dienste
+let kiDienst = "";           // der gewählte, "eigen" = eigene Adresse
+let kiModelle = null;        // was der Dienst anbietet, nach dem Nachsehen. Der Schlüssel dazu bleibt nur in dieser Seite, bis er gespeichert ist
 
 async function ruf(pfad, daten) {
   const r = await fetch(pfad, daten === undefined ? { cache: "no-store" }
@@ -292,13 +301,13 @@ async function ruf(pfad, daten) {
 // ── Was in den Karten steht ────────────────────────────────────────────────
 
 const zustand = {
-  ki: (s) => JSON.stringify([s.ki, kiFund, kiAendern]),
+  ki: (s) => JSON.stringify([{ ...s.ki, verbrauch: kiAendern ? 0 : s.ki.verbrauch }, kiFund, kiAendern, kiWeg, kiDienst, kiModelle]),
   app: (s) => JSON.stringify(s.app),
   sicherung: (s) => JSON.stringify(s.sicherung),
   wir: (s) => JSON.stringify([s.wir, wirWahl, wirDazu, wirAendern]),
   telegram: (s) => s.telegram.da ? "da" : !s.telegram.token ? "leer" : s.telegram.kandidat ? "kandidat:" + s.telegram.kandidat.name : "warten",
-  mail: (s) => s.mail.da ? "da" : "leer:" + (wahl.mail || ""),
-  kalender: (s) => JSON.stringify(s.kalender) + (wahl.kalender || ""),
+  mail: (s) => (s.mail.da ? "da" : "leer:" + (wahl.mail || "")) + JSON.stringify(s.microsoft),
+  kalender: (s) => JSON.stringify([s.kalender, s.microsoft]) + (wahl.kalender || ""),
   aufgaben: (s) => JSON.stringify({ ...s.aufgaben, eingelesen: 0 }),
   paperless: (s) => JSON.stringify({ ...s.paperless, eingelesen: 0 }),
   haushalt: (s) => JSON.stringify({ h: s.haushalt, link: s.aufgaben.link, nachholen: s.aufgaben.nachholen }),
@@ -324,14 +333,112 @@ const dienstkonto = (k) => `<div class="zeile" style="margin-top:.5rem">
 const ROLLEN = [["erwachsen", "Erwachsen"], ["kind", "Kind"], ["", "Wohnt nicht hier"]];
 const wirPersonen = (w) => [...w.personen, ...wirDazu.filter((n) => !w.personen.some((p) => p.name === n)).map((name) => ({ name, rolle: "erwachsen", woher: "" }))];
 const wirRolle = (p) => p.name in wirWahl ? wirWahl[p.name] : p.rolle;
+const zahl = (n) => n.toLocaleString("de-DE");
+/** Ein KI-Dienst statt eines Rechners zu Hause: Dienst wählen, Schlüssel eintragen, lesen, was das heißt, Modell wählen. */
+function kiDienstWahl(k) {
+  const d = kiDienste.find((x) => x.id === kiDienst), eigen = kiDienst === "eigen";
+  const lassen = k.da ? ` <button type="button" class="still" data-ki-lassen>Doch nichts ändern</button>` : "";
+  const liste = `<div class="wahl" role="group" aria-label="KI-Dienst">${kiDienste.map((x) => `<button type="button" data-ki-dienst="${esc(x.id)}" aria-pressed="${x.id === kiDienst}">${esc(x.name)}</button>`).join("")}
+        <button type="button" data-ki-dienst="eigen" aria-pressed="${eigen}">Anderer</button></div>`;
+  const kopf = `<p>Du brauchst dann keinen eigenen Rechner für die KI. Dafür verlässt das Haus, was Alfred liest, und der Dienst rechnet nach Menge ab.</p>${liste}`;
+  if (!d && !eigen) return `${kopf}${k.da ? `<div class="knoepfe">${lassen}</div>` : ""}`;
+  if (!kiModelle) return `${kopf}
+      ${eigen ? `<p>Jeder Dienst geht, der die Schnittstelle von OpenAI versteht, auch ein Server in deinem eigenen Netz (LM Studio, vLLM, llama.cpp).</p>` : `<ol class="schritte">
+        <li>Leg beim Dienst einen Schlüssel an: <a href="${esc(d.schluessel_seite)}" target="_blank" rel="noopener noreferrer">${esc(new URL(d.schluessel_seite).host)}</a>. Meist musst du dort zuerst Guthaben aufladen.</li>
+        <li>Stell dort auch eine Grenze für die Ausgaben ein.</li>
+      </ol>`}
+      <form data-tun="ki-dienst-pruefen">
+        ${eigen ? `<label>Adresse der Schnittstelle
+          <input name="adresse" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" required placeholder="https://api.beispiel.de/v1">
+        </label>` : ""}
+        <label>Schlüssel${eigen ? " (falls der Dienst einen verlangt)" : ""}
+          <input name="schluessel" type="password" autocomplete="off" ${eigen || (k.dienst && k.adresse === d.name) ? "" : "required"} placeholder="${!eigen && k.dienst && k.adresse === d.name ? "leer = der gespeicherte" : ""}">
+        </label>
+        <div class="knoepfe"><button>Weiter</button>${lassen}</div>
+      </form>`;
+  const m = kiModelle;
+  return `${kopf}
+      <form data-tun="ki-dienst">
+        ${m.zuHause ? `<p class="klar">Dieser Server steht in deinem Netz. Was Alfred liest, bleibt zu Hause.</p>` : `<div class="achtung">
+          <p><b>Lies das, bevor du weitermachst.</b> Alfred schickt dann an ${esc(m.name)}, was {{er}} zum Denken braucht: deine Mails, Termine und Dokumente, was du {{ihm}} sagst und was {{er}} sich über dich gemerkt hat. Darin stehen auch andere Menschen, die davon nichts wissen, etwa deine Familie.</p>
+          ${d && d.daten ? `<p>${esc(d.daten)} <a href="${esc(d.daten_seite)}" target="_blank" rel="noopener noreferrer">Nachlesen</a></p>` : `<p>Sieh beim Anbieter nach, ob er die Daten speichert, ob er damit trainiert und in welchem Land er sitzt.</p>`}
+          <p>Ob du das möchtest, entscheidest du. Du kannst jederzeit nach Hause wechseln, aber was schon beim Dienst war, holt das nicht zurück.</p>
+          <label class="haken"><input type="checkbox" name="einverstanden" value="ja" required> Ich habe es gelesen und möchte das so.</label>
+        </div>`}
+        <label>Welches Modell soll Alfred nehmen?
+          <input name="modell" list="ki-modelle" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="${m.modelle.length ? "Tippen zum Suchen" : "Name des Modells"}">
+          <datalist id="ki-modelle">${m.modelle.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+        </label>
+        <p class="leise">Es muss Werkzeuge benutzen können und schnell antworten. Die kleinsten Modelle machen mehr Fehler, und Modelle, die lange nachdenken, sind fürs Gespräch zu langsam. Alfred probiert es aus, bevor {{er}} es nimmt.</p>
+        <div class="knoepfe"><button>Ausprobieren und nehmen</button>${lassen}</div>
+      </form>`;
+}
+/** Outlook.com und Microsoft 365: eine Anmeldung für beide Karten. Erst beginnen, dann zeigt Alfred einen Code für Microsofts Seite. */
+function microsoftAnmelden(s, wofuer) {
+  const m = s.microsoft;
+  if (!m) return `<p class="leise">In alfred.json fehlt der Anschluss für Outlook. Die Vorlage dafür steht in alfred.beispiel.json.</p>`;
+  if (!m.app) return `
+      <p>Microsoft will wissen, welches Programm sich anmeldet. Dafür legst du dort einmal eine App an, das dauert etwa zehn Minuten. Du brauchst ein kostenloses Azure-Konto, Microsoft fragt dabei nach einer Kreditkarte. In einer Firma macht das die IT.</p>
+      <ol class="schritte">
+        <li>Öffne <a href="https://entra.microsoft.com" target="_blank" rel="noopener noreferrer">entra.microsoft.com</a> und dort „Entra ID“ → „App-Registrierungen“ → „Neue Registrierung“.</li>
+        <li>Name: „Alfred“. Bei den Kontotypen nimm die Auswahl mit allen Verzeichnissen <b>und</b> persönlichen Microsoft-Konten.</li>
+        <li>Unter „Authentifizierung“ füg die Plattform „Mobilgerät- und Desktopanwendungen“ mit der Adresse <code>http://localhost</code> hinzu und stell „Öffentliche Clientflows zulassen“ auf „Ja“.</li>
+        <li>Kopier aus der Übersicht die „Anwendungs-ID (Client)“ und füg sie hier ein.</li>
+      </ol>
+      <form data-tun="ms-app">
+        ${feld("client_id", "Anwendungs-ID (Client)", 'type="text" placeholder="1234abcd-12ab-34cd-56ef-1234567890ab"')}
+        <div><button>Speichern</button></div>
+      </form>`;
+  const v = m.versuch && m.versuch.wofuer === wofuer ? m.versuch : null;
+  if (!v) return `
+      <p>Du meldest dich bei Microsoft an, Alfred sieht dein Passwort nie. ${wofuer === "mail" ? "Mit derselben Anmeldung liest {{er}} danach auch deine Kalender, wenn du das möchtest." : "Gefragt wird nur nach deinen Kalendern, nicht nach deinen Mails."}</p>
+      <form data-tun="ms-anmelden" data-wofuer="${wofuer}">
+        ${wofuer === "mail" ? `<label class="haken"><input type="checkbox" name="entwuerfe" value="ja" checked> Antwortentwürfe in deine Entwürfe legen</label>
+        <p class="leise">Ohne den Haken liest Alfred nur. Mit ihm dürfte {{er}} nach Microsofts Regeln Mails auch ändern, feiner unterscheidet Microsoft nicht. Alfred legt damit nur neue Entwürfe an. Senden kann {{er}} in keinem Fall.</p>` : ""}
+        ${m.fehler ? `<p class="meldung schlecht" role="status">${esc(m.fehler)}</p>` : ""}
+        <div class="knoepfe"><button>Bei Microsoft anmelden</button>${m.eigene && !m.angemeldet ? ` <button type="button" class="still" data-ms-app-weg>Andere Anwendungs-ID</button>` : ""}</div>
+      </form>`;
+  return `
+      <ol class="schritte">
+        <li>Öffne <a href="${esc(v.seite)}" target="_blank" rel="noopener noreferrer">${esc(v.seite.replace(/^https?:\/\/(www\.)?/, ""))}</a>, auf diesem Gerät oder auf dem Handy.</li>
+        <li>Gib diesen Code ein: <b class="code">${esc(v.code)}</b></li>
+        <li>Wähl dein Konto und stimm zu.</li>
+      </ol>
+      <p class="warten" role="status">Ich warte auf Microsoft …</p>
+      <details><summary>Es geht nicht?</summary>
+        <p><b>Microsoft verlangt die Zustimmung eines Administrators:</b> Schick eurer IT diesen Link. Sie gibt Alfred damit einmal für eure Firma frei: <a href="${esc(v.freigabe)}" target="_blank" rel="noopener noreferrer">Alfred freigeben</a></p>
+        <p><b>Microsoft lässt den Code nicht zu:</b> <a href="${esc(v.link)}" target="_blank" rel="noopener noreferrer">Melde dich hier an</a>. Danach zeigt der Browser „Seite nicht erreichbar“, das ist richtig so. Kopier die ganze Adresse aus der Adresszeile, sie beginnt mit <code>http://localhost:8765</code>, und füge sie hier ein.</p>
+        <form data-tun="ms-adresse">
+          ${feld("adresse", "Adresse aus der Adresszeile", 'type="text" placeholder="http://localhost:8765/?code=…"')}
+          <div><button>Anmeldung abschließen</button></div>
+        </form>
+      </details>
+      <div class="knoepfe"><button type="button" class="still" data-ms-abbrechen>Abbrechen</button></div>`;
+}
+/** Microsoft nimmt die gespeicherte Anmeldung nicht mehr an, etwa nach einem neuen Passwort. */
+const microsoftNeu = (s, wofuer) => s.microsoft && s.microsoft.ungueltig
+  ? `<p class="meldung schlecht">Microsoft nimmt die Anmeldung nicht mehr an, vielleicht wegen eines neuen Passworts. Melde dich einmal neu an.</p>${microsoftAnmelden(s, wofuer)}` : "";
+
 const inhalt = {
   ki(s) {
     const k = s.ki, holt = k.holt && !k.holt.fehler && k.holt.prozent < 100;
     const laedt = holt ? `<p class="warten" role="status">${esc(k.holt.modell)} wird geladen: ${k.holt.prozent} %. Das dauert je nach Leitung eine Weile, du kannst inzwischen weitermachen.</p>`
       : k.holt && k.holt.fehler ? `<p class="meldung schlecht">Das Laden ging nicht: ${esc(k.holt.fehler)}.</p>` : "";
+    if (k.da && !kiAendern && k.dienst) return `
+      <p class="klar">Alfred denkt mit <b>${esc(k.modell)}</b> über ${esc(k.adresse)}.</p>
+      ${k.dienst.problem ? `<p class="meldung schlecht">${esc(k.dienst.problem)}</p>` : ""}
+      ${k.dienst.vektoren === "loading" ? `<p class="warten" role="status">Alfreds Suchgedächtnis wird noch geladen, gut 600 MB. Bis dahin findet Alfred nur, was wörtlich passt.</p>` : ""}
+      ${k.dienst.zuHause ? "" : `<p class="leise">Was Alfred liest und was du sagst, geht zum Antworten an diesen Dienst. Gespeichert bleibt alles hier.</p>`}
+      ${!k.dienst.zuHause && k.verbrauch && k.verbrauch.fragen ? `<p class="leise">Heute: ${zahl(k.verbrauch.fragen)} Anfragen, ${zahl(k.verbrauch.gelesen)} Wortteile gelesen, ${zahl(k.verbrauch.geschrieben)} geschrieben. Danach rechnet der Dienst ab.</p>` : ""}
+      <div class="knoepfe"><button type="button" class="still" data-ki-aendern>Ändern</button></div>`;
     if (k.da && !kiAendern) return `
       <p class="klar">${k.erreichbar ? "Alfred denkt" : "Gerade nicht erreichbar: Alfred denkt"} mit <b>${esc(k.modell)}</b> auf ${esc(k.adresse)}.</p>${laedt}
       <div class="knoepfe"><button type="button" class="still" data-ki-aendern>Ändern</button></div>`;
+    const weg = kiWeg || (k.dienst ? "dienst" : "haus");
+    const wege = `<div class="wahl" role="group" aria-label="Wo soll Alfred denken?">
+        <button type="button" data-ki-weg="haus" aria-pressed="${weg === "haus"}">Bei mir zu Hause</button>
+        <button type="button" data-ki-weg="dienst" aria-pressed="${weg === "dienst"}">Über einen KI-Dienst</button></div>`;
+    if (weg === "dienst") return wege + kiDienstWahl(k);
     const suche = `
       <form data-tun="ki-pruefen">
         <label>Adresse des Rechners mit Ollama
@@ -339,13 +446,14 @@ const inhalt = {
         </label>
         <div class="knoepfe"><button>Nachsehen</button>${k.da ? ` <button type="button" class="still" data-ki-lassen>Doch nichts ändern</button>` : ""}</div>
       </form>`;
-    if (!kiFund) return `
+    if (!kiFund) return `${wege}
+      <p>So verlässt nichts, was Alfred liest, dein Zuhause. Das ist der Weg, den wir empfehlen.</p>
       <ol class="schritte">
         <li>Noch kein Ollama? Hol es dir auf <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com/download</a>, am besten auf dem Rechner mit dem meisten Speicher. Etwa ${k.empfohlen.speicher} GB sollten frei sein.</li>
         <li>Läuft es auf einem anderen Rechner, muss es auf dein Heimnetz hören: dort <code>OLLAMA_HOST=0.0.0.0</code> einstellen.</li>
       </ol>${suche}${laedt}`;
     const da = kiFund.wahl.some((m) => m.empfohlen);
-    return `${suche}
+    return `${wege}${suche}
       ${da || holt ? "" : `<p>Das empfohlene Modell fehlt dort noch: <b>${esc(k.empfohlen.name)}</b>, ${k.empfohlen.gb} GB. In unseren Proben war es das kleinste, das zuverlässig tut, was es sagt.</p>
       <div class="knoepfe"><button type="button" data-ki-holen>Modell laden</button></div>`}${laedt}
       ${kiFund.wahl.length ? `<form data-tun="ki">
@@ -454,13 +562,17 @@ const inhalt = {
     // Über die Google-Anmeldung: Verbinden und Trennen geht dort (Karte „Aufgabenliste“), hier steht nur, was Alfred darf
     if (s.mail.da && s.mail.google) return `
       <p class="klar">Verbunden über deine Google-Anmeldung (Gmail). Alfred liest ${s.mail.entwuerfe ? "und legt Antwortentwürfe in deine Entwürfe" : "nur, Entwürfe darf {{er}} nicht anlegen"}. ${s.mail.senden ? "An Leute, mit denen du schon geschrieben hast, sendet {{er}} auch selbst" : "Senden kann {{er}} nicht, das sperrt Google"}. <span data-zahl>${zahlMails(s)}</span></p>`;
+    if (s.mail.da && s.mail.microsoft) return `
+      <p class="klar">Verbunden mit Outlook (${esc(s.microsoft.konto)}). Alfred ${s.microsoft.entwuerfe ? "liest und legt Antwortentwürfe in deine Entwürfe" : "liest nur"}. Senden kann {{er}} nicht. <span data-zahl>${zahlMails(s)}</span></p>
+      ${microsoftNeu(s, "mail")}
+      <div class="knoepfe"><button type="button" class="still" data-trennen="microsoft">Trennen</button></div>`;
     if (s.mail.da) return `
       <p class="klar">Verbunden mit <b>${esc(s.mail.adresse)}</b> (${esc(s.mail.anbieter)}), Ordner „${esc(s.mail.ordner)}“. <span data-zahl>${zahlMails(s)}</span></p>
       <div class="knoepfe"><button type="button" class="still" data-trennen="mail">Neu verbinden</button></div>`;
     const a = anbieter.mail.find((x) => x.id === wahl.mail) || anbieter.mail[0];
     if (!a) return `<p class="leise">Die Liste der Anbieter fehlt (anbieter.json).</p>`;
     return `
-      ${auswahl(anbieter.mail, a)}
+      ${auswahl(anbieter.mail, a)}${a.art === "microsoft" ? microsoftAnmelden(s, "mail") : `
       ${schritte(a.schritte)}
       <form data-tun="mail" data-anbieter="${esc(a.id)}">
         ${a.server ? "" : feld("server", "IMAP-Server", 'type="text" inputmode="url" placeholder="imap.anbieter.de"')}
@@ -468,7 +580,7 @@ const inhalt = {
         ${feld("passwort", a.passwort || "Passwort", `type="password" placeholder="${esc(a.passwort_beispiel || "")}"`)}
         <div><button>Prüfen und speichern</button></div>
       </form>
-      <p class="leise">Alfred liest nur mit. {{Er}} verschickt, verschiebt und löscht nichts, und {{er}} markiert nichts als gelesen.</p>`;
+      <p class="leise">Alfred liest nur mit. {{Er}} verschickt, verschiebt und löscht nichts, und {{er}} markiert nichts als gelesen.</p>`}`;
   },
 
   kalender(s) {
@@ -514,9 +626,24 @@ const inhalt = {
         </div>
       </form>`);
     }
+    const m = s.microsoft;
+    if (m && m.angemeldet) {
+      const keiner = !m.gewaehlt;
+      bloecke.push(`
+      <p class="klar"><b>Outlook</b> (${esc(m.konto)}): ${!m.kalender.length ? "Die Liste deiner Kalender fehlt noch. Lade sie neu." : keiner ? "Wähl aus, welche Kalender Alfred lesen darf." : "Die Kalender mit Haken liest Alfred. Alle anderen sieht {{er}} nicht."}</p>
+      ${s.mail.microsoft ? "" : microsoftNeu(s, "kalender")}
+      <form data-tun="ms-kalender">
+        ${m.kalender.map((x) => `<label class="haken"><input type="checkbox" value="${esc(x.id)}"${x.an ? " checked" : ""}>${esc(x.name)}</label>`).join("")}
+        <div class="knoepfe">
+          ${m.kalender.length ? `<button>${keiner ? "Diese Kalender lesen" : "Auswahl speichern"}</button>` : ""}
+          <button type="button" class="still" data-ms-kalender-neu>Liste neu laden</button>
+          ${s.mail.microsoft ? "" : `<button type="button" class="still" data-trennen="microsoft">Konto trennen</button>`}
+        </div>
+      </form>`);
+    }
     // Was noch nicht verbunden ist, steht zur Auswahl
     // Der Weg über ein Dienstkonto nur, wo es eines gibt. Sonst führte „Google Kalender“ in eine Sackgasse, dafür gibt es die Anmeldung oben
-    const frei = anbieter.kalender.filter((a) => a.art === "google" ? k.dienstkonto && !k.google.length : !k.caldav);
+    const frei = anbieter.kalender.filter((a) => a.art === "google" ? k.dienstkonto && !k.google.length : a.art === "microsoft" ? m && !m.angemeldet : !k.caldav);
     const a = frei.find((x) => x.id === wahl.kalender) || frei[0];
     if (a) bloecke.push(`
       ${bloecke.length ? `<p class="leise" style="margin:0 0 .7rem">Weitere Kalender verbinden:</p>` : ""}
@@ -532,7 +659,7 @@ const inhalt = {
       <form data-tun="google">
         ${feld("id", "Kalender-ID", 'type="text" placeholder="du@gmail.com"')}
         <div><button>Prüfen und speichern</button></div>
-      </form>` : `
+      </form>` : a.art === "microsoft" ? microsoftAnmelden(s, "kalender") : `
       ${schritte(a.schritte || [])}
       <form data-tun="caldav" data-anbieter="${esc(a.id)}">
         ${a.url ? "" : feld("url", "Adresse (CalDAV)", `type="url" placeholder="${esc(a.url_beispiel || "https://")}"`)}
@@ -778,12 +905,14 @@ function zeichnen(s) {
   const feld = $("#name");
   if (feld && document.activeElement !== feld && !feld.value) feld.value = s.name || "";
   const reihe = ["telegram", "mail", "kalender"];
-  const dran = reihe.find((k) => !s[k].da);
-  $("#weg").innerHTML = reihe.map((k) => `<li class="${s[k].da ? "da" : ""}">${NAMEN[k]}</li>`).join("");
+  // Nimmt Microsoft die Anmeldung nicht mehr an, ist die Karte nicht fertig, auch wenn das Konto noch eingetragen ist
+  const gut = (k) => s[k].da && !(s.microsoft && s.microsoft.ungueltig && ((k === "mail" && s.mail.microsoft) || (k === "kalender" && s.microsoft.kalender.some((x) => x.an))));
+  const dran = reihe.find((k) => !gut(k));
+  $("#weg").innerHTML = reihe.map((k) => `<li class="${gut(k) ? "da" : ""}">${NAMEN[k]}</li>`).join("");
 
   const karte = (k, nr, istDran) => {
     const el = $("#" + k);
-    el.className = "karte" + (s[k].da ? " da" : istDran ? " dran" : "");
+    el.className = "karte" + (gut(k) ? " da" : istDran ? " dran" : "");
     const z = zustand[k](s) + "|" + JSON.stringify(meldung[k] || null);
     // Nur neu zeichnen, wenn sich etwas geändert hat: Sonst verschwände, was du gerade tippst
     if (gezeigt[k] !== z && !beschaeftigt[k]) {
@@ -794,7 +923,7 @@ function zeichnen(s) {
       el.querySelectorAll("input[name], select[name]").forEach((f) => { getippt[f.name] = f.value; });
       el.innerHTML = `
         <div class="titel">
-          <span class="nr" aria-hidden="true">${s[k].da ? "✓" : nr}</span>
+          <span class="nr" aria-hidden="true">${gut(k) ? "✓" : nr}</span>
           <div><h2>${NAMEN[k]}</h2><p class="wofuer">${WOFUER[k]}</p></div>
         </div>
         <div class="inhalt">${inhalt[k](s)}</div>
@@ -838,7 +967,7 @@ function zeichnen(s) {
 
 async function laden() {
   try {
-    if (!anbieter) anbieter = await ruf("/api/anbieter");
+    if (!anbieter) [anbieter, kiDienste] = await Promise.all([ruf("/api/anbieter"), ruf("/api/ki/dienste")]);
     zeichnen(await ruf("/api/stand"));
     $("#ausfall").hidden = true;
   } catch { $("#ausfall").hidden = false; }
@@ -959,6 +1088,16 @@ document.addEventListener("submit", (e) => {
     kiFund = null; kiAendern = false;
     return `Es antwortet. Alfred nimmt ab jetzt ${a.modell} und startet dafür kurz neu.`;
   });
+  if (was === "ki-dienst-pruefen") tun(karte, knopf, "Ich frage den Dienst …", async () => {
+    const a = await ruf("/api/ki/dienst/pruefen", { dienst: kiDienst, adresse: f.adresse, schluessel: f.schluessel });
+    kiModelle = { ...a, schluessel: f.schluessel };
+    return "";
+  });
+  if (was === "ki-dienst") tun(karte, knopf, "Ich probiere es aus, das kann eine Minute dauern …", async () => {
+    const a = await ruf("/api/ki/dienst", { dienst: kiDienst, adresse: kiModelle.adresse, schluessel: kiModelle.schluessel, modell: f.modell, einverstanden: f.einverstanden === "ja" });
+    kiModelle = null; kiDienst = ""; kiWeg = ""; kiAendern = false;
+    return `Es antwortet in ${zahl(a.sekunden)} Sekunden${a.sekunden > 8 ? ". Fürs Gespräch ist das langsam, ein schnelleres Modell wäre besser" : ""}. Alfred nimmt ab jetzt ${a.modell} und startet dafür kurz neu.`;
+  });
   if (was === "telegram") tun(karte, knopf, "Ich frage Telegram …", async () => {
     await ruf("/api/telegram", { token: f.token });
     return geschafft("");
@@ -966,6 +1105,14 @@ document.addEventListener("submit", (e) => {
   if (was === "mail") tun(karte, knopf, "Ich melde mich an, das dauert einen Moment …", async () => {
     const a = await ruf("/api/mail", { anbieter: form.dataset.anbieter, server: f.server, adresse: f.adresse, passwort: f.passwort });
     return geschafft(`Die Anmeldung klappt. Alfred liest jetzt die Mails der letzten ${a.tage} Tage ein, das dauert ein paar Minuten.`);
+  });
+  if (was === "ms-app") tun(karte, knopf, "Einen Moment …", async () => { await ruf("/api/microsoft/app", { client_id: f.client_id }); return geschafft(""); });
+  if (was === "ms-anmelden") tun(karte, knopf, "Ich frage Microsoft …", async () => { await ruf("/api/microsoft/anmelden", { wofuer: form.dataset.wofuer, entwuerfe: f.entwuerfe === "ja" }); return ""; });
+  if (was === "ms-adresse") tun(karte, knopf, "Ich frage Microsoft …", async () => { await ruf("/api/microsoft/adresse", { adresse: f.adresse }); return geschafft(""); });
+  if (was === "ms-kalender") tun(karte, knopf, "Ich schaue in die Kalender …", async () => {
+    const kalender = [...form.querySelectorAll("input[type=checkbox]:checked")].map((h) => h.value);
+    const a = await ruf("/api/microsoft/kalender", { kalender });
+    return a.kalender === 0 ? "Alfred liest jetzt keinen Kalender aus deinem Konto." : `Alfred liest jetzt ${a.kalender === 1 ? "einen Kalender" : a.kalender + " Kalender"} aus deinem Konto. ${heuteText(a.heute)}`;
   });
   if (was === "google") tun(karte, knopf, "Ich schaue in den Kalender …", async () => {
     const a = await ruf("/api/kalender/google", { id: f.id });
@@ -1053,7 +1200,9 @@ document.addEventListener("click", (e) => {
     return zeichnen(stand);
   }
   if (knopf.dataset.kiAendern !== undefined) { kiAendern = true; return zeichnen(stand); }
-  if (knopf.dataset.kiLassen !== undefined) { kiAendern = false; kiFund = null; return zeichnen(stand); }
+  if (knopf.dataset.kiLassen !== undefined) { kiAendern = false; kiFund = null; kiWeg = ""; kiDienst = ""; kiModelle = null; return zeichnen(stand); }
+  if (knopf.dataset.kiWeg !== undefined) { kiWeg = knopf.dataset.kiWeg; kiModelle = null; return zeichnen(stand); }
+  if (knopf.dataset.kiDienst !== undefined) { kiDienst = knopf.dataset.kiDienst; kiModelle = null; return zeichnen(stand); }
   if (knopf.dataset.kiHolen !== undefined) return tun("ki", knopf, "Einen Moment …", async () => { await ruf("/api/ki/holen", { adresse: kiFund.adresse }); return ""; });
   if (knopf.dataset.updates) return tun("sicherung", knopf, "Einen Moment …", async () => { await ruf("/api/updates", { an: knopf.dataset.updates === "an" }); return ""; });
   if (knopf.dataset.appWeg) return tun("app", knopf, "Einen Moment …", async () => { await ruf("/api/app/abmelden", { id: knopf.dataset.appWeg }); return "Abgemeldet."; });
@@ -1092,6 +1241,12 @@ document.addEventListener("click", (e) => {
   });
   if (knopf.dataset.kontoNeu !== undefined) return tun(karte, knopf, "Ich hole die Liste …", async () => {
     const a = await ruf("/api/kalender/konto/neu", {});
+    return a.kalender === 1 ? "Die Liste ist neu geladen: ein Kalender." : `Die Liste ist neu geladen: ${a.kalender} Kalender.`;
+  });
+  if (knopf.dataset.msAppWeg !== undefined) return tun(karte, knopf, "Einen Moment …", async () => { await ruf("/api/microsoft/app", { client_id: "" }); return ""; });
+  if (knopf.dataset.msAbbrechen !== undefined) return tun(karte, knopf, "Einen Moment …", async () => { await ruf("/api/microsoft/abbrechen", {}); return ""; });
+  if (knopf.dataset.msKalenderNeu !== undefined) return tun(karte, knopf, "Ich hole die Liste …", async () => {
+    const a = await ruf("/api/microsoft/kalender/neu", {});
     return a.kalender === 1 ? "Die Liste ist neu geladen: ein Kalender." : `Die Liste ist neu geladen: ${a.kalender} Kalender.`;
   });
   if (knopf.dataset.aufgabenNeu !== undefined) return tun(karte, knopf, "Ich hole die Liste …", async () => {

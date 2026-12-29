@@ -8,9 +8,10 @@ Dinge auf einmal, danach schiebt er nach. Er läuft bei dir zu Hause. Alfred ist
 ## Was du brauchst
 
 - **Einen Rechner, der immer an ist**, mit Linux (Debian oder Ubuntu): ein Mini-PC, ein kleiner Server oder eine VM. 4 GB Arbeitsspeicher, 15 GB Platz.
-- **Einen Rechner für die KI** mit [Ollama](https://ollama.com/download). Das kann derselbe sein. Für das empfohlene Modell (gemma4:26b, 17 GB)
+- **Eine KI.** Wir empfehlen eine bei dir zu Hause, auf einem Rechner mit [Ollama](https://ollama.com/download). Das kann derselbe sein. Für das empfohlene Modell (gemma4:26b, 17 GB)
   sollten etwa 24 GB frei sein, am besten auf einer Grafikkarte oder einem Rechner mit gemeinsamem Speicher. Kleinere Modelle machen
-  spürbar mehr Fehler.
+  spürbar mehr Fehler. Hast du dafür keinen Rechner, kannst du stattdessen einen KI-Dienst mit einem API-Schlüssel anbinden. Alfred schickt ihm
+  dann, was er liest. Entscheide das bewusst: [was das bedeutet](https://github.com/rwkaspar/alfred/blob/main/README.de.md#stattdessen-ein-ki-dienst).
 
 ## Aufspielen
 
@@ -26,9 +27,11 @@ Wiederfinden: `~/alfred/scripts/alfred adresse`
 Die Seite führt dich durch. Die Reihenfolge ist egal, und alles außer der KI ist freiwillig. Ganz oben wählst du Sprache und Zeitzone.
 
 1. **Die KI:** Adresse des Rechners mit Ollama. Ist es derselbe, lass das Feld leer. Fehlt das Modell, lädt Alfred es.
+   Oder du wählst einen KI-Dienst und trägst seinen Schlüssel ein.
 2. **Nachrichten:** Telegram, oder die App auf dem Handy (nächster Abschnitt).
-3. **Mail und Kalender:** Gmail, GMX, WEB.DE, iCloud, Nextcloud und andere. Alfred liest und legt Antworten als Entwurf hin. Für Aufgaben und Kalender bei Google legst du dafür einmal ein eigenes
-   Projekt an, die Seite zeigt jeden Schritt.
+3. **Mail und Kalender:** Gmail, Outlook, GMX, WEB.DE, iCloud, Nextcloud und andere. Alfred liest und legt Antworten als Entwurf hin. Für Aufgaben und Kalender bei Google legst du dafür einmal ein eigenes
+   Projekt an, die Seite zeigt jeden Schritt. Bei Outlook.com und Microsoft 365 meldest du dich mit einem Code im Browser an. Vorerst legst du auch dort
+   einmal eine eigene App an, die Schritte stehen ebenfalls auf der Seite.
 
 Danach liest Alfred ein paar Minuten bis Stunden nach. Am nächsten Morgen kommt die erste Nachricht.
 
@@ -52,7 +55,7 @@ Die Adresse, die dann erscheint, auf dem Handy öffnen, „Installieren“ antip
 
 ## Was hinausgeht
 
-Deine Mails, Termine und Dokumente liest nur die KI bei dir zu Hause. Hinaus gehen Suchwörter, dein Ort für das Wetter, der Radiosender und für die
+Deine Mails, Termine und Dokumente liest nur die KI bei dir zu Hause, es sei denn, du hast einen KI-Dienst gewählt: Dann bekommt er sie. Sonst gehen hinaus Suchwörter, dein Ort für das Wetter, der Radiosender und für die
 Wegzeit die Adresse eines Termins. Das alles schaltest du mit `ALFRED_INTERNET=aus` ab. Die ganze Liste steht in der
 [Übersicht auf GitHub](https://github.com/rwkaspar/alfred/blob/main/README.de.md#was-hinausgeht).
 

@@ -7,13 +7,15 @@ import { anstupsen } from "./anstupsen.ts";
 import { zurZeit } from "./zurzeit.ts";
 import { auftraegeLauf } from "./dauerauftrag.ts";
 import { verbindenLauf } from "./verbinden.ts";
-import { TZ, ortszeit, db, env, gelaufenSeit, heute, lauf, log, merkerLesen, uhrzeit, versuchtInMinuten, spr } from "./grundlagen.ts";
+import { TZ, ortszeit, db, env, gelaufenSeit, heute, lauf, log, merkerLesen, uhrzeit, vektoren, versuchtInMinuten, spr } from "./grundlagen.ts";
 import * as sprache from "./sprache.ts";
 import { vektorenNachholen } from "./einlesen.ts";
 import { konfig, mcpSchliessen, quelleBereit, werkzeuge } from "./mcp.ts";
 import { eingangsQuellen, quelleEinlesen } from "./quellen.ts";
 import { auswerten, dauerNachschaetzen, listeNachpruefen, neuesDa } from "./auswerten.ts";
 import { entladen } from "./denker.ts";
+import { dienst } from "./dienst.ts";
+import { verbrauchMerken } from "./ki.ts";
 import { dingeMit, faelligText, rueckblickSenden, tagesplanSenden, vorschau } from "./tagesplan.ts";
 import { chatId, erreichbar, h, senden, telegramBereit } from "./telegram.ts";
 import { feld, festeZeit } from "./rangfolge.ts";
@@ -37,6 +39,7 @@ import { bauMelden } from "./selbstbau.ts";
 import * as push from "./push.ts";
 import { datenbankPflegen } from "./datenbank.ts";
 import * as sicherung from "./sicherung.ts";
+import * as verstummt from "./verstummt.ts";
 import * as aktualisiert from "./aktualisiert.ts";
 
 const ZEITEN = konfig().zeiten;
@@ -79,6 +82,7 @@ async function runde() {
   if (haushaltAn() && !(await versuchtInMinuten("haushalt", 120))) await lauf("haushalt", haushaltLauf);
   await eigeneListe();
   await vektorenNachholen();
+  await verbrauchMerken().catch((e) => log("KI-Dienst, Verbrauch:", (e as Error).message));
 
   // Auswerten: zu den festen Zeiten (der letzte fällige Zeitpunkt von heute, höchstens drei Stunden danach), und sobald etwas Neues da ist
   // (sonst wird eine Mail von 06:30 erst mittags zur Aufgabe). Wer mit Alfred spricht, geht vor: Das Einsortieren wartet (vortritt in
@@ -138,6 +142,8 @@ async function runde() {
   }
   // Läuft die nächtliche Sicherung noch? (sicherung.ts)
   if (!halt && jetzt >= "09:00" && jetzt < "21:00") await sicherung.nachsehen().catch((e) => log("Sicherung:", (e as Error).message));
+  // Kommt er noch an jede Quelle heran? (verstummt.ts)
+  if (!halt && jetzt >= "09:00" && jetzt < "21:00") await verstummt.nachsehen().catch((e) => log("Verstummte Quellen:", (e as Error).message));
   // Hat er sich nachts selbst aktualisiert, sagt er es morgens in einem Satz (aktualisiert.ts)
   if (!halt && jetzt >= "08:00" && jetzt < "21:00") await aktualisiert.melden().catch((e) => log("Update:", (e as Error).message));
   // Zwischendurch von selbst erinnern, so oft, wie der Schieber am Brett sagt (anstupsen.ts)
@@ -234,6 +240,8 @@ if (befehl) {
   await vorschlagLaden().catch((e) => log("Vorstellung beim Start:", (e as Error).message));
   await push.laden().catch((e) => log("App beim Start:", (e as Error).message));
   tuerOeffnen();
+  // Denkt Alfred über einen KI-Dienst, rechnen die Vektoren hier: gleich anstoßen, damit das Modell geladen ist, bevor jemand fragt
+  if (dienst() && !env("OLLAMA_VEKTOR").trim()) void vektoren(["bereit"]).catch(() => {});
   void botLaufen(); // wartet, bis ein Bot-Token da ist
   gedaechtnis.anstossen(90_000);   // was Kim schon gesagt hat und das Gedächtnis noch nicht gelesen hat
   setInterval(() => void weckerNachsehen(), 30_000);

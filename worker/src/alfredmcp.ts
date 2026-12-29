@@ -89,7 +89,7 @@ async function notiz(text: string): Promise<string> {
       : (d.art === "termin" ? spr`Notiert als Termin: ${d.titel} (id ${d.id})` : spr`Notiert als Aufgabe: ${d.titel} (id ${d.id})`) + (frist ? ` · ${frist}` : "") +
         (d.vorbereitung_id ? "\n" + spr`Dazu als Aufgabe: ${d.vorbereitung} (id ${d.vorbereitung_id})` : "");
   } catch {
-    return spr`Notiert. Einsortiert wird es beim nächsten Lauf, die KI zuhause antwortet gerade nicht.`;
+    return spr`Notiert. Einsortiert wird es beim nächsten Lauf, die KI antwortet gerade nicht.`;
   }
 }
 

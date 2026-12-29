@@ -39,7 +39,7 @@ type Lage = { dinge: Kandidat[]; weitere: Kandidat[]; sonst: number; termine: st
 
 /** Wo Alfred nachgesehen hat, wenn er nichts findet. Der Kalender gehört dazu, wenn er eingerichtet ist. */
 const nichts = (kalender: boolean) => spr`Dazu finde ich nichts, weder in deinen Aufgaben${kalender ? spr`, im Kalender` : ""} noch in deinen Unterlagen.`;
-const STUMM = spr`Das kann ich gerade nicht beantworten, die KI zuhause antwortet nicht. Frag mich bitte gleich noch einmal.`;
+const STUMM = spr`Das kann ich gerade nicht beantworten, die KI antwortet nicht. Frag mich bitte gleich noch einmal.`;
 const FELD = { 1: "wichtig und dringend", 2: "wichtig, hat Zeit", 3: "dringend, weniger wichtig", 4: "kann warten" } as const;
 const h = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

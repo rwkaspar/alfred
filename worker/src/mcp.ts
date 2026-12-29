@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { env, log, spr } from "./grundlagen.ts";
 
 export type ServerKonfig = {
@@ -12,6 +13,8 @@ export type ServerKonfig = {
   /** Nur bei url: eine Google-Anmeldung (Datei im Format authorized_user, wie sie die Einrichtung ablegt). Alfred holt daraus
    * selbst den Zugangsschlüssel, legt ihn jeder Anfrage bei und holt vor Ablauf einen neuen (z. B. für Googles Gmail-MCP). */
   anmeldung?: string;
+  /** Statt command oder url: ein Server, der in Alfred selbst läuft (siehe EINGEBAUT). */
+  eingebaut?: string;
 };
 export type Aufruf = {
   /** `eintraege` ist der Pfad zur Liste in der Antwort. "a[].b" sammelt die Listen b aus allen Elementen von a
@@ -192,11 +195,17 @@ export function mitZusatz(q: Quelle): Quelle {
 // beendet, und der Speicher lief voll.
 const offen = new Map<string, Promise<Client>>();
 
+/** Server, die Alfred mitbringt. Erst geladen, wenn sie jemand benutzt. */
+const EINGEBAUT: Record<string, () => Promise<Transport>> = { microsoft: async () => (await import("./microsoft.ts")).microsoftServer() };
+
 async function neuerClient(name: string, anders: Record<string, string> = {}): Promise<Client> {
   const s = konfig().mcpServers[name];
   if (!s) throw new Error(`MCP-Server „${name}“ steht nicht in der Konfiguration`);
   const client = new Client({ name: "alfred", version: "1" });
-  if (s.url) {
+  if (s.eingebaut) {
+    if (!EINGEBAUT[s.eingebaut]) throw new Error(`MCP-Server „${name}“: Einen eingebauten Server „${s.eingebaut}“ gibt es nicht`);
+    await client.connect(await EINGEBAUT[s.eingebaut]());
+  } else if (s.url) {
     const anmeldung = s.anmeldung ? einsetzen(s.anmeldung) : "";
     // Mit Anmeldung bekommt jede Anfrage den gerade gültigen Zugangsschlüssel, auch wenn die Verbindung länger als eine Stunde offen ist
     const mitZugang = anmeldung ? async (u: string | URL, init?: RequestInit) => {
@@ -212,7 +221,7 @@ async function neuerClient(name: string, anders: Record<string, string> = {}): P
       command: s.command, args: einsetzen(s.args ?? []),
       env: { ...getDefaultEnvironment(), ...ohneLeere({ ...einsetzen(s.env ?? {}), ...anders }) }, stderr: "ignore",
     }));
-  } else throw new Error(`MCP-Server „${name}“ braucht command oder url`);
+  } else throw new Error(`MCP-Server „${name}“ braucht command, url oder eingebaut`);
   return client;
 }
 

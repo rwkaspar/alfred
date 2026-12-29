@@ -4,6 +4,7 @@
 // eigene. Woher die Namen kommen, ohne neues Recht: der Absendername im eigenen Gmail, die Menschen unter den Korrespondenten in Paperless
 // und die Namen aus der Haushaltstabelle. Ob jemand ein Kind ist, weiß Alfred nicht. Das tippt der Mensch an. Namen sind echte Daten (oft
 // Kinder): nie ins Protokoll, nur Anzahlen.
+import { angemeldet, profil } from "./microsoft.ts";
 import { env, envSetzen, log, merkerLesen, merkerSetzen, NAME_MUSTER, nameVorschlagen, spr } from "./grundlagen.ts";
 import { googleZugangAus } from "./mcp.ts";
 import { denkenImHintergrund } from "./denker.ts";
@@ -104,7 +105,8 @@ export function vorschlagHolen(): Promise<void> {
       try { return await f(); } catch (e) { log(`Vorstellung, ${wo}:`, (e as Error).message); return sonst; }
     };
     const gmail = await versuch("Gmail", ausGmail, "");
-    const ich = sauber(env("ALFRED_NUTZER")) || gmail.split(" ")[0] || "";
+    const microsoft = !gmail && angemeldet() ? sauber((await versuch("Microsoft", profil, { adresse: "", name: "" })).name) : "";
+    const ich = sauber(env("ALFRED_NUTZER")) || (gmail || microsoft).split(" ")[0] || "";
     const paperless = await versuch("Paperless", ausPaperless, []);
     const haushalt = await versuch("Haushalt", ausHaushalt, []);
     const namen = zusammenfuehren(ich, [...haushalt.map((name) => ({ name, woher: spr`Haushaltstabelle` })), ...paperless.map((name) => ({ name, woher: "Paperless" }))]);

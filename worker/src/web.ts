@@ -11,6 +11,7 @@ import { assistentFigur, assistentName, englisch, env, envSetzen, log, mitName, 
 import { seiteInSprache } from "./seiten.ts";
 import { alfredServer } from "./alfredmcp.ts";
 import * as einrichten from "./einrichten.ts";
+import * as microsoft from "./microsoftanmeldung.ts";
 import * as fokus from "./fokus.ts";
 import * as belohnung from "./belohnung.ts";
 import * as amRechner from "./amrechner.ts";
@@ -107,12 +108,16 @@ const API: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
     // Am Rechner (amrechner.ts): Fehlt die Tabelle noch (Migration), steht die Karte als „noch nicht bereit“ da
     const rechner = await amRechner.lage().catch((e) => { log("Am Rechner, Stand:", (e as Error).message); return null; });
     return { ...(await einrichten.stand()), anzeige: { ...a, naechstes: anzeige.naechstesMal(a), extraText: anzeige.extraText(a, await anzeige.extraLesen()) }, sprache: { ...l, da: l.hoeren && l.sprechen, geraet: { ...satellit.lage(), text: satellit.lageText() } }, rechner, sicherung: { ...sicherung.lage(), updates: aktualisiert.lage() },
-      ki: await ki.lage(), app: { geraete: push.stand().geraete, adresse: env("ALFRED_APP_ADRESSE") } };
+      ki: { ...(await ki.lage()), verbrauch: await ki.verbrauchHeute().catch(() => null) }, app: { geraete: push.stand().geraete, adresse: env("ALFRED_APP_ADRESSE") } };
   },
   // Die KI (ki.ts): was auf dem Rechner liegt, das empfohlene Modell holen, eines ausprobieren und nehmen
   "POST /api/ki/pruefen": (b) => ki.pruefen(b.adresse),
   "POST /api/ki/holen": async (b) => { await ki.holen(b.adresse); return ki.lage(); },
   "POST /api/ki": (b) => ki.setzen(b),
+  // Oder ein KI-Dienst über seine Schnittstelle: welche zur Wahl stehen, was er kann, ausprobieren und nehmen
+  "GET /api/ki/dienste": async () => ki.dienste(),
+  "POST /api/ki/dienst/pruefen": (b) => ki.dienstPruefen(b),
+  "POST /api/ki/dienst": (b) => ki.dienstSetzen(b),
   "POST /api/updates": async (b) => { envSetzen({ ALFRED_UPDATES: b.an === true ? "an" : "aus" }); return { an: b.an === true }; },
   "POST /api/anzeige": (b) => anzeige.setzen(b),
   "POST /api/geraete": async (b) => einrichten.geraeteSetzen(b),
@@ -146,6 +151,13 @@ const API: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
   "POST /api/kalender/caldav/neu": () => einrichten.caldavNeuLaden(),
   "POST /api/kalender/konto/auswahl": (b) => einrichten.kontoKalenderAuswahl(b.kalender),
   "POST /api/kalender/konto/neu": () => einrichten.kontoKalenderNeu(),
+  // Outlook.com und Microsoft 365: eine Anmeldung für Mails und Kalender (microsoftanmeldung.ts)
+  "POST /api/microsoft/app": async (b) => microsoft.appSetzen(b),
+  "POST /api/microsoft/anmelden": (b) => microsoft.anmelden(b),
+  "POST /api/microsoft/adresse": (b) => microsoft.adresse(b.adresse),
+  "POST /api/microsoft/abbrechen": async () => microsoft.abbrechen(),
+  "POST /api/microsoft/kalender": (b) => microsoft.kalenderAuswahl(b.kalender),
+  "POST /api/microsoft/kalender/neu": () => microsoft.kalenderNeu(),
   "POST /api/aufgaben/client": (b) => einrichten.aufgabenClientSetzen(b),
   "POST /api/aufgaben/anmelden": (b) => einrichten.aufgabenAnmelden(b.adresse),
   "POST /api/aufgaben/auswahl": (b) => einrichten.aufgabenAuswahl(b.listen, b.eigene),

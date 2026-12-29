@@ -4,8 +4,10 @@
 # Zugänge trägst du auf der Einrichtungsseite ein: http://127.0.0.1:3098 auf diesem Rechner.
 # Dort hängt auch Alfreds eigener MCP-Server für Agenten (/mcp, mit Token).
 # Quellen sind MCP-Server aus ~/.config/alfred/alfred.json (Vorlage: alfred.beispiel.json).
-# Modelle laufen nicht hier: Wo die KI rechnet, steht in ~/.config/alfred/env (OLLAMA_DENKER, OLLAMA_VEKTOR).
-# Ausnahme: Spracherkennung und Stimme (ohr, stimme), wenn das Profil "sprache" an ist. Sie brauchen zusammen etwa 1,4 GB RAM.
+# Modelle laufen nicht hier: Wo die KI rechnet, steht in ~/.config/alfred/env (OLLAMA_DENKER, OLLAMA_VEKTOR, oder ein KI-Dienst mit
+# DENKER_ART, DENKER_ADRESSE und DENKER_SCHLUESSEL). Eintragen tust du es auf der Einrichtungsseite.
+# Ausnahmen: Spracherkennung und Stimme (ohr, stimme), wenn das Profil "sprache" an ist. Sie brauchen zusammen etwa 1,4 GB RAM.
+# Und das Suchgedächtnis (vektoren), wenn Alfred über einen KI-Dienst denkt: etwa 500 MB, solange es rechnet.
 # Starten immer über scripts/dc, damit die Zugänge aus ~/.config/alfred/env kommen.
 name: alfred
 
@@ -86,6 +88,16 @@ services:
       - "${ALFRED_TUER:-127.0.0.1}:3098:3098"
       # Brett-Tür: nur das Fokusbrett, nur mit Schlüssel. Für ein Display im Heimnetz BRETT_TUER=0.0.0.0 in ~/.config/alfred/env setzen.
       - "${BRETT_TUER:-127.0.0.1}:3099:3099"
+
+  # Das Suchgedächtnis: macht aus Texten Zahlenreihen, damit Alfred Ähnliches findet. Mit Ollama rechnet das dort. Denkt Alfred über einen
+  # KI-Dienst, rechnet es hier, denn dieser Teil muss nicht hinaus. Ohne Arbeit braucht es etwa 10 MB, sein Modell (gut 600 MB) holt es erst
+  # bei der ersten Frage. Es hat keine Tür nach außen: Nur der Worker erreicht es.
+  vektoren:
+    build: ./vektoren
+    restart: unless-stopped
+    mem_limit: 1200m
+    volumes:
+      - vektoren:/daten
 
   # Alfreds Ohr und Stimme: Spracherkennung (Whisper) und Sprachausgabe (Piper). Fertige Dienste, die mit Alfred mitkommen.
   # Beide rechnen hier im Haus und haben keine Tür nach außen: Nur der Worker erreicht sie.
@@ -183,6 +195,7 @@ services:
 volumes:
   pgdaten:
   npm:
+  vektoren:
   ohr:
   stimme:
   einkauf:

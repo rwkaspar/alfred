@@ -20,6 +20,11 @@
       "abgelehnt": "Your normal Google password doesn't work here, it has to be the app password with 16 letters."
     },
     {
+      "id": "outlook",
+      "name": "Outlook, Microsoft 365",
+      "art": "microsoft"
+    },
+    {
       "id": "icloud",
       "name": "iCloud Mail",
       "server": "imap.mail.me.com",
@@ -51,8 +56,7 @@
       "passwort": "Password",
       "schritte": [
         "Search your provider's help pages for “IMAP”. They give the name of the IMAP server, for example imap.provider.com. Some providers want you to switch IMAP on first.",
-        "Enter the IMAP server, your address and your password here.",
-        "Outlook.com, Hotmail and Microsoft 365 don't work yet: Microsoft no longer accepts passwords for this."
+        "Enter the IMAP server, your address and your password here."
       ],
       "abgelehnt": "Some providers require a separate app password for this."
     }
@@ -62,6 +66,11 @@
       "id": "google",
       "name": "Google Calendar",
       "art": "google"
+    },
+    {
+      "id": "outlook",
+      "name": "Outlook, Microsoft 365",
+      "art": "microsoft"
     },
     {
       "id": "icloud",

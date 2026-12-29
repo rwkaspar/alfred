@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdtempSync, readFileSync } from "node:fs";
 process.env.ALFRED_ENV = `${mkdtempSync("/tmp/alfred-ki-")}/env`;
-const { adresseLesen, holen, lage, pruefen, setzen, zurWahl } = await import("./ki.ts");
+const { adresseLesen, dienstAdresse, dienstFehler, dienste, dienstPruefen, dienstSetzen, holen, lage, pruefen, setzen, zurWahl } = await import("./ki.ts");
 
 test("KI: die Adresse so, wie Leute sie schreiben", () => {
   assert.equal(adresseLesen("192.168.1.20"), "http://192.168.1.20:11434");
@@ -41,4 +41,56 @@ test("KI: prüfen, ausprobieren, Vektoren holen, speichern, neu starten", async 
   assert.equal((await lage()).erreichbar, true);
   await assert.rejects(holen("127.0.0.1:1"), /antwortet niemand/);
   s.close();
+});
+
+test("KI-Dienst: die Adresse, wie Leute sie schreiben, ins Internet nur verschlüsselt", () => {
+  assert.equal(dienstAdresse(" api.beispiel.de/v1/ "), "https://api.beispiel.de/v1");
+  assert.equal(dienstAdresse("https://api.beispiel.de/v1/chat/completions"), "https://api.beispiel.de/v1");
+  assert.equal(dienstAdresse("192.168.1.20:1234"), "http://192.168.1.20:1234");
+  assert.throws(() => dienstAdresse("http://api.beispiel.de/v1"), /nur verschlüsselt/);
+  for (const falsch of ["", "nicht so", "https://ich:geheim@beispiel.de"]) assert.throws(() => dienstAdresse(falsch));
+});
+test("KI-Dienst: beide Listen nennen dieselben Dienste mit denselben Seiten", () => {
+  const lies = (n: string) => (JSON.parse(readFileSync(new URL(`../seite/${n}.json`, import.meta.url), "utf8")) as { dienste: Record<string, string>[] }).dienste;
+  const ohne = (l: Record<string, string>[]) => l.map(({ daten, ...x }) => (assert.ok(daten.length > 40), x));
+  assert.deepEqual(ohne(lies("kidienste.en")), ohne(lies("kidienste")));
+  for (const d of dienste()) for (const u of [d.adresse, d.schluessel_seite!, d.daten_seite!]) assert.match(u, /^https:\/\//);
+});
+test("KI-Dienst: nur mit dem Ja des Menschen, und erst nach der Probe", async () => {
+  await assert.rejects(dienstPruefen({ dienst: "openai", schluessel: "" }), /Trag den Schlüssel ein/);
+  await assert.rejects(dienstSetzen({ dienst: "openai", schluessel: "sk-probe", modell: "gross" }), /Setz erst den Haken/);
+  assert.match(dienstFehler(400, '{"error":{"message":"so nicht"}}'), /so nicht/); assert.match(dienstFehler(429, "insufficient_quota"), /Guthaben/);
+});
+test("KI-Dienst im eigenen Netz: nachsehen, ausprobieren, speichern, und wieder zurück zu Ollama", async () => {
+  let werkzeug = false;
+  const s = createServer(async (req, res) => {
+    let t = ""; for await (const x of req) t += x;
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/v1/models") return void res.end(JSON.stringify({ data: [{ id: "klug" }] }));
+    if (req.url === "/api/tags") return void res.end(JSON.stringify({ models: [{ name: "gemma4:26b", size: 17e9 }, { name: "bge-m3:latest", size: 1e9 }] }));
+    if (req.url === "/api/ps") return void res.end("{}");
+    if (req.url === "/api/chat") return void res.end('{"message":{"content":"Dienstag"}}\n');
+    if (req.url !== "/v1/chat/completions") { res.statusCode = 404; return void res.end("{}"); }
+    const k = JSON.parse(t) as { tools?: unknown; response_format?: unknown };
+    const message = k.tools ? (werkzeug ? { content: null, tool_calls: [{ id: "a", function: { name: "wecker_stellen", arguments: '{"uhrzeit":"07:00"}' } }] } : { content: "Gern." })
+      : { content: k.response_format ? '{"art":"Termin","tag":"Freitag"}' : "Dienstag" };
+    res.end(JSON.stringify({ choices: [{ message, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 2 } }));
+  });
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", () => r()));
+  const adresse = `127.0.0.1:${(s.address() as { port: number }).port}`;
+  try {
+    const f = await dienstPruefen({ dienst: "eigen", adresse, schluessel: "" });
+    assert.deepEqual(f, { adresse: `http://${adresse}/v1`, name: adresse, zuHause: true, modelle: ["klug"] });
+    await assert.rejects(dienstSetzen({ dienst: "eigen", adresse: f.adresse, modell: "klug" }), /keine Werkzeuge/);
+    werkzeug = true;
+    let neu = 0;
+    assert.equal((await dienstSetzen({ dienst: "eigen", adresse: f.adresse, modell: "klug" }, () => { neu++; })).modell, "klug");
+    assert.equal(neu, 1);
+    assert.match(readFileSync(process.env.ALFRED_ENV!, "utf8"), /DENKER_ART=openai/);
+    await new Promise((r) => setTimeout(r, 1100));   // die Zugänge werden höchstens jede Sekunde neu gelesen
+    const l = await lage();
+    assert.equal(l.modell, "klug"); assert.equal(l.dienst?.zuHause, true); assert.equal(l.dienst?.problem, "");
+    await new Promise<void>((fertig, nein) => { setzen({ adresse, modell: "gemma4:26b" }, fertig).catch(nein); });
+    assert.match(readFileSync(process.env.ALFRED_ENV!, "utf8"), /DENKER_ART=\n/);
+  } finally { s.close(); s.closeAllConnections(); }
 });

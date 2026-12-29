@@ -14,7 +14,8 @@ import { spiegelBereit, spiegelnBald, spiegelRaeumen } from "./spiegel.ts";
 import * as dauerauftrag from "./dauerauftrag.ts";
 import * as gedaechtnis from "./gedaechtnis.ts";
 import { sendenMoeglich } from "./abschicken.ts";
-import { gmailAn, gmailEntwuerfe, SERVER as GMAIL } from "./gmail.ts";
+import { gmailAn, gmailEntwuerfe, microsoftAn, MICROSOFT, SERVER as GMAIL } from "./gmail.ts";
+import * as microsoft from "./microsoftanmeldung.ts";
 import { haushaltAn, haushaltLauf, montag, pflichten, TABELLEN_RECHT, tabellenId, tabellenRecht, tabelleLesen, welcheWoche } from "./haushalt.ts";
 import * as vorstellung from "./vorstellung.ts";
 
@@ -57,7 +58,7 @@ const nichtErreichbar = (text: string) => /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIM
  * ist es die mit der Liste nach Ordnern (IMAP): Den Weg über Google richtet die Karte „Aufgabenliste“ ein. */
 const quelle = (name: string): Quelle => {
   const alle = konfig().quellen.filter((x) => x.name === name);
-  const q = alle.find((x) => x.server !== GMAIL) ?? alle[0];
+  const q = alle.find((x) => x.server !== GMAIL && x.server !== MICROSOFT) ?? alle[0];
   if (!q) throw new Hinweis(spr`In alfred.json fehlt die Quelle „${name}“. Die Vorlage dafür steht in alfred.beispiel.json.`);
   return q;
 };
@@ -97,7 +98,7 @@ export async function stand() {
   const bereit = (name: string) => konfig().quellen.some((x) => x.name === name && quelleBereit(x));
   const ueberGoogle = gmailAn();
   const telegramDa = telegramBereit() && !!chatId();
-  const mailDa = bereit("mail");
+  const mailDa = bereit("mail"), ueberMicrosoft = microsoftAn();
   const kandidat = telegramBereit() && !chatId() ? await merkerLesen<Kandidat>("telegram_kandidat") : null;
   const mailAnbieter = jederMailAnbieter((a) => a.id === env("MAIL_ANBIETER"));
 
@@ -106,6 +107,7 @@ export async function stand() {
   const gewaehlt = teile(env("CALDAV_KALENDER"));
   const caldavKalender = caldavDa ? (await merkerLesen<CaldavKalender[]>("caldav_kalender")) ?? [] : [];
   const caldavAnbieter = anbieter().kalender.find((a) => a.id === env("CALDAV_ANBIETER"));
+  const kalenderDa = google.length > 0 || ["kalender-caldav", "kalender-konto", "kalender-microsoft"].some(bereit);
   const rechner = (url: string) => { try { return new URL(url).host; } catch { return spr`Kalender`; } };
   return {
     name: assistentName(), landessprache: landessprache(),
@@ -115,11 +117,12 @@ export async function stand() {
     },
     mail: {
       da: mailDa, google: ueberGoogle, entwuerfe: ueberGoogle && gmailEntwuerfe(), senden: ueberGoogle && sendenMoeglich(),
-      anbieter: mailDa ? (ueberGoogle ? spr`Gmail über deine Google-Anmeldung` : mailAnbieter?.server ? mailAnbieter.name : env("MAIL_SERVER")) : "",
-      adresse: mailDa && !ueberGoogle ? maske(env("MAIL_USER")) : "", ordner: mailDa && !ueberGoogle ? env("MAIL_ORDNER") : "", eingelesen: await zahl("SELECT count(*) AS n FROM eintrag WHERE quelle = 'mail'"),
+      anbieter: mailDa ? (ueberGoogle ? spr`Gmail über deine Google-Anmeldung` : ueberMicrosoft ? "Outlook" : mailAnbieter?.server ? mailAnbieter.name : env("MAIL_SERVER")) : "",
+      microsoft: ueberMicrosoft,
+      adresse: mailDa && !ueberGoogle && !ueberMicrosoft ? maske(env("MAIL_USER")) : "", ordner: mailDa && !ueberGoogle && !ueberMicrosoft ? env("MAIL_ORDNER") : "", eingelesen: await zahl("SELECT count(*) AS n FROM eintrag WHERE quelle = 'mail'"),
     },
     kalender: {
-      da: google.length > 0 || bereit("kalender-caldav") || bereit("kalender-konto"),
+      da: kalenderDa,
       dienstkonto: dienstkonto(),
       konto: await kontoKalenderStand(google),
       google: google.map(maskeKalender),
@@ -129,6 +132,7 @@ export async function stand() {
         kalender: caldavKalender.map((k) => ({ id: k.id, name: k.name, an: gewaehlt.includes(k.id) })),
       } : null,
     },
+    microsoft: await microsoft.stand(),
     wir: await vorstellung.stand().catch((e) => { log("Vorstellung zeigen:", (e as Error).message); return null; }),
     aufgaben: await aufgabenStand(),
     haushalt: await haushaltStand(),
@@ -144,7 +148,7 @@ export async function stand() {
       .catch((e) => { log("Gedächtnis zeigen:", (e as Error).message); return { da: false, an: false, anzahl: 0, offen: 0, wissen: [] }; }),
     // Was Alfred von selbst tut (dauerauftrag.ts)
     auftraege: await dauerauftrag.liste().catch((e) => { log("Daueraufträge zeigen:", (e as Error).message); return []; }),
-    fertig: telegramDa && mailDa && (google.length > 0 || bereit("kalender-caldav") || bereit("kalender-konto")),
+    fertig: telegramDa && mailDa && kalenderDa,
     geraete: geraete(),
   };
 }
@@ -876,7 +880,8 @@ export async function trennen(was: unknown) {
     googleZugangVergessen(kontoTokenPfad());
     envSetzen({ GOOGLE_AUFGABENLISTEN: "", GOOGLE_SPIEGELLISTE: "", GOOGLE_KONTO_KALENDER: "", GOOGLE_MAIL_BEREIT: "", GOOGLE_ENTWUERFE_BEREIT: "" });
     await db.query("DELETE FROM zustand WHERE schluessel IN ('aufgaben_listen','aufgaben_anmeldung','konto_kalender')");
-  } else if (was === "paperless") envSetzen({ PAPERLESS_TOKEN: "" });
+  } else if (was === "microsoft") await microsoft.trennen();
+  else if (was === "paperless") envSetzen({ PAPERLESS_TOKEN: "" });
   else if (was === "haushalt") {
     // Was Alfred aus der Tabelle aufs Brett gelegt hat und noch offen ist, nimmt er herunter. Erledigtes bleibt erledigt
     envSetzen({ HAUSHALT_TABELLE: "", HAUSHALT_WOCHE1: "" });

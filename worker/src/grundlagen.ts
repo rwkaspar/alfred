@@ -286,7 +286,35 @@ export function abstand(a: number[], b: number[]): number {
   return x && y ? 1 - s / Math.sqrt(x * y) : 1;
 }
 
+/** Ohne Ollama rechnet sie der kleine Dienst aus dem Paket (vektoren/ in compose.yaml), mit demselben Modell. */
+const HIER = () => env("VEKTOR_HIER", "http://vektoren:8080").replace(/\/+$/, "");
+/** Wie weit der kleine Dienst ist: "weg", "unloaded" (wartet), "loading" (holt oder lädt das Modell), "loaded" oder "sleeping". */
+export async function vektorenStand(): Promise<string> {
+  try {
+    const l = (await (await fetch(`${HIER()}/v1/models`, { signal: AbortSignal.timeout(2000) })).json()) as { data?: { status?: { value?: string } }[] };
+    return l.data?.[0]?.status?.value ?? "loaded";
+  } catch { return "weg"; }
+}
+let hierBereit = false;
+/** Beim ersten Mal holt der Dienst sein Modell (gut 600 MB). Darauf wartet keine Frage: Bis es da ist, sucht Alfred ohne Vektoren, und was
+ * hereinkommt, holt er nach (vektorenNachholen). In kleinen Stücken, damit eine Frage nicht hinter einem langen Brief wartet. */
+async function vektorenHier(texte: string[]): Promise<number[][]> {
+  if (!hierBereit && (await vektorenStand()) === "loading") throw new Error("Vektoren: Das Modell wird noch geladen");
+  const aus: number[][] = [];
+  for (let i = 0; i < texte.length; i += 4) {
+    const r = await fetch(`${HIER()}/v1/embeddings`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "bge-m3", input: texte.slice(i, i + 4).map((t) => t.slice(0, 4000)) }),
+      signal: AbortSignal.timeout(hierBereit ? 120_000 : 20_000),
+    });
+    if (!r.ok) throw new Error("Vektoren: HTTP " + r.status);
+    aus.push(...((await r.json()) as { data: { embedding: number[] }[] }).data.map((d) => d.embedding));
+    hierBereit = true;
+  }
+  return aus;
+}
+
 export async function vektoren(texte: string[]): Promise<number[][]> {
+  if (!env("OLLAMA_VEKTOR").trim() && env("DENKER_ART").trim()) return vektorenHier(texte);
   const aus: number[][] = [];
   for (let i = 0; i < texte.length; i += 16) {
     const r = await fetch(`${kiAdresse("OLLAMA_VEKTOR")}/api/embed`, {

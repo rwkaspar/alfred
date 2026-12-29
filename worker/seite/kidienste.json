@@ -1,0 +1,50 @@
+{
+  "hinweis": "KI-Dienste, die die Einrichtungsseite zur Wahl stellt. Ein neuer ist ein Eintrag in dieser Datei, kein Code. art: 'openai' (die Schnittstelle, die fast alle Dienste verstehen) oder 'anthropic'. 'daten' sagt in einem Satz, was der Anbieter nach eigener Angabe mit den Daten macht (nachgesehen im Dezember 2026), 'daten_seite' ist seine eigene Seite dazu. Die englische Fassung steht in kidienste.en.json, mit denselben id.",
+  "dienste": [
+    {
+      "id": "anthropic",
+      "name": "Claude (Anthropic)",
+      "art": "anthropic",
+      "adresse": "https://api.anthropic.com",
+      "schluessel_seite": "https://platform.claude.com/settings/keys",
+      "daten_seite": "https://privacy.claude.com/en/articles/7996866-data-retention",
+      "daten": "Anthropic sitzt in den USA. Nach eigener Angabe trainiert es nicht mit dem, was über die Schnittstelle kommt, und löscht es in der Regel nach 30 Tagen."
+    },
+    {
+      "id": "openai",
+      "name": "ChatGPT (OpenAI)",
+      "art": "openai",
+      "adresse": "https://api.openai.com/v1",
+      "schluessel_seite": "https://platform.openai.com/api-keys",
+      "daten_seite": "https://developers.openai.com/api/docs/guides/your-data",
+      "daten": "OpenAI sitzt in den USA. Nach eigener Angabe trainiert es nicht mit dem, was über die Schnittstelle kommt, und bewahrt es in der Regel bis zu 30 Tage auf."
+    },
+    {
+      "id": "google",
+      "name": "Gemini (Google)",
+      "art": "openai",
+      "adresse": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "schluessel_seite": "https://aistudio.google.com/apikey",
+      "daten_seite": "https://ai.google.dev/gemini-api/terms",
+      "daten": "Google sitzt in den USA. In der kostenlosen Stufe darf Google die Daten verwenden und von Menschen lesen lassen, außer in der EU, der Schweiz und Großbritannien. In der bezahlten Stufe nach eigener Angabe nicht."
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral",
+      "art": "openai",
+      "adresse": "https://api.mistral.ai/v1",
+      "schluessel_seite": "https://console.mistral.ai/api-keys",
+      "daten_seite": "https://docs.mistral.ai/admin/monitor-comply/privacy-data-controls",
+      "daten": "Mistral sitzt in Frankreich. In der kostenlosen Stufe darf es mit den Daten trainieren, bis du das dort in den Einstellungen abschaltest. In der bezahlten Stufe nach eigener Angabe nicht."
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "art": "openai",
+      "adresse": "https://openrouter.ai/api/v1",
+      "schluessel_seite": "https://openrouter.ai/settings/keys",
+      "daten_seite": "https://openrouter.ai/docs/guides/privacy/data-collection",
+      "daten": "OpenRouter sitzt in den USA und reicht jede Anfrage an wechselnde Anbieter weiter. Manche davon speichern oder trainieren. Stell dort unter „Privacy“ ein, dass nur Anbieter ohne Speicherung drankommen."
+    }
+  ]
+}

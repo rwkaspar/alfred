@@ -288,7 +288,7 @@ function lageJetzt(uhr: string, gestellt: Wecker[], zumThema: string, halt: stri
 
 const SCHON_ERZAEHLT = fest`Das Morgengespräch hatte Kim heute schon.`;
 const NOCH_NICHT = fest`Das Morgengespräch hatte Kim heute noch nicht. Klingt sein nächster Satz wie ein Morgengruß, auch wenn das Gehör ihn verhört hat, erzählst du ihm seinen Tag mit "morgengespraech". Jeder andere Satz gilt wie immer.`;
-const STUMM = spr`Das kann ich gerade nicht beantworten, die KI zuhause antwortet nicht. Frag mich bitte gleich noch einmal.`;
+const STUMM = spr`Das kann ich gerade nicht beantworten, die KI antwortet nicht. Frag mich bitte gleich noch einmal.`;
 const zahl = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : undefined);
 const wort = (x: unknown) => (typeof x === "string" ? x.trim() : x === undefined || x === null ? undefined : String(x).trim());
 
