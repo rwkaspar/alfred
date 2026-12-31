@@ -278,7 +278,7 @@ export type Ergebnis = { text: string; notizen: string[]; benutzt: string[] };
 const ausfuehren = async (s: Selbst): Promise<Ergebnis | null> => (await import("./kern.ts")).selbstTun(s);
 
 /** Über das, was er sich auf Dauer merkt oder verspricht, entscheidet nur Kim im Gespräch. */
-const NUR_IM_GESPRAECH = ["dazulernen", "vergessen", "neue_faehigkeit", "dauerauftrag"];
+const NUR_IM_GESPRAECH = ["dazulernen", "vergessen", "neue_faehigkeit", "dauerauftrag", "recherche"];
 /** Werkzeuge, die nur etwas nachsehen und nichts ändern. */
 export const NACHSEHEN = ["wetter", "im_netz_suchen", "unterlagen_suchen", "aufgabe_nachlesen", "arbeitstag", "uhrzeit_anderswo"];
 /** Was man sieht oder hört, muss er nicht auch noch schreiben. */

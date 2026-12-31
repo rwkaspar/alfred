@@ -60,6 +60,8 @@ services:
       DENKER_HALTEN: ${DENKER_HALTEN:-10m}
       # Im Internet nachsehen und das Wetter abrufen (an/aus). Hinaus gehen nur die Suchwörter und der Ortsname
       ALFRED_INTERNET: ${ALFRED_INTERNET:-aus}
+      # Aufträge mit mehreren Schritten (an/aus), noch in der Erprobung
+      ALFRED_RECHERCHEN: ${ALFRED_RECHERCHEN:-aus}
       ALFRED_ORT: ${ALFRED_ORT:-}
       SUCHE_ADRESSE: ${SUCHE_ADRESSE:-suche:8080}
       DENKER_DENKEN: ${DENKER_DENKEN:-}
@@ -132,7 +134,7 @@ services:
   # Läuft nur mit dem Profil "internet" (COMPOSE_PROFILES=…,internet) und braucht in ~/.config/alfred/env ALFRED_INTERNET=an
   # und SUCHE_SCHLUESSEL (eine lange Zufallsfolge, z. B. aus `openssl rand -hex 32`).
   suche:
-    image: searxng/searxng:2026.12.6-410179429
+    image: searxng/searxng:2026.12.29-66aa12c6f
     profiles: ["internet"]
     restart: unless-stopped
     mem_limit: 512m

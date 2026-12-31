@@ -6,6 +6,7 @@ import { wiederkehrendAn, wiederkehrendLauf } from "./wiederkehrend.ts";
 import { anstupsen } from "./anstupsen.ts";
 import { zurZeit } from "./zurzeit.ts";
 import { auftraegeLauf } from "./dauerauftrag.ts";
+import { gleichAnfangen, vorhabenLauf } from "./vorhaben.ts";
 import { verbindenLauf } from "./verbinden.ts";
 import { TZ, ortszeit, db, env, gelaufenSeit, heute, lauf, log, merkerLesen, uhrzeit, vektoren, versuchtInMinuten, spr } from "./grundlagen.ts";
 import * as sprache from "./sprache.ts";
@@ -255,6 +256,9 @@ if (befehl) {
     .then(() => kalenderNachziehen()).catch((e) => log("Brett, Kalender:", (e as Error).message)), 60_000);
   // Daueraufträge: was zur Uhrzeit dran ist, und neue Post, auf die Kim wartet (dauerauftrag.ts)
   setInterval(() => void auftraegeLauf().catch((e) => log("Daueraufträge:", (e as Error).message)), 60_000);
+  // Recherchen: was Alfred in mehreren Schritten allein herausfindet, auch nach einem Neustart weiter (vorhaben.ts)
+  gleichAnfangen();
+  setInterval(() => void vorhabenLauf().catch((e) => log("Recherche:", (e as Error).message)), 60_000);
   // Den Anfang des Gesprächs beim Modell bereithalten, damit die erste Frage nach einer Pause nicht alles neu liest (auskunft.ts)
   // Alle zwei Minuten nachsehen, gelesen wird nur, was sich geändert hat (kern.ts)
   setInterval(() => void bereithalten(), 2 * 60_000);

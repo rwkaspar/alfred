@@ -51,10 +51,13 @@ export async function suchen(frage: string, anzahl = 5, wer: string[] = []): Pro
 /** Ab hier gehört ein anderer Eintrag nicht mehr dazu. Gemessen mit 13 erfundenen Unterlagen eines Betriebs: Zusammengehöriges lag bei 0,19
  * bis 0,39 (Preiserhöhung und Rahmenvertrag, Reklamation und Schichtprotokoll), Fremdes ab 0,42. */
 const GEHOERT_DAZU = 0.4;
+/** Darunter ist es dieselbe Sache: derselbe Vertrag, dieselbe Reise, dieselbe Karte. Gemessen an 108 erfundenen Schreiben: Zusammengehöriges lag bei
+ * 0,08 bis 0,30, darunter kam Fremdes nur vor, wenn es um dasselbe ging (zwei Angebote für dieselbe Arbeit). */
+export const DIESELBE_SACHE = 0.3;
 /** Was zu den Funden gehört, auch wenn es der Frage nicht ähnelt: „Darf der Lieferant den Preis einfach erhöhen?“ findet die Mail mit
  * der Erhöhung, die Antwort steht aber im Vertrag, und der ähnelt nur der Mail. Das Modell kann danach nicht suchen, weil es vom Vertrag nichts
  * weiß. Also legt der Code ihn dazu. Kostet keine Anfrage an die KI: Die Vektoren liegen schon da. */
-export async function verwandt(funde: number[], anzahl = 2, wer: string[] = []): Promise<Fundstelle[]> {
+export async function verwandt(funde: number[], anzahl = 2, wer: string[] = [], grenze = GEHOERT_DAZU): Promise<Fundstelle[]> {
   const rechte = [...new Set([...ALLE, ...wer])];
   // Zuerst die Linien, die Alfred selbst gezogen hat (verbinden.ts): Sie halten auch zusammen, was sich nicht ähnelt, und kennen den Grund
   const linien = await db.query(
@@ -76,7 +79,7 @@ export async function verwandt(funde: number[], anzahl = 2, wer: string[] = []):
      CROSS JOIN LATERAL (SELECT a.text, a.eintrag_id, a.sichtbar_fuer, a.embedding <=> v.embedding AS abstand FROM abschnitt a WHERE a.embedding IS NOT NULL ORDER BY a.embedding <=> v.embedding LIMIT 12) x
      JOIN eintrag e ON e.id = x.eintrag_id
      WHERE x.abstand < $3 AND x.sichtbar_fuer && $2::text[] AND e.id <> ALL($4::bigint[]) AND e.vorfilter IS DISTINCT FROM 'werbung'
-     ORDER BY e.id, x.abstand`, [funde, rechte, GEHOERT_DAZU, schon])).rows.sort((x, y) => x.abstand - y.abstand).slice(0, anzahl - mitGrund.length);
+     ORDER BY e.id, x.abstand`, [funde, rechte, grenze, schon])).rows.sort((x, y) => x.abstand - y.abstand).slice(0, anzahl - mitGrund.length);
   return [...mitGrund, ...nah].map((x, i) => ({ nr: i + 1, eintrag: x.eintrag, titel: x.titel, absender: x.absender, quelle: x.quelle, datum: x.datum, link: x.link, text: x.text, ...(x.was ? { verbindung: x.was } : {}) }));
 }
 

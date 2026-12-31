@@ -254,6 +254,34 @@ export async function gespraechRunde(nachrichten: Nachricht[], werkzeuge: Werkze
   } finally { clearTimeout(uhr); }
 }
 
+/** Kann das Modell vor der Antwort nachdenken, und wird das hier gebraucht? Gemma 4 tut es nur mit einem Zeichen ganz vorn in der Vorgabe und
+ * ohne den Schalter `think`. Andere Modelle und Dienste antworten wie bisher gleich. */
+export const kannNachdenken = (modell = MODELL): boolean => !dienst() && ohneDenken(modell, env("DENKER_DENKEN")) && /gemma-?4/i.test(modell);
+/** Das Modell denken lassen, aber nur so viele Zeichen lang. Ohne Grenze prüfte es dieselbe Zeile zwanzig Minuten lang und antwortete nie, das
+ * Ergebnis stand da nach zwei Minuten schon fest. Zurück kommen die Gedanken, die Antwort verlangt danach eine zweite Anfrage. */
+export async function nachdenken(system: string, eingabe: string, zeichen: number, sekunden: number, temperatur = 0): Promise<string> {
+  const ab = new AbortController(), uhr = setTimeout(() => ab.abort(new DOMException("Der Denker war zu langsam.", "TimeoutError")), sekunden * 1000);
+  let gedacht = "", antwort = "";
+  try {
+    const r = await chat({ model: MODELL, stream: true, keep_alive: halten(), options: { temperature: temperatur, num_ctx: await kontext(), num_predict: Math.ceil(zeichen / 2) },
+      messages: [{ role: "system", content: `<|think|>${mitName(system)}` }, { role: "user", content: mitName(eingabe) }] }, ab.signal);
+    if (!r.ok || !r.body) throw new Error(`Denker: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+    const lesen = new TextDecoder();
+    let rest = "";
+    for await (const stueck of r.body as unknown as AsyncIterable<Uint8Array>) {
+      rest += lesen.decode(stueck, { stream: true });
+      for (let ende = rest.indexOf("\n"); ende >= 0; ende = rest.indexOf("\n")) {
+        const s = rest.slice(0, ende).trim() ? JSON.parse(rest.slice(0, ende)) as Stueck & { message?: { content?: string; thinking?: string } } : null;
+        rest = rest.slice(ende + 1);
+        if (s?.error) throw new Error(`Denker: ${s.error.slice(0, 200)}`);
+        gedacht += s?.message?.thinking ?? ""; antwort += s?.message?.content ?? "";
+      }
+      if (gedacht.length >= zeichen) { ab.abort(); break; }
+    }
+  } catch (e) { if (gedacht.length < zeichen / 2) throw e; /* Unter Dauerlast schreibt es halb so schnell: dann mit dem, was da ist */ } finally { clearTimeout(uhr); }
+  return (gedacht || antwort).slice(0, zeichen).trim();
+}
+
 /** Wie `anwaermen`, für das Gespräch mit Werkzeugen: Vorgabe, Werkzeuge und Angaben schon lesen lassen. Die Angaben kommen als zweite
  * Systemnachricht hinter die Werkzeuge: Die Vorlage des Modells setzt die Werkzeuge hinter die erste. Standen die Angaben dort,
  * las das Modell bei jeder Änderung einer Aufgabe auch alle Werkzeuge neu (7.200 Wortteile, 21 Sekunden). */

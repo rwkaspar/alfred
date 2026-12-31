@@ -611,6 +611,7 @@
  "von dir": "from you",
  "von selbst an andere Menschen schreiben": "write to other people on my own",
  "vor {0} Monaten": "{0} months ago",
+ "in {0} Tagen": "in {0} days",
  "vor {0} Tagen": "{0} days ago",
  "vor {0} Wochen": "{0} weeks ago",
  "war für {0} geplant": "was planned for {0}",
@@ -799,5 +800,13 @@
  "Die Anmeldung ist abgelaufen. Beginn sie noch einmal.": "The sign-in has expired. Please start again.",
  "Microsoft nimmt diesen Code nicht mehr an. Er gilt nur einmal und nur kurz. Klick den Link oben noch einmal an und kopier die neue Adresse.": "Microsoft no longer accepts this code. It only works once and for a short time. Click the link above again and copy the new address.",
  "Microsoft hat keinen dauerhaften Zugang herausgegeben. Versuch es noch einmal und stimm allem zu.": "Microsoft didn't grant lasting access. Try again and agree to everything.",
- "In alfred.json fehlt die Quelle für Outlook. Die Vorlage dafür steht in alfred.beispiel.json.": "The Outlook source is missing in alfred.json. The template is in alfred.beispiel.json."
+ "In alfred.json fehlt die Quelle für Outlook. Die Vorlage dafür steht in alfred.beispiel.json.": "The Outlook source is missing in alfred.json. The template is in alfred.beispiel.json.",
+ "Das habe ich nicht geschafft, die Suche im Internet hat mehrmals nicht geantwortet: {0} Sag es mir einfach noch einmal.": "I didn't manage this one, the internet search didn't respond several times: {0} Just ask me again.",
+ "Das habe ich nicht geschafft, meine KI hat mehrmals nicht geantwortet: {0} Sag es mir einfach noch einmal.": "I didn't manage this one, my AI didn't respond several times: {0} Just ask me again.",
+ "Gut, daran arbeite ich nicht weiter: {0}": "All right, I'll stop working on this: {0}",
+ "Gut, das berücksichtige ich. Das Ergebnis schicke ich dir.": "All right, I'll take that into account. I'll send you the result.",
+ "Ich bin mit deinem Auftrag fertig und habe dir das Ergebnis geschrieben.": "I've finished what you asked me to look into and sent you the result.",
+ "Ich habe schon {0} Aufträge in Arbeit. Sag mir, welchen ich lassen soll, oder warte kurz, bis einer fertig ist.": "I'm already working on {0} requests. Tell me which one to drop, or wait a moment until one is done.",
+ "Mache ich. Ich sehe mir das in Ruhe an und schicke dir das Ergebnis, das dauert etwa zwanzig Minuten.": "Will do. I'll look into it properly and send you the result, it takes about twenty minutes.",
+ "Zu deinem Auftrag „{0}“ brauche ich noch etwas von dir: {1}": "For your request “{0}” I still need something from you: {1}"
 }

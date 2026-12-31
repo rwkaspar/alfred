@@ -22,7 +22,7 @@ import { einkaufBereit, einkaufWunsch } from "./einkauf.ts";
 import { haushaltFuerGespraech } from "./haushalt.ts";
 import { gerade as wasLosWar } from "./geschehen.ts";
 import { lage as haltLage, ruheWunsch, type RuheWunsch } from "./anhalten.ts";
-import { abhakWunsch, kalenderBlock, kandidaten, kandidatenBlock, schonDa, tagAus } from "./abhaken.ts";
+import { abhakWunsch, kalenderBlock, kandidaten, kandidatenBlock, schonDa, tagAus, wochenBlock } from "./abhaken.ts";
 import { ganzeSaetze } from "./sprechweise.ts";
 import {
   auskunft, bereithalten as altBereithalten, vorwaermen as altVorwaermen, behauptetTat, dingZeile, festtage, gestelltBlock, lageLesen, lautWunsch, liestMit, morgenErzaehlen, mitZusammenhang, originalStelle,
@@ -32,11 +32,13 @@ import {
 import { morgenEingabe, morgenLage } from "./morgen.ts";
 import { bauwunsch } from "./selbstbau.ts";
 import { musikAus, musikTun, senderHinweis } from "./musik.ts";
+import { annehmen as rechercheAnnehmen, ergaenzen as rechercheErgaenzen, laufende as laufendeRecherchen, recherchenErlaubt, stoppen as rechercheStoppen, vorhabenBlock } from "./vorhaben.ts";
 import { lage as schirmLage, schirmWunsch } from "./anzeige.ts";
 
 export const kernAn = () => env("GESPRAECH_KERN", "neu").trim().toLowerCase() === "neu";
 
 const NETZ = imNetzErlaubt();
+const RECHERCHE = recherchenErlaubt();
 const EINKAUF = einkaufBereit();
 const h = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -110,6 +112,16 @@ Allgemein: wenn die Antwort für alle Menschen dieselbe ist oder wenn Kim nur pl
 async function stehtInUnterlagen(satz: string, davor: string): Promise<boolean> {
   const r = await gespraechRunde([{ role: "system", content: EIGEN_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor}\n\n` : ""}KIMS SATZ: ${satz}` }], [], 8, 6);
   return /^\W*unterlagen/i.test(r.text);
+}
+
+// Reicht einmal nachsehen? „Geh mal alle meine Abos durch“ beantwortete das Modell gern mit einer einzigen Suche, und dabei fehlt immer etwas.
+// In der Beschreibung der Werkzeuge übersah es das, einzeln gefragt weiß es das. Gefragt wird, während die Suche schon läuft
+const GROSS_FRAGE = fest`Du ordnest für Alfred, Kims Assistenten, eine Bitte ein. Was braucht er, um sie gut zu erfüllen? Antworte mit genau einem Wort:
+Einzeln: Kim will eine bestimmte Auskunft, die an einer Stelle steht: einen Betrag, ein Datum, eine Erklärung, eine Nachricht.
+Mehrere: Alfred muss vieles zusammentragen, zusammenrechnen oder gegenüberstellen, etwa mehrere Rechnungen, Verträge, Anbieter oder Möglichkeiten, oder alles, was zu einem Vorhaben gehört.`;
+async function brauchtMehrere(satz: string, davor: string): Promise<boolean> {
+  const r = await gespraechRunde([{ role: "system", content: GROSS_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor}\n\n` : ""}KIMS SATZ: ${satz}` }], [], 8, 6, () => {}, 0);
+  return /^\W*mehrere/i.test(r.text);
 }
 
 // Manchmal kündigt das Modell etwas an und ruft das Werkzeug dafür nicht auf („Die Musik ist aus“, und sie lief weiter: 2 von 20 Mal).
@@ -220,6 +232,12 @@ export function werkzeuge(): Werkzeug[] {
       tun: auswahl(["anlegen", "beenden"], "anlegen: neu oder geändert. beenden: das sollst du künftig nicht mehr tun"),
       womit: text("die Namen deiner Werkzeuge, die du dann brauchst, mit Komma. Leer, wenn du nur Bescheid gibst"),
     }, ["auftrag", "nummer", "tun", "womit"]),
+    // Was mehrere Schritte braucht, macht Alfred danach allein (vorhaben.ts)
+    ...(RECHERCHE ? [fn("recherche", "Etwas Größeres für Kim übernehmen, für das man an mehreren Stellen nachsehen muss: etwas gründlich herausfinden, Möglichkeiten, Anbieter oder Angebote vergleichen, aus vielen Unterlagen etwas zusammenstellen. Du arbeitest danach einige Minuten allein und schickst ihm das Ergebnis. Auch um zu einer aus DEINE RECHERCHEN etwas zu ergänzen, deine Frage dazu zu beantworten oder sie zu stoppen. Auch wenn Kim alles von einer Sorte aus seinen Unterlagen haben will (jede Rechnung eines Jahres, sämtliche Verträge): Eine einzelne Suche findet nie alles. Geht es um eine einzige Angabe, nimmst du \"im_netz_suchen\" oder \"unterlagen_suchen\". Will Kim es selbst tun und nur daran denken, nimmst du \"notieren\".", {
+      auftrag: text("bei uebernehmen: was du herausfinden oder zusammenstellen sollst, als ganzer Satz mit allem, was Kim dazu gesagt hat, verständlich ohne das Gespräch. Bei ergaenzen: was Kim dazu sagt. Sonst leer"),
+      nummer: { type: "integer", description: "die Nummer aus DEINE RECHERCHEN, um die es geht, bei uebernehmen 0" },
+      tun: auswahl(["uebernehmen", "ergaenzen", "nachsehen", "stoppen"], "uebernehmen: ein neuer Auftrag. ergaenzen: Kim gibt dir zu einem, der läuft oder auf ihn wartet, noch eine Angabe. nachsehen: Kim fragt nach einem, wie weit du bist oder was dabei herauskam. stoppen: Kim braucht ihn nicht mehr"),
+    }, ["auftrag", "nummer", "tun"])] : []),
     fn("unterlagen_suchen", "In Kims Dokumenten (Paperless), Mails und Notizen nachsehen: Rechnungen, Verträge, Briefe, Beträge, Fristen, wann etwas war, wer was geschrieben hat.",
       { suchwoerter: text("wenige Wörter, worum es geht") }, ["suchwoerter"]),
     fn("aufgabe_nachlesen", "Das Original zu einer Aufgabe lesen (die Mail, den Brief, die Notiz), wenn Kim wissen will, worum es genau geht oder was zu tun ist.",
@@ -260,7 +278,7 @@ async function angabenLesen(tag: string, thema: string) {
   const { termine, demnaechst } = termineGeteilt(kal, tag);
   const teile = [`Heute ist ${new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: TZ }).format(new Date(`${tag}T12:00:00Z`))} (${tag}).`,
     kalenderBlock(tag), "FESTE TAGE (schon ausgerechnet):\n" + festtage(tag).join("\n"),
-    kandidatenBlock(liste, tag).replace("AUFGABEN, DIE ALFRED ÄNDERN KANN:", `AUFGABEN (offen sind insgesamt ${offen}; die vorn auf dem Brett sind der Plan für heute):`)];
+    kandidatenBlock(liste, tag).replace("AUFGABEN, DIE ALFRED ÄNDERN KANN:", `AUFGABEN (offen sind insgesamt ${offen}; die vorn auf dem Brett sind der Plan für heute):`), wochenBlock(liste, tag)].filter(Boolean);
   if (termine?.length) teile.push("TERMINE HEUTE:\n" + termine.slice(0, 8).join("\n"));
   else if (termine) teile.push("TERMINE HEUTE: keine.");
   if (demnaechst?.length) teile.push("TERMINE DEMNÄCHST:\n" + demnaechst.slice(0, 40).join("\n"));
@@ -310,8 +328,8 @@ export async function kernVorwaermen(): Promise<void> {
  * ist. Steht in einer eigenen Nachricht vor dem Gespräch: Zwischen dem Gespräch und dem neuen Satz verlor das Modell den Bezug
  * und notierte „Schreib mir das für Montag auf“ wörtlich. Hinten in der Vorgabe las es bei jeder Frage alles neu (17 statt 0,6 Sekunden),
  * weil die Werkzeuge im Prompt hinter der Vorgabe stehen. */
-function lageJetzt(uhr: string, gestellt: Wecker[], zumThema: string, halt: string, schirm: string, morgen: string, musik = ""): string {
-  return [`Es ist jetzt ${uhr}.`, musik ? `Am Sprachgerät läuft gerade Musik: ${musik}.` : "", gestellt.length ? gestelltBlock(gestellt).trim() : "", zumThema, halt, schirm, morgen].filter(Boolean).join("\n\n");
+function lageJetzt(uhr: string, gestellt: Wecker[], zumThema: string, halt: string, schirm: string, morgen: string, musik = "", recherchen = ""): string {
+  return [`Es ist jetzt ${uhr}.`, musik ? `Am Sprachgerät läuft gerade Musik: ${musik}.` : "", gestellt.length ? gestelltBlock(gestellt).trim() : "", zumThema, recherchen, halt, schirm, morgen].filter(Boolean).join("\n\n");
 }
 
 const SCHON_ERZAEHLT = fest`Das Morgengespräch hatte Kim heute schon.`;
@@ -370,8 +388,9 @@ export async function kern(satz: string, davor?: Wechsel | null, satzFertig?: (s
   const tag = heute(), f = satz.slice(0, 500), start = Date.now();
   if (!selbst) gespraechLaeuft();
   const thema = davor ? `${[...(davor.frueher ?? []), davor].map((w) => w.frage.slice(0, 200)).join(" ")} ${f}` : f;
-  const [{ angaben, liste, lehren, auftraege }, gestellt, halt, l, schirm] = await Promise.all([angabenLesen(tag, thema), offeneWecker().catch(() => [] as Wecker[]),
-    haltLage().catch(() => ({ an: false, text: "" })), lageLesen(thema, [], tag), schirmLage().then((s) => s.extraText).catch(() => "")]);
+  const [{ angaben, liste, lehren, auftraege }, gestellt, halt, l, schirm, recherchen] = await Promise.all([angabenLesen(tag, thema), offeneWecker().catch(() => [] as Wecker[]),
+    haltLage().catch(() => ({ an: false, text: "" })), lageLesen(thema, [], tag), schirmLage().then((s) => s.extraText).catch(() => ""),
+    laufendeRecherchen().catch((e) => { log("Recherchen lesen:", (e as Error).message); return []; })]);
   // Aufgaben zum Thema, auch erledigte und verschobene, mit dem Grund, warum sie (nicht) im Plan stehen: Das sieht das Modell sonst nicht
   const zumThema = l.dinge.length && !l.allgemein ? "AUFGABEN ZUM THEMA (mit dem Grund, warum sie heute im Plan stehen oder nicht):\n" + l.dinge.map(({ d, platz }) => dingZeile(d, platz, l.offen, tag)).join("\n") : "";
   // Ob das Morgengespräch heute schon war. Am Gerät verhört das Gehör den kurzen Gruß manchmal: Bis 14 Uhr
@@ -381,7 +400,7 @@ export async function kern(satz: string, davor?: Wechsel | null, satzFertig?: (s
   const erzaehlt = (await merkerLesen<string>("morgen_erzaehlt").catch(() => null)) === tag;
   const morgen = erzaehlt ? SCHON_ERZAEHLT : vomGeraet && stundeJetzt() < 14 ? NOCH_NICHT : "";
   const nachrichten: Nachricht[] = [...anfang(angaben),
-    { role: "system", content: `JETZT\n\n${lageJetzt(uhrzeit(), gestellt, zumThema, halt.an ? halt.text : "", schirm, morgen, satellitLage().musik)}` }];
+    { role: "system", content: `JETZT\n\n${lageJetzt(uhrzeit(), gestellt, zumThema, halt.an ? halt.text : "", schirm, morgen, satellitLage().musik, vorhabenBlock(recherchen))}` }];
   // Mitten im Gespräch liegt dabei, nach welchem Sender Kims Satz klingt (musik.ts). Ob es um Musik geht, weiß das Modell
   const klingt = vomGeraet && NETZ && davor ? await senderHinweis(f).catch(() => "") : "";
   for (const w of davor ? [...(davor.frueher ?? []), davor] : []) nachrichten.push(...alsVerlauf(w, kanal));
@@ -399,8 +418,14 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
   // Antwortet das Modell, ohne irgendwo nachgesehen zu haben, läuft nebenher die Frage, ob es hätte nachsehen müssen (EIGEN_FRAGE). Bis das klar
   // ist, wird nichts gesprochen: Der erste Satz ist meist ohnehin noch nicht fertig
   let eigen: Promise<boolean> | null = null, eigenKlar = false, nachgesehen = !!selbst, benutzt = !!selbst, nurWissen: boolean | null = selbst ? false : null;
-  const eigeneSache = () => (eigen ??= stehtInUnterlagen(f, gespraechDavor)
+  // Woran er schon arbeitet, müssen die beiden Nebenfragen wissen: Sonst fing er auf „Wie weit bist du?“ dieselbe Recherche noch einmal an
+  const davorUndArbeit = [gespraechDavor, vorhabenBlock(recherchen).slice(0, 1200)].filter(Boolean).join("\n\n");
+  const eigeneSache = () => (eigen ??= stehtInUnterlagen(f, davorUndArbeit)
     .catch((e) => { log("Unterlagen nötig?", (e as Error).message); return false; }).then((ja) => { eigenKlar = !ja; return ja; }));
+  // Vor der ersten Suche: Ist das eine Recherche? Höchstens einmal je Satz, und nie, wenn Alfred von selbst handelt
+  let gross: Promise<boolean> | null = selbst ? Promise.resolve(false) : null;
+  const ZU_GROSS = fest`NICHT GESUCHT: Dafür reicht einmal nachsehen nicht, es muss vieles zusammengetragen werden. Ruf "recherche" auf (tun: uebernehmen), mit allem, was Kim dazu gesagt hat.`;
+  const zuGross = async (): Promise<boolean> => { if (gross || !RECHERCHE) return false; gross = brauchtMehrere(f, davorUndArbeit).catch((e) => { log("Recherche nötig?", (e as Error).message); return false; }); return gross; };
   const beiText = (t: string) => {
     if (!benutzt && !nachgesehen && t.trim()) { void eigeneSache(); if (!eigenKlar) return; }
     if (!satzFertig || still) return;
@@ -651,7 +676,8 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         if (!gesprochen) sag(MOMENT);
         gesucht = true;
         const was = String(wort(x.suchwoerter) ?? f);
-        const [eigene, breit] = await Promise.all([suchen(was, 3).catch(() => [] as Fundstelle[]), suchen(f, 2).catch(() => [] as Fundstelle[])]);
+        const [eigene, breit, viel] = await Promise.all([suchen(was, 3).catch(() => [] as Fundstelle[]), suchen(f, 2).catch(() => [] as Fundstelle[]), zuGross()]);
+        if (viel) { log("Kern: eine Suche reicht nicht, Recherche"); return ZU_GROSS; }
         const gefunden = zusammen(eigene, breit, 3);
         const ganz = gefunden.length ? (await db.query("SELECT text FROM abschnitt WHERE eintrag_id = $1 ORDER BY id", [gefunden[0].eintrag]).catch(() => ({ rows: [] }))).rows.map((z) => z.text as string) : [];
         stellen = mitZusammenhang(gefunden, ganz);
@@ -672,6 +698,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         if (!NETZ) return "Ins Internet darf ich nicht.";
         // Erst zu Hause nachsehen. Danach darf das Modell immer noch ins Netz
         if (!gesucht && !nachgesehen && await eigeneSache()) { nachgesehen = true; log("Kern: erst in den Unterlagen nachsehen"); return fest`NICHT GESUCHT. Das hängt von Kims eigenen Unterlagen ab. Ruf zuerst unterlagen_suchen auf.`; }
+        if (await zuGross()) { log("Kern: eine Suche reicht nicht, Recherche"); return ZU_GROSS; }
         if (!gesprochen) sag(NETZ_MOMENT);
         try {
           const los = Date.now();
@@ -692,6 +719,21 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         } catch (e) { log("Wetter:", (e as Error).message); return spr`Den Wetterdienst erreiche ich gerade nicht.`; }
       }
       case "musik_aus": getan = true; return fertig(musikAus());
+      case "recherche": {
+        const auftrag = String(wort(x.auftrag) ?? "") || f, tun = String(wort(x.tun) ?? "");
+        if (tun === "nachsehen") {
+          nachgesehen = true;
+          return vorhabenBlock(recherchen.filter((v) => v.id === Number(x.nummer))) || vorhabenBlock(recherchen) || "Du hast gerade keine Recherche, und in den letzten Tagen war auch keine.";
+        }
+        if (tun !== "uebernehmen") {
+          const r = await (tun === "stoppen" ? rechercheStoppen(x.nummer) : rechercheErgaenzen(x.nummer, auftrag));
+          if (!r) return "Diese Nummer gibt es in DEINE RECHERCHEN nicht, oder sie ist schon fertig. Ist es ein neuer Auftrag, ruf recherche mit tun uebernehmen auf.";
+          getan = true;
+          return fertig(r);
+        }
+        getan = true;
+        return fertig(await rechercheAnnehmen(auftrag, gespraechDavor, vomGeraet ? "geraet" : kanal));
+      }
       case "musik": {
         if (!NETZ) return spr`Ins Internet darf ich nicht, also auch kein Radio.`;
         getan = true;

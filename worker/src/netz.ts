@@ -23,6 +23,9 @@ export function ohneEigenenNamen(suche: string, adresse = env("MAIL_USER", "")):
   return suche.split(/\s+/).filter((w) => { const k = w.toLowerCase().replace(/[^a-zäöüß]/g, ""); return !(k.length >= 4 && lokal.includes(k)); }).join(" ").trim();
 }
 
+/** Die Suchmaschinen antworten nicht (gesperrt wegen zu vieler Anfragen, zu langsam). */
+export class SucheStumm extends Error { constructor(wer: string) { super(`Suche antwortet nicht: ${wer.slice(0, 200)}`); } }
+
 /** Die Suchwörter an Alfreds Suchmaschine. Die besten Treffer, höchstens zwei von derselben Seite. Von den ersten beiden holt
  * Alfred die Seite selbst und nimmt die Stelle, die am besten zur Frage passt: Die kurzen Auszüge der Suchmaschinen sagen bei
  * Nachrichten oft nur "Aktuelle Nachrichten aus Deutschland". */
@@ -33,7 +36,9 @@ export async function imNetzSuchen(roh: string, anzahl = 5, seiten = 2): Promise
   const r = await fetch(`http://${SUCHE()}/search?format=json&language=${gebiet()}&safesearch=1&q=${encodeURIComponent(suche.slice(0, 200))}`,
     { signal: AbortSignal.timeout(6000) });
   if (!r.ok) throw new Error(`Suche: HTTP ${r.status}`);
-  const j = await r.json() as { results?: { title?: string; url?: string; content?: string; publishedDate?: string | null }[]; answers?: unknown[] };
+  const j = await r.json() as { results?: { title?: string; url?: string; content?: string; publishedDate?: string | null }[]; unresponsive_engines?: string[][] };
+  // Kein Treffer, weil die Suchmaschinen gerade nicht antworten, ist etwas anderes als „dazu gibt es nichts“
+  if (!j.results?.length && j.unresponsive_engines?.length) throw new SucheStumm(j.unresponsive_engines.map((e) => e.join(" ")).join(", "));
   const proSeite = new Map<string, number>(), aus: Treffer[] = [];
   for (const x of j.results ?? []) {
     if (aus.length >= anzahl || !x.url) continue;
@@ -93,6 +98,28 @@ async function seiteHolen(url: string, ms: number): Promise<string> {
   throw new Error("zu viele Umleitungen");
 }
 
+/** Eine Seite aus den Treffern zum gründlichen Lesen (vorhaben.ts): ganz, wenn sie in die Grenze passt, sonst die Absätze, die am besten passen. */
+export const seiteLesen = async (url: string, suche: string, grenze: number): Promise<string> => passendeAbsaetze(seitenText(await seiteHolen(url, 8000)), suche, grenze);
+
+/** Die Absätze, die am besten zur Suche passen, in ihrer Reihenfolge, „…“ steht für Ausgelassenes. Ein Wort zählt umso mehr, je seltener es auf
+ * der Seite ist: Auf der Seite zum Reisepass steht „Reisepass“ überall, „Gebühren“ nur dort, wo die Gebühren stehen. Am Stück gelesen
+ * (passendeStelle) kam er bis dorthin oft nicht. */
+export function passendeAbsaetze(text: string, suche: string, grenze: number): string {
+  if (text.length <= grenze) return text;
+  const absaetze: string[] = [];
+  for (const z of text.split("\n")) { const l = absaetze.length - 1; if (l >= 0 && absaetze[l].length + z.length < 500) absaetze[l] += "\n" + z; else absaetze.push(z.slice(0, 1500)); }
+  const klein = absaetze.map((a) => a.toLowerCase()), worte = [...new Set(suche.toLowerCase().match(/[a-zäöüß0-9]{4,}/g) ?? [])];
+  const wert = klein.map(() => 0);
+  for (const w of worte) { const wo = klein.flatMap((a, i) => (a.includes(w) ? [i] : [])); for (const i of wo) wert[i] += 1 / wo.length; }
+  const nimm = new Set<number>();
+  let n = 0;
+  // Zu jedem guten Absatz auch der nächste: Unter der Überschrift steht erst, worum es geht
+  for (const i of wert.map((_, i) => i).sort((a, b) => wert[b] - wert[a] || a - b)) for (const k of [i, i + 1]) {
+    if (k < absaetze.length && !nimm.has(k) && n + absaetze[k].length + 3 <= grenze) { nimm.add(k); n += absaetze[k].length + 3; }
+  }
+  return [...nimm].sort((a, b) => a - b).map((i, nr, alle) => (nr && alle[nr - 1] !== i - 1 ? "…\n" : "") + absaetze[i]).join("\n");
+}
+
 const BENANNT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", auml: "ä", ouml: "ö", uuml: "ü", Auml: "Ä",
   Ouml: "Ö", Uuml: "Ü", szlig: "ß", euro: "€", ndash: "–", mdash: "—", hellip: "…", bdquo: "„", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’",
   laquo: "«", raquo: "»", deg: "°", eacute: "é", egrave: "è", agrave: "à", copy: "©", shy: "" };
@@ -108,11 +135,14 @@ export function seitenText(html: string): string {
   const haupt = t.match(/<main\b[\s\S]*<\/main\s*>/i)?.[0];
   if (haupt && haupt.length > 800) t = haupt;
   t = t.replace(/<(nav|header|footer|aside|form|button|select|dialog)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    // Eine Tabellenzeile bleibt eine Zeile, sonst steht der Betrag ohne das da, wofür er gilt. Große Zellen sind Seitenaufbau, keine Tabelle
+    .replace(/<(td|th)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, (_, _art: string, zelle: string) => (zelle.length < 400 ? ` ${zelle.replace(/<[^>]+>/g, " ")} | ` : `\n${zelle}\n`))
     .replace(/<\/?(br|p|div|li|ul|ol|h[1-6]|tr|td|th|section|article|blockquote|dd|dt|time|figcaption)\b[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ");
   const gesehen = new Set<string>();
-  return zeichen(t).split("\n").map((z) => z.replace(/\s+/g, " ").trim())
-    .filter((z) => z.length >= 20 && !gesehen.has(z) && gesehen.add(z)).join("\n");
+  return zeichen(t).split("\n").map((z) => z.replace(/\s+/g, " ").replace(/^[\s|]+|[\s|]+$/g, "").trim())
+    // Kurzes sind meist Menüpunkte. Mit einer Zahl darin aber oft das, was man sucht („37,50 Euro“)
+    .filter((z) => (z.length >= 20 || (z.length >= 4 && /\d/.test(z))) && !gesehen.has(z) && gesehen.add(z)).join("\n");
 }
 
 /** Aus dem Text einer Seite die Stelle, die am besten zur Suche passt: ab der Zeile mit den meisten Suchwörtern, so viele Zeilen,

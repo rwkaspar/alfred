@@ -10,6 +10,8 @@ substitutions:
   respeaker_lite_ref: 2026.12.4
   # Vorrang des ersten WLANs (scripts/geraet schreibt ihn in wlan.yaml), das zweite hat 0
   wlan_vorrang: "10"
+  # Das Weckwort-Modell. Ein anderes nennt GERAET_WECKWORT in Alfreds Einstellungen (scripts/geraet)
+  weckwort_modell: https://raw.githubusercontent.com/TaterTotterson/Tater-Wake-Words/b5e4093fb5373b4538472d58cdcfcc67ba801519/microWakeWordsV8/hey_alfred.esphome.json
 
 packages:
   respeaker-satellite: github://formatBCE/Respeaker-ESPHome-integration/config/common/respeaker-satellite-base.yaml@${respeaker_lite_ref}
@@ -34,7 +36,7 @@ ota:
 # Das Weckwort „Hey Alfred“. Die Brücke stellt es bei jedem Anmelden ein (SATELLIT_WECKWORT=hey_alfred).
 micro_wake_word:
   models:
-    - model: https://raw.githubusercontent.com/TaterTotterson/Tater-Wake-Words/b5e4093fb5373b4538472d58cdcfcc67ba801519/microWakeWordsV8/hey_alfred.esphome.json
+    - model: ${weckwort_modell}
       id: hey_alfred
 
 # Wie gut das Gerät das WLAN empfängt (bei schwachem Funk stocken Antworten mitten im Wort). Die Brücke schreibt es zu jeder

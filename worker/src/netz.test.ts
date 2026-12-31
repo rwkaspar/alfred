@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { netzBlock, passendeStelle, privat, seitenText, wetterBlock, wetterWort, ohneEigenenNamen } from "./netz.ts";
+import { netzBlock, passendeAbsaetze, passendeStelle, privat, seitenText, wetterBlock, wetterWort, ohneEigenenNamen } from "./netz.ts";
 
 test("Seiten im eigenen Netz holt Alfred nie", () => {
   for (const a of ["127.0.0.1", "10.1.2.3", "192.168.1.20", "172.16.0.5", "172.31.255.1", "169.254.1.1", "100.64.0.1", "100.127.1.1", "::1", "fd12::1", "fe80::1", "::ffff:192.168.1.1", "0.0.0.0"]) {
@@ -63,4 +63,18 @@ test("Der eigene Name geht nie mit einer Suche hinaus", () => {
   assert.equal(ohneEigenenNamen("Louvre Öffnungszeiten", "erikabeispiel@example.org"), "Louvre Öffnungszeiten");
   assert.equal(ohneEigenenNamen("Louvre Öffnungszeiten", ""), "Louvre Öffnungszeiten");
   assert.equal(ohneEigenenNamen("Erika", "erikabeispiel@example.org"), "");
+});
+
+test("Tabellen: Betrag und wofür er gilt bleiben in einer Zeile, kurze Zeilen mit Zahl bleiben", () => {
+  const t = seitenText("<main><table><tr><th>Reisepass</th><th>Gebühr</th></tr><tr><td><p>unter 24 Jahren</p></td><td>37,50&nbsp;€</td></tr><tr><td>ab 24</td><td>70 €</td></tr></table><p>Menü</p><p>32,00 Euro</p></main>");
+  assert.deepEqual(t.split("\n"), ["unter 24 Jahren | 37,50 €", "ab 24 | 70 €", "32,00 Euro"]);
+});
+
+test("Lange Seite: die passenden Absätze statt eines Stücks, das vor den Gebühren endet", () => {
+  const fuell = (n: number) => Array.from({ length: n }, (_, i) => `Der Reisepass wird im Bürgerbüro beantragt, Absatz ${i} mit allerlei Hinweisen zum Ablauf und zum Termin.`).join("\n");
+  const seite = `${fuell(60)}\nGebühren\nWelche Gebühren fallen an?\nPersonen unter 24 Jahren: 37,50 Euro\n${fuell(40).replace(/Absatz/g, "Teil")}`;
+  const aus = passendeAbsaetze(seite, "Gebühren Reisepass Kinder", 2000);
+  assert.ok(aus.length <= 2000 && aus.includes("37,50 Euro"), aus.slice(0, 300));
+  assert.ok(aus.includes("…\n"));
+  assert.equal(passendeAbsaetze("kurz", "Gebühren", 2000), "kurz");
 });

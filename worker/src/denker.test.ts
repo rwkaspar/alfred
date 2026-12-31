@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { anwaermen, belegt, denkenImHintergrund, denkenStrom, gespraechLaeuft, schleife, verirrterAufruf } from "./denker.ts";
+import { anwaermen, belegt, denkenImHintergrund, denkenStrom, gespraechLaeuft, kannNachdenken, nachdenken, schleife, verirrterAufruf } from "./denker.ts";
 import { kiAdresse } from "./grundlagen.ts";
 
 /** Ein Ollama zum Nachstellen: steht `schlange` ms an, dann kommt die Antwort in Stücken, je `takt` ms. */
@@ -141,4 +141,32 @@ test("Auch wie in einer Programmiersprache oder mit Doppelpunkt am Zeilenanfang"
   // Mitten im Satz und großgeschrieben ist es kein Aufruf
   assert.equal(verirrterAufruf("Dein Wecker: Er klingelt um sieben. Ich kann das notieren: gern.", werkzeuge), null);
   assert.equal(verirrterAufruf("Der Wecker (im Flur) klingelt.", werkzeuge), null);
+});
+
+test("Nachdenken hört an der Grenze auf und bricht die Anfrage ab, das Zeichen dafür steht ganz vorn", async () => {
+  let gefragt = "", offen = true;
+  const server = createServer((req, res) => {
+    if (req.url === "/api/ps") { res.end("{}"); return; }
+    req.on("data", (d) => { gefragt += d; });
+    res.on("close", () => { offen = false; });
+    const weiter = () => { if (!res.destroyed) { res.write(JSON.stringify({ message: { thinking: "Moment, ich prüfe das. " } }) + "\n"); setTimeout(weiter, 1); } };
+    req.on("end", weiter);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  process.env.OLLAMA_DENKER = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const g = await nachdenken("Du rechnest.", "Was ergibt das?", 200, 5);
+    assert.ok(g.length > 150 && g.length <= 200, String(g.length));
+    const k = JSON.parse(gefragt);
+    assert.ok(k.messages[0].content.startsWith("<|think|>") && !("think" in k), "mit dem Schalter lehnt Ollama die Anfrage ab");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(offen, false);
+  } finally { server.close(); server.closeAllConnections(); }
+});
+
+test("Nachdenken nur bei Modellen, von denen man weiß, wie es geht", () => {
+  assert.equal(kannNachdenken("hf.co/jemand/gemma-4-26B-A4B-it-GGUF:Q5_K_M"), true);
+  assert.equal(kannNachdenken("gemma4:26b"), true);
+  assert.equal(kannNachdenken("qwen3:30b"), false);
+  assert.equal(kannNachdenken("mistral-small:24b"), false);
 });

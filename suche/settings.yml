@@ -9,6 +9,12 @@ use_default_settings:
       - torch
       - wikidata
 
+# Eine mehr, damit die Suche nicht steht, wenn andere sperren („too many requests“). Von Haus aus ist sie aus.
+# Bing bleibt aus: Es antwortet Programmen mit Treffern zu ganz anderen Fragen, und das sieht aus wie ein Ergebnis
+engines:
+  - name: yahoo
+    disabled: false
+
 general:
   instance_name: "Alfred-Suche"
   enable_metrics: false

@@ -58,6 +58,15 @@ export function auswahl(vorn: number[], alle: Zeile[], erledigt: (Zeile & { um?:
 }
 
 /** Die Liste für das Modell, flach und nummeriert. */
+/** Was wann fällig ist, nach Wochen sortiert. In der Liste stand es bei jeder Aufgabe, auf „Hab ich diese Woche noch was mit Frist?“ nahm das
+ * Modell trotzdem die erste, obwohl sie erst nächste Woche fällig war (0 von 6, mit dieser Übersicht richtig). */
+export function wochenBlock(liste: Kandidat[], tag: string): string {
+  const bisSonntag = (7 - new Date(`${tag}T12:00:00Z`).getUTCDay()) % 7;
+  const mit = liste.filter((x) => x.wo !== "erledigt").map((x) => ({ x, am: x.faellig ?? (x.wo === "verschoben" ? x.bis : null) })).flatMap(({ x, am }) => (am ? [{ x, n: tageZwischen(tag, am), wann: x.faellig ? faelligText(x.faellig, tag, x) : `verschoben auf ${datumKurz(am)}` }] : [])).sort((a, b) => a.n - b.n);
+  const zeile = (name: string, von: number, bis: number) => `${name}: ${mit.filter((m) => m.n >= von && m.n <= bis).map((m) => `${m.x.titel} (${m.wann})`).join("; ") || "nichts"}`;
+  return mit.length ? `WAS DAVON WANN DRAN IST (schon sortiert):\n${[zeile("überfällig oder heute", -1e6, 0), ...(bisSonntag ? [zeile("diese Woche noch", 1, bisSonntag)] : []), zeile("nächste Woche", bisSonntag + 1, bisSonntag + 7), zeile("später", bisSonntag + 8, 1e6)].join("\n")}` : "";
+}
+
 export function kandidatenBlock(liste: Kandidat[], tag: string): string {
   let platz = 0;
   // Welche Namen ineinander stecken, legt der Code hin: Stehen „Fenster putzen“ und „Fenster putzen (oben)“ in der Liste, verschiebt das

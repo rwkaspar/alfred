@@ -9,7 +9,8 @@
 #   geraet/respeaker-lite.yaml               die Konfiguration (im Repo, ohne Zugänge)
 #   ~/.config/alfred/geraet-zugaenge.yaml    WLAN und Passwort fürs Aufspielen (600), Muster: geraet/zugaenge.beispiel.yaml
 #   ~/.config/alfred/respeaker-schluessel    der Schlüssel, mit dem die Brücke das Gerät anspricht
-#   ~/.config/alfred/env                     SATELLIT_GERAET (Adresse), GERAET_NAME, GERAET_ANZEIGENAME
+#   ~/.config/alfred/env                     SATELLIT_GERAET (Adresse), GERAET_NAME, GERAET_ANZEIGENAME, GERAET_WECKWORT (ein anderes
+#                                            Weckwort-Modell für microWakeWord: Adresse im Netz oder die .json-Datei, das Modell daneben)
 #
 # Gebaut wird in ~/.cache/alfred/geraet (nur für den Besitzer lesbar): In der gebauten Software stehen WLAN-Schlüssel
 # und Geräteschlüssel im Klartext. Der Bau hat wenig Vorrang, damit die anderen Dienste auf dem Rechner nicht warten.
@@ -29,6 +30,7 @@ angabe() { { grep -E "^$1=" "$KONFIG/env" 2>/dev/null || true; } | tail -1 | cut
 NAME="${GERAET_NAME:-$(angabe GERAET_NAME)}"
 ANZEIGE="${GERAET_ANZEIGENAME:-$(angabe GERAET_ANZEIGENAME)}"
 ADRESSE="${SATELLIT_GERAET:-$(angabe SATELLIT_GERAET)}"
+WECKWORT_MODELL="${GERAET_WECKWORT:-$(angabe GERAET_WECKWORT)}"
 
 case "$WAS" in pruefen | bauen | aufspielen) ;; *) sed -n '2,6p' "$0" | cut -c3-; exit 1 ;; esac
 [ -r "$ZUGAENGE" ] || { echo "Es fehlt $ZUGAENGE. Muster: geraet/zugaenge.beispiel.yaml"; exit 1; }
@@ -39,6 +41,12 @@ done
 
 mkdir -p "$BAU" && chmod 700 "$BAU"
 cp "geraet/$DATEI" "$BAU/$DATEI"
+# Ein eigenes Modell liegt als Datei da: Es muss mit in den Bauordner
+case "$WECKWORT_MODELL" in "" | *://*) ;; *)
+  [ -r "$WECKWORT_MODELL" ] || { echo "Das Weckwort-Modell $WECKWORT_MODELL gibt es nicht (GERAET_WECKWORT)."; exit 1; }
+  mkdir -p "$BAU/weckwort" && cp "$(dirname "$WECKWORT_MODELL")"/*.{json,tflite} "$BAU/weckwort/"
+  WECKWORT_MODELL="weckwort/$(basename "$WECKWORT_MODELL")" ;;
+esac
 { cat "$ZUGAENGE"; printf '\napi_key: "%s"\n' "$(tr -d '[:space:]' < "$KONFIG/respeaker-schluessel")"; } > "$BAU/secrets.yaml"
 {
   echo "wifi:"
@@ -61,7 +69,7 @@ cp "geraet/$DATEI" "$BAU/$DATEI"
 esphome() {
   docker run --rm --no-healthcheck --name alfred-geraetebau -u "$(id -u):$(id -g)" -e HOME=/config/.heim \
     --cpu-shares 128 --memory "${GERAET_SPEICHER:-2500m}" -v "$BAU":/config "$ABBILD" \
-    ${NAME:+-s name "$NAME"} ${ANZEIGE:+-s friendly_name "$ANZEIGE"} "$@"
+    ${NAME:+-s name "$NAME"} ${ANZEIGE:+-s friendly_name "$ANZEIGE"} ${WECKWORT_MODELL:+-s weckwort_modell "$WECKWORT_MODELL"} "$@"
 }
 
 if [ "$WAS" = pruefen ]; then esphome config "$DATEI" > /dev/null && echo "Die Konfiguration ist in Ordnung."; exit; fi

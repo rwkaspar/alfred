@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ABHAK_FRAGE, ABHAK_SCHEMA, aehnlich, auswahl, dauerText, gemeinte, kalenderBlock, kandidatenBlock, nachfrage, schonDa, steckt, tagAus, vorgezogenText, weitereAus, wiederText, type Kandidat, erstFragen } from "./abhaken.ts";
+import { ABHAK_FRAGE, ABHAK_SCHEMA, aehnlich, auswahl, dauerText, gemeinte, kalenderBlock, kandidatenBlock, nachfrage, schonDa, steckt, tagAus, vorgezogenText, weitereAus, wochenBlock, wiederText, type Kandidat, erstFragen } from "./abhaken.ts";
 
 const d = (id: number, titel: string, faellig: string | null = null) => ({ id, titel, faellig });
 const alle = [d(1, "Keller aufräumen"), d(2, "Bewerbung vorbereiten", "2026-12-11"), d(3, "Steuer abgeben", "2026-12-20"), d(4, "Oma anrufen"), d(5, "Fahrrad reparieren")];
@@ -187,4 +187,13 @@ test("Nennt Kim nur den Wochentag, rechnet der Code das Datum aus (26.12.: aus �
   assert.equal(tagAus("irgendwann", sa), null);
   assert.equal(tagAus("Dienstag, 05.01.2027", sa), "2027-01-05");
   assert.equal(tagAus("8.1.2027", sa), "2027-01-08");
+});
+
+test("Was wann dran ist: nach Wochen, auch über den Jahreswechsel", () => {
+  const k = (id: number, titel: string, faellig: string | null, wo = "offen") => ({ id, titel, faellig, wo }) as Kandidat;
+  assert.equal(wochenBlock([k(1, "Steuer", "2027-01-09"), k(2, "Geschenk", "2027-01-01"), k(3, "Keller", null), k(4, "Post", "2026-12-31", "erledigt"), k(5, "Reifen", "2027-02-01"), { ...k(6, "Fotos", null, "verschoben"), bis: "2026-12-31" }], "2026-12-30"),
+    "WAS DAVON WANN DRAN IST (schon sortiert):\nüberfällig oder heute: nichts\ndiese Woche noch: Fotos (verschoben auf Do 31.12.); Geschenk (fällig Fr 1.1.)\nnächste Woche: Steuer (fällig Sa 9.1.)\nspäter: Reifen (fällig Mo 1.2.)");
+  // Sonntags ist morgen schon die nächste Woche
+  assert.match(wochenBlock([k(1, "Steuer", "2027-01-04")], "2027-01-03"), /heute: nichts\nnächste Woche: Steuer \(morgen fällig\)/);
+  assert.equal(wochenBlock([k(3, "Keller", null)], "2026-12-30"), "");
 });
