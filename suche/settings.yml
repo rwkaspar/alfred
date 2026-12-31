@@ -7,7 +7,9 @@ use_default_settings:
     remove:
       - openstreetmap
       - torch
+      - ahmia
       - wikidata
+      - wikipedia
 
 # Eine mehr, damit die Suche nicht steht, wenn andere sperren („too many requests“). Von Haus aus ist sie aus.
 # Bing bleibt aus: Es antwortet Programmen mit Treffern zu ganz anderen Fragen, und das sieht aus wie ein Ergebnis

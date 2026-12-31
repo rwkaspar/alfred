@@ -7,6 +7,22 @@
 set -euo pipefail
 . "$(dirname "$0")/worte"
 
+# Ohne Angabe die Hilfe: Sonst startete ein zweiter Alfred neben dem, der schon läuft
+case "${1:-}" in "" | hilfe | help | -h | --help)
+  t "So geht es:
+  scripts/alfred adresse         die Adresse von Alfreds Seite
+  scripts/alfred app             Alfred übers Tailnet auf dem Handy öffnen
+  scripts/alfred brett           die Adresse des Fokusbretts für ein Display im Heimnetz
+  scripts/alfred sichern         jetzt sichern (an | aus schaltet die nächtliche Sicherung und Updates)
+  scripts/alfred stand           wie es Alfred geht" "Usage:
+  scripts/alfred adresse         the address of Alfred's page
+  scripts/alfred app             open Alfred on your phone through your tailnet
+  scripts/alfred brett           the address of the focus board for a display in your home network
+  scripts/alfred sichern         back up now (an | aus switches the nightly backup and updates on or off)
+  scripts/alfred stand           how Alfred is doing"
+  echo; exit 0 ;;
+esac
+
 if [ "${1:-}" = "brett" ]; then
   zugaenge="$HOME/.config/alfred/env"
   schluessel="$(sed -n 's/^BRETT_SCHLUESSEL=//p' "$zugaenge" | tail -1)"
