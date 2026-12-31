@@ -113,9 +113,34 @@ export function spr(teile: TemplateStringsArray, ...werte: unknown[]): string {
 }
 /** Was das Modell und die Menschen auf Englisch zu einem Tag sagen, in den Wörtern, mit denen Alfred rechnet. */
 const TAG_WORT: Record<string, string> = { today: "heute", tonight: "heute", tomorrow: "morgen", "day after tomorrow": "übermorgen", "the day after tomorrow": "übermorgen", monday: "Montag",
-  tuesday: "Dienstag", wednesday: "Mittwoch", thursday: "Donnerstag", friday: "Freitag", saturday: "Samstag", sunday: "Sonntag" };
+  tuesday: "Dienstag", wednesday: "Mittwoch", thursday: "Donnerstag", friday: "Freitag", saturday: "Samstag", sunday: "Sonntag",
+  mo: "Montag", di: "Dienstag", mi: "Mittwoch", do: "Donnerstag", fr: "Freitag", sa: "Samstag", so: "Sonntag" };
 export const tagWort = (roh: unknown): string => { const w = String(roh ?? "").trim(); return TAG_WORT[w.toLowerCase().replace(/^on /, "")] ?? w; };
 const WOCHENTAGE_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], WOCHENTAGE_DE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+/** Welche Wochentage ein Text nennt (0 = Sonntag), ausgeschrieben, „Sa“ oder „Sat“ nur groß und vor einem Datum oder einer Uhrzeit: „so 10 Leute“
+ * und „do 3 things“ sind keine Tage. */
+export const wochentageIn = (text: string): number[] => [0, 1, 2, 3, 4, 5, 6].filter((n) => new RegExp(`(?<!\\p{L})(${WOCHENTAGE_DE[n]}|${WOCHENTAGE_EN[n]})`, "iu").test(text)
+  || new RegExp(`(?<!\\p{L})(${WOCHENTAGE_DE[n].slice(0, 2)}|${WOCHENTAGE_EN[n].slice(0, 3)})\\.?,? (?=\\d{4}-|\\d{1,2}([.:/]\\s?\\d| ?(Uhr|h|am|pm|AM|PM)(?!\\p{L})))`, "u").test(text));
+export const wochentagDeutsch = (n: number): string => WOCHENTAGE_DE[n];
+/** Ein Datum, das das Modell zu einem Wochentag ausgerechnet hat, liegt um den Jahreswechsel gern genau einen Tag daneben („Sa 2027-01-03“): Es
+ * nimmt die Wochentage des alten Jahres, auch wenn der richtige Kalender davor steht. Schreibt das Modell den Wochentag selbst dazu, gilt der
+ * Wochentag. Steht er nur im Text des Menschen, entscheidet `gilt`, ob er zu dieser Sache gehört (tagpruefung.ts fragt danach).
+ * Ohne Widerspruch bleibt alles, wie es ist. */
+export function tagStimmig(roh: string, satz: string, gilt: (tag: number) => boolean = () => false): string {
+  return roh.replace(/(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/g, (alles, j: string | undefined, m: string, t: string, t2: string, m2: string, j2: string, stelle: number) => {
+    const iso = j ? `${j}-${m}-${t}` : `${j2}-${m2.padStart(2, "0")}-${t2.padStart(2, "0")}`, d = new Date(`${iso}T12:00:00Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso) return alles;
+    // Steht die Zahl des Tages im Satz („bis zum 5.“), hat der Mensch das Datum selbst genannt
+    if (new RegExp(`(?<!\\d)0?${d.getUTCDate()}(?!\\d)`).test(satz)) return alles;
+    const tag = d.getUTCDay(), imSatz = wochentageIn(satz), dabei = wochentageIn(roh.slice(Math.max(0, stelle - 20), stelle + 10));
+    if (imSatz.includes(tag) || dabei.includes(tag)) return alles;
+    const genannt = dabei.length ? dabei : imSatz;
+    const nah = [-1, 1].map((n) => plusTage(iso, n)).filter((x) => genannt.includes(new Date(`${x}T12:00:00Z`).getUTCDay()));
+    if (nah.length !== 1) return alles;
+    if (!dabei.length && !gilt(new Date(`${nah[0]}T12:00:00Z`).getUTCDay())) return alles;
+    return j ? nah[0] : nah[0].split("-").reverse().join(".");
+  });
+}
 /** Der Name eines Wochentags (0 = Sonntag) in der Sprache des Menschen. */
 export const wochentagName = (n: number): string => (englisch() ? WOCHENTAGE_EN : WOCHENTAGE_DE)[((n % 7) + 7) % 7];
 /** Eine Uhrzeit zum Lesen und Vorlesen: „7:15 Uhr“, auf Englisch „7:15“ oder „7:15 AM“. `kurz` lässt im Deutschen volle Stunden ohne Minuten. */

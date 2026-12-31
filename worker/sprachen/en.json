@@ -1,4 +1,5 @@
 {
+ "Gut, ich bin still, {0}. Deine Wecker klingeln trotzdem.": "All right, I'll keep quiet, {0}. Your alarms will still ring.",
  "Haushaltstabelle": "Chore plan",
  "Kalender": "Calendar",
  "Dokument": "Document",
@@ -372,7 +373,6 @@
  "Ich habe heute schon {0} Antworten selbst gesendet": "I have already sent {0} replies on my own today",
  "Ich habe schon {0} Daueraufträge. Welcher kann weg?": "I already have {0} standing orders. Which one can go?",
  "Ich habe {0} geantwortet („{1}“).": "I replied to {0} (“{1}”).",
- "Ich halte alles an, {0}: keine Erinnerungen, keine Nachrichten von selbst, keine Vorarbeit. Fragen beantworte ich weiter, und deine Wecker klingeln.": "I'm pausing everything, {0}: no reminders, no messages on my own, no groundwork. I still answer questions, and your alarms still ring.",
  "Ich komme gerade nicht ins Netz.": "I can't get online right now.",
  "Ich laufe wieder und melde mich von selbst, wie eingestellt.": "I'm running again and will get in touch on my own, as set.",
  "Ich sehe noch einmal nach.": "I'll check once more.",
@@ -410,7 +410,6 @@
  "Kommt in {0} Minuten wieder ⏰ {1}": "Back in {0} minutes ⏰ {1}",
  "Kommt morgen wieder ➡️": "Back tomorrow ➡️",
  "Lauter geht es nicht, ich spreche schon so laut, wie das Gerät kann.": "I can't go any louder, I'm already speaking as loudly as the device can.",
- "Lauter oder leiser stellen kann ich nur das Sprachgerät.": "I can only turn the voice device up or down.",
  "Lauter oder leiser stellen kann ich nur meine eigene Stimme.": "I can only turn my own voice up or down.",
  "Lauter oder leiser?": "Louder or quieter?",
  "Leiser geht es nicht, ich spreche schon so leise, wie das Gerät kann.": "I can't go any quieter, I'm already speaking as quietly as the device can.",

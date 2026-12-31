@@ -64,7 +64,9 @@ export function wochenBlock(liste: Kandidat[], tag: string): string {
   const bisSonntag = (7 - new Date(`${tag}T12:00:00Z`).getUTCDay()) % 7;
   const mit = liste.filter((x) => x.wo !== "erledigt").map((x) => ({ x, am: x.faellig ?? (x.wo === "verschoben" ? x.bis : null) })).flatMap(({ x, am }) => (am ? [{ x, n: tageZwischen(tag, am), wann: x.faellig ? faelligText(x.faellig, tag, x) : `verschoben auf ${datumKurz(am)}` }] : [])).sort((a, b) => a.n - b.n);
   const zeile = (name: string, von: number, bis: number) => `${name}: ${mit.filter((m) => m.n >= von && m.n <= bis).map((m) => `${m.x.titel} (${m.wann})`).join("; ") || "nichts"}`;
-  return mit.length ? `WAS DAVON WANN DRAN IST (schon sortiert):\n${[zeile("überfällig oder heute", -1e6, 0), ...(bisSonntag ? [zeile("diese Woche noch", 1, bisSonntag)] : []), zeile("nächste Woche", bisSonntag + 1, bisSonntag + 7), zeile("später", bisSonntag + 8, 1e6)].join("\n")}` : "";
+  // Was für heute geplant ist, steht mit dabei: „überfällig oder heute: nichts“ allein las das Modell als „Du hast heute nichts auf dem Plan“
+  const plan = liste.filter((x) => x.wo === "brett").map((x) => x.titel);
+  return mit.length || plan.length ? `WAS DAVON WANN DRAN IST (schon sortiert):\n${[`für heute geplant (vorn auf dem Brett): ${plan.join("; ") || "nichts"}`, zeile("Frist heute oder schon vorbei", -1e6, 0), ...(bisSonntag ? [zeile("diese Woche noch", 1, bisSonntag)] : []), zeile("nächste Woche", bisSonntag + 1, bisSonntag + 7), zeile("später", bisSonntag + 8, 1e6)].join("\n")}` : "";
 }
 
 export function kandidatenBlock(liste: Kandidat[], tag: string): string {

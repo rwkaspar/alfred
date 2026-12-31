@@ -53,7 +53,8 @@ export function zielTag(roh: unknown, zeit: string, jetzt = new Date()): string 
   if (w === "morgen") return uhrzeit(jetzt) < NACHT_ENDE && ortszeit(tag, zeit) > jetzt ? tag : plusTage(tag, 1);
   if (w === "übermorgen") return plusTage(tag, 2);
   // Ein bestimmter Tag als JJJJ-MM-TT (Gesprächskern): „am Abend vor dem 20. Februar“ ist kein Wochentag
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w);
+  // Der Wochentag davor oder das deutsche Datum („Di 05.01.2027“) stören nicht: So schreibt das Modell es gern
+  const iso = /^(?:\p{L}+\.?,? )?(\d{4})-(\d{2})-(\d{2})$/u.exec(w.replace(/(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/, (_, t: string, m: string, j: string) => `${j}-${m.padStart(2, "0")}-${t.padStart(2, "0")}`));
   if (iso) {
     const d = `${iso[1]}-${iso[2]}-${iso[3]}`;
     const t = new Date(`${d}T12:00:00Z`);

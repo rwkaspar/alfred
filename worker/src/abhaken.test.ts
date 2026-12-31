@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { tagStimmig } from "./grundlagen.ts";
 import { ABHAK_FRAGE, ABHAK_SCHEMA, aehnlich, auswahl, dauerText, gemeinte, kalenderBlock, kandidatenBlock, nachfrage, schonDa, steckt, tagAus, vorgezogenText, weitereAus, wochenBlock, wiederText, type Kandidat, erstFragen } from "./abhaken.ts";
 
 const d = (id: number, titel: string, faellig: string | null = null) => ({ id, titel, faellig });
@@ -192,8 +193,31 @@ test("Nennt Kim nur den Wochentag, rechnet der Code das Datum aus (26.12.: aus �
 test("Was wann dran ist: nach Wochen, auch über den Jahreswechsel", () => {
   const k = (id: number, titel: string, faellig: string | null, wo = "offen") => ({ id, titel, faellig, wo }) as Kandidat;
   assert.equal(wochenBlock([k(1, "Steuer", "2027-01-09"), k(2, "Geschenk", "2027-01-01"), k(3, "Keller", null), k(4, "Post", "2026-12-31", "erledigt"), k(5, "Reifen", "2027-02-01"), { ...k(6, "Fotos", null, "verschoben"), bis: "2026-12-31" }], "2026-12-30"),
-    "WAS DAVON WANN DRAN IST (schon sortiert):\nüberfällig oder heute: nichts\ndiese Woche noch: Fotos (verschoben auf Do 31.12.); Geschenk (fällig Fr 1.1.)\nnächste Woche: Steuer (fällig Sa 9.1.)\nspäter: Reifen (fällig Mo 1.2.)");
+    "WAS DAVON WANN DRAN IST (schon sortiert):\nfür heute geplant (vorn auf dem Brett): nichts\nFrist heute oder schon vorbei: nichts\ndiese Woche noch: Fotos (verschoben auf Do 31.12.); Geschenk (fällig Fr 1.1.)\nnächste Woche: Steuer (fällig Sa 9.1.)\nspäter: Reifen (fällig Mo 1.2.)");
   // Sonntags ist morgen schon die nächste Woche
-  assert.match(wochenBlock([k(1, "Steuer", "2027-01-04")], "2027-01-03"), /heute: nichts\nnächste Woche: Steuer \(morgen fällig\)/);
+  assert.match(wochenBlock([k(1, "Steuer", "2027-01-04")], "2027-01-03"), /vorbei: nichts\nnächste Woche: Steuer \(morgen fällig\)/);
   assert.equal(wochenBlock([k(3, "Keller", null)], "2026-12-30"), "");
+  // Was vorn auf dem Brett liegt, ist der Plan für heute, auch ohne Frist
+  assert.match(wochenBlock([k(3, "Keller", null, "brett"), k(1, "Steuer", "2027-01-09")], "2026-12-30"), /Brett\): Keller\nFrist heute oder schon vorbei: nichts\n/);
+});
+
+
+test("Wochentag und Datum widersprechen sich um einen Tag: Gehört der Wochentag zur Sache, gilt er", () => {
+  // Der 2.1.2027 ist ein Samstag, der 5.1. ein Dienstag
+  const ja = () => true, nein = () => false;
+  for (const [roh, satz, soll] of [["2027-01-03", "Den Keller mach ich erst am Samstag.", "2027-01-02"], ["2027-01-06", "Schieb das auf Dienstag", "2027-01-05"], ["05.01.2027", "Zahnarzt lieber Montag.", "04.01.2027"],
+    ["2027-01-06", "Put it on Tuesday", "2027-01-05"], ["2027-01-04", "Di. 18:30 Uhr Probe", "2027-01-05"]] as const) {
+    assert.equal(tagStimmig(roh, satz, ja), soll, satz);
+    assert.equal(tagStimmig(roh, satz, nein), roh, "gehört der Tag zu etwas anderem, bleibt das Datum");
+  }
+  // Schreibt das Modell den Wochentag selbst dazu, braucht es keine Nachfrage
+  assert.equal(tagStimmig("Sa 2027-01-03", "Den Keller mach ich erst am Samstag.", nein), "Sa 2027-01-02");
+  assert.equal(tagStimmig("Am Donnerstag, den 08.01.2027 kommt der Klempner", "Donnerstag kommt der Klempner", nein), "Am Donnerstag, den 07.01.2027 kommt der Klempner");
+  assert.equal(tagStimmig("Sa 2027-01-03", "Leg das aufs Wochenende", nein), "Sa 2027-01-02", "der Satz nennt keinen, das Modell schon");
+  assert.equal(tagStimmig("Mo 2027-01-04", "Dienstag ist Müllabfuhr, erinnere mich am Abend vorher", ja), "Mo 2027-01-04", "Tag und Datum passen zusammen");
+  // Kein Widerspruch, ein Datum aus dem Mund des Menschen oder zu weit weg: bleibt, und niemand wird gefragt
+  const nie = () => assert.fail("gefragt, obwohl nichts unklar ist");
+  for (const [roh, satz] of [["Di 2027-01-05", "auf Dienstag"], ["Mo 2027-01-05", "auf den 5. Januar, das ist Montag"], ["2027-01-12", "nächste Woche Dienstag"], ["2027-01-10", "Donnerstag hab ich gesagt"],
+    ["Dienstag", "auf Dienstag"], ["morgen", "morgen, nicht Montag"], ["", "auf Dienstag"], ["2027-01-05", "Montag oder Mittwoch"], ["2027-02-30", "Montag"], ["2027-01-20", "in drei Wochen"],
+    ["2027-01-02", "Erinnere mich übermorgen, dauert so 10 Minuten"], ["2027-01-01", "I need to do 3 things tomorrow"], ["2027-01-14", "In zwei Wochen. Büro: Mo-Fr 8-18 Uhr"]] as const) assert.equal(tagStimmig(roh, satz, nie), roh, satz);
 });

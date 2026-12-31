@@ -18,6 +18,7 @@ import re
 import signal
 import socket
 import time
+import uuid
 
 import aiohttp
 from aiohttp import web
@@ -29,7 +30,7 @@ from aioesphomeapi import (
 from pysilero_vad import SileroVoiceActivityDetector
 
 import ton
-from sprechpause import ANFANG, ENDE, NICHTS, Sprechpause
+from sprechpause import ANFANG, ENDE, NICHTS, Sprechpause, Stuecke
 
 GERAET = os.environ.get("SATELLIT_GERAET", "").strip()                     # Adresse des Geräts im Heimnetz
 SCHLUESSEL_DATEI = os.environ.get("SATELLIT_SCHLUESSEL", "/run/geheim/schluessel")
@@ -151,6 +152,7 @@ class Lauf:
         self.nachfrage = nachfrage  # das Gerät hört nach einer Antwort von selbst weiter zu, niemand hat das Weckwort gesagt
         self.puffer, self.rest = bytearray(), bytearray()
         self.pause = Sprechpause(stille=STILLE, warten=NACHFRAGE_WARTEN) if nachfrage else Sprechpause(stille=STILLE)
+        self.stuecke, self.kennung = Stuecke(), uuid.uuid4().hex     # was schon gesagt ist, versteht Alfred, während noch gesprochen wird
         self.ausgang: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.stumm = False          # ein abgelöster Lauf meldet dem Gerät nichts mehr
         # Fürs Protokoll, wenn nach dem Weckwort nichts ankommt (Ton zum Weckwort, aber kein Licht und keine Antwort).
@@ -182,6 +184,10 @@ class Lauf:
             self.sprache = max(self.sprache, wahrscheinlich)
             self.lautestes = max(self.lautestes, ton.pegel(stueck))
             was = self.pause.weiter(n / 32000, wahrscheinlich)
+            stueck_fertig = self.stuecke.weiter(n / 32000, wahrscheinlich >= self.pause.schwelle, len(self.puffer) - len(self.rest))
+            if stueck_fertig and self.pause.im_satz:
+                nr, von, bis = stueck_fertig
+                self.b.mithoeren(self.kennung, nr, bytes(self.puffer[von:bis]))
             if was == ANFANG:
                 self.melde(E.VOICE_ASSISTANT_STT_VAD_START)
             elif was:
@@ -239,7 +245,8 @@ class Lauf:
                 self.im_ganzen(await self.b.fragen(aufnahme, self.nachfrage), beginn)
                 return
             saetze, erster, weiter = 0, 0.0, False
-            async for e in self.b.fragen_strom(aufnahme, self.nachfrage):
+            schon = (self.kennung, self.stuecke.nr) if self.stuecke.nr and not self.stuecke.offen else None
+            async for e in self.b.fragen_strom(aufnahme, self.nachfrage, schon):
                 if "ganz" in e:             # ein Alfred, der noch nicht satzweise antwortet
                     self.im_ganzen(e["ganz"], beginn)
                     return
@@ -1001,10 +1008,26 @@ class Bruecke:
         except Exception:  # noqa: BLE001   nur eine Hilfe, ohne sie dauert die erste Antwort länger
             pass
 
-    async def fragen_strom(self, wav: bytes, nachfrage: bool = False):
+    def mithoeren(self, kennung: str, nr: int, pcm: bytes) -> None:
+        """Ein Stück des Satzes schon an Alfred geben, während noch gesprochen wird. Klappt das nicht, hört er den Satz am Ende im Ganzen an."""
+        async def schicken() -> None:
+            try:
+                async with self.netz.post(f"{ALFRED}/api/satellit/stueck", data=ton.wav16(pcm), timeout=aiohttp.ClientTimeout(total=5),
+                                          headers={"content-type": "audio/wav", "x-satz": kennung, "x-stueck": str(nr)}) as a:
+                    await a.read()
+            except Exception:  # noqa: BLE001   nur eine Abkürzung
+                pass
+        if getattr(self, "netz", None):
+            self.unterwegs = [*(x for x in getattr(self, "unterwegs", []) if not x.done()), asyncio.create_task(schicken())]
+
+    async def fragen_strom(self, wav: bytes, nachfrage: bool = False, schon: tuple[str, int] | None = None):
         """Den Satz an Alfred geben und die Antwort Stück für Stück bekommen: erst was er verstanden hat, dann jeden Satz mit seinem Ton.
-        Antwortet Alfred noch im Ganzen (ältere Fassung), kommt genau ein Stück mit `ganz`."""
-        async with self.netz.post(f"{ALFRED}/api/satellit/sprache", data=wav, headers={"content-type": "audio/wav", "accept": "application/x-ndjson", **OHNE_WECKWORT[nachfrage]},
+        `schon`: Kennung und Zahl der Stücke, die er davon schon hat (mithoeren). Antwortet Alfred noch im Ganzen (ältere Fassung), kommt
+        genau ein Stück mit `ganz`."""
+        if schon and getattr(self, "unterwegs", []):
+            await asyncio.wait(self.unterwegs, timeout=1)       # das letzte Stück muss vor der Frage da sein
+        voraus = {"x-satz": schon[0], "x-stueck": str(schon[1])} if schon else {}
+        async with self.netz.post(f"{ALFRED}/api/satellit/sprache", data=wav, headers={"content-type": "audio/wav", "accept": "application/x-ndjson", **OHNE_WECKWORT[nachfrage], **voraus},
                                   timeout=aiohttp.ClientTimeout(total=120)) as a:
             if a.status != 200 or "ndjson" not in a.headers.get("content-type", ""):
                 inhalt = await a.json(content_type=None)

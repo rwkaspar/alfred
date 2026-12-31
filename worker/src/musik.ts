@@ -5,7 +5,7 @@
 // Alfred sagt es.
 
 import { englisch, env, log, merkerLesen, merkerSetzen, spr } from "./grundlagen.ts";
-import { klingtWie } from "./klang.ts";
+import { klingtDarin, klingtWie } from "./klang.ts";
 import { ansageLegen, beiMusikFehler, lage, musikWunsch } from "./satellit.ts";
 import * as sprache from "./sprache.ts";
 import { fuersOhr } from "./sprechweise.ts";
@@ -71,6 +71,9 @@ export function heisst(sender: string, name: string): boolean {
  * manche im Verzeichnis nach oben mogeln („+++ Hits“). */
 export const kurzname = (s: { name: string }): string => s.name.replace(/^[^\p{L}\p{N}]+/u, "").split(/[|(@]/)[0].replace(/[\s,;:–-]+$/, "") || s.name;
 
+/** So ruft man ihn: „Bayern 1 Oberbayern“ sagt niemand. */
+const gerufen = (s: { name: string }): string => kurzname(s).split(/\s+/).slice(0, 2).join(" ");
+
 /** Einen Sender nach seinem Namen finden: erst wörtlich, dann nach dem Klang. */
 async function nachName(name: string, auchKlang: boolean): Promise<Sender | null> {
   const eng = name.replace(/\s+/g, "");
@@ -97,16 +100,19 @@ async function nachStil(stil: string): Promise<Sender | null> {
   return null;
 }
 
+// Mitten im Satz wird nur unter so vielen gesucht: Mit allen schlug der Vergleich bei jedem zweiten Satz falsch an
+const BEKANNTESTE = 100;
 /** Welchen Sender Kim mitten im Gespräch gemeint haben könnte, wenn sein Satz fast so klingt („Eier und drei“ für „Bayern 3“). Das Modell
  * bekommt es als Hinweis dazugelegt und entscheidet selbst, ob es um Musik geht (kern.ts). Fehlt die Liste noch, wartet Kim nicht lange darauf. */
 export async function senderHinweis(satz: string): Promise<string> {
   if (satz.length > 40) return "";
   const liste = await Promise.race([bekannte(), new Promise<Roh[]>((r) => setTimeout(() => r([]), 1500))]);
-  const s = klingtWie(satz, senderAus(liste), kurzname);
+  const sender = senderAus(liste), s = klingtWie(satz, sender, kurzname) ?? klingtDarin(satz, sender.slice(0, BEKANNTESTE), gerufen);
   return s ? kurzname(s) : "";
 }
 
-export type MusikWas = { art: string; name: string; stil: string };
+/** `satz`: was Kim gesagt hat. Schreibt das Modell den Namen auch falsch, sucht Alfred den Sender im Satz selbst. */
+export type MusikWas = { art: string; name: string; stil: string; satz?: string };
 
 /** Das Werkzeug „musik_aus“. */
 export function musikAus(): string {
@@ -116,7 +122,7 @@ export function musikAus(): string {
 }
 
 /** Das Werkzeug „musik“ (kern.ts). Gibt Alfreds Antwort zurück. */
-export async function musikTun({ art, name, stil }: MusikWas): Promise<string> {
+export async function musikTun({ art, name, stil, satz = "" }: MusikWas): Promise<string> {
   if (!lage().da) return spr`Das Sprachgerät ist gerade nicht verbunden, da kann ich nichts abspielen.`;
   name = name.trim().slice(0, 60); stil = stil.trim().slice(0, 40);
   let s: Pick<Sender, "name" | "url"> | null = null, statt = false;
@@ -124,6 +130,7 @@ export async function musikTun({ art, name, stil }: MusikWas): Promise<string> {
     // „Radio an“, ohne mehr zu sagen: was zuletzt lief, sonst der Sender, den hier die meisten hören
     if (!name && !stil) s = (await merkerLesen<{ name: string; url: string }>("musik_zuletzt").catch(() => null)) ?? senderAus(await bekannte())[0] ?? null;
     if (name && art !== "musikrichtung") s = await nachName(name, art !== "kuenstler");
+    if (!s && name && art === "sender" && satz) s = klingtDarin(satz, senderAus(await bekannte()), gerufen);
     // Ein einzelnes Lied gibt das Radio nicht her. Dann wenigstens etwas in der Richtung, und Alfred sagt ehrlich, dass es das nicht ist
     if (!s && stil && (art !== "sender" || !name)) { s = await nachStil(stil); statt = art === "kuenstler" && !!name; }
   } catch { return spr`Das Radio-Verzeichnis erreiche ich gerade nicht.`; }

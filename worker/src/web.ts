@@ -349,12 +349,12 @@ function json(res: ServerResponse, status: number, inhalt: unknown) {
 }
 
 /** Gesprochenes herein, Alfreds Antwort heraus: eine Zeile JSON je Ereignis, sobald es da ist. */
-async function strom(req: IncomingMessage, res: ServerResponse, pfad: string, mitWeckwort: boolean, ort?: typeof gespraech.IN_DER_APP) {
+async function strom(req: IncomingMessage, res: ServerResponse, pfad: string, mitWeckwort: boolean, ort?: typeof gespraech.IN_DER_APP, schon?: Promise<string | null>) {
   let datei: Buffer;
   try { datei = await roh(req, 4_000_000); } catch (e) { return fehler(res, pfad, e); }
   res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
   // Die Namen wie überall, wo Text hinausgeht (mitName): Was Alfreds Code selbst sagt, hat den Namen des Menschen nur markiert
-  try { await gespraech.gesprochenStrom(datei, (e) => { res.write(mitName(JSON.stringify(e)) + "\n"); }, 1500, 30_000, mitWeckwort, ort); }
+  try { await gespraech.gesprochenStrom(datei, (e) => { res.write(mitName(JSON.stringify(e)) + "\n"); }, 1500, 30_000, mitWeckwort, ort, schon); }
   catch (e) {
     if (!(e instanceof einrichten.Hinweis)) log(`Einrichtung ${pfad}:`, (e as Error).message);
     res.write(JSON.stringify({ fehler: e instanceof einrichten.Hinweis ? e.message : spr`Das hat nicht geklappt. Mehr steht in Alfreds Protokoll.` }) + "\n");
@@ -418,6 +418,13 @@ async function bedienen(req: IncomingMessage, res: ServerResponse, geprueft = fa
     catch (e) { return fehler(res, pfad, e); }
   }
 
+  // Ein Stück eines Satzes, während noch gesprochen wird: Alfred versteht es schon, geantwortet wird erst auf den ganzen Satz
+  if (req.method === "POST" && pfad === "/api/satellit/stueck") {
+    if (!(req.headers["content-type"] ?? "").startsWith("audio/wav") || req.headers.origin) return json(res, 403, { fehler: spr`Das geht nur vom Sprachgerät aus.` });
+    try { gespraech.stueckHoeren(String(req.headers["x-satz"] ?? ""), Number(req.headers["x-stueck"]), await roh(req, 4_000_000)); return json(res, 200, { ok: true }); }
+    catch (e) { return fehler(res, pfad, e); }
+  }
+
   // Ein Sprachgerät im Haus, über den Dienst „satellit“: Ton herein, Antwort als Text und Ton heraus.
   // Das ruft kein Browser auf: Eine Webseite kann diese Inhaltsart nicht unbemerkt schicken, und eine Herkunft darf nicht dabei sein.
   if (req.method === "POST" && pfad === "/api/satellit/sprache") {
@@ -425,7 +432,7 @@ async function bedienen(req: IncomingMessage, res: ServerResponse, geprueft = fa
     // Die Brücke sagt dazu, wenn ein Satz ohne Weckwort kam (Nachfrage im Gespräch): Daraus lernt das Gedächtnis nichts
     const mitWeckwort = req.headers["x-ohne-weckwort"] !== "1";
     // Die Brücke kann die Antwort auch Satz für Satz bekommen: eine Zeile JSON je Ereignis, sobald es da ist
-    if ((req.headers.accept ?? "").includes("application/x-ndjson")) return strom(req, res, pfad, mitWeckwort);
+    if ((req.headers.accept ?? "").includes("application/x-ndjson")) return strom(req, res, pfad, mitWeckwort, undefined, gespraech.ausStuecken(String(req.headers["x-satz"] ?? ""), Number(req.headers["x-stueck"] ?? 0)));
     try { return json(res, 200, await gespraech.gesprochen(await roh(req, 4_000_000), 1500, 30_000, mitWeckwort)); }
     catch (e) { return fehler(res, pfad, e); }
   }

@@ -134,3 +134,11 @@ test("Am Sprachgerät wartet Alfred auf jede Antwort, auch auf Abkürzungen; nur
     assert.equal(wartetAufAntwort(satz), true, satz);
   for (const satz of ["", "Einkauf:\nMilch\nBrot", "x ".repeat(300)]) assert.equal(wartetAufAntwort(satz), false, JSON.stringify(satz.slice(0, 20)));
 });
+
+test("Mithören: Die Stücke eines Satzes werden ein Text, der Punkt mitten im Satz wird ein Komma", async () => {
+  const { ausStuecken, stueckeVerbinden } = await import("./gespraech.ts");
+  assert.equal(stueckeVerbinden(["Kannst du mir morgen früh.", "Noch mal sagen, dass ich die Säge zurückbringen muss?"]), "Kannst du mir morgen früh, Noch mal sagen, dass ich die Säge zurückbringen muss?");
+  assert.equal(stueckeVerbinden(["Was war das?", "Sag es noch mal."]), "Was war das? Sag es noch mal.");
+  assert.equal(stueckeVerbinden(["", "Stopp."]), "Stopp.", "ein Geräusch vorweg zählt nicht");
+  assert.equal(await ausStuecken("gibt-es-nicht", 2), null, "fehlt etwas, hört Alfred den Satz im Ganzen an");
+});

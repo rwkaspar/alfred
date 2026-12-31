@@ -11,7 +11,7 @@ import { eintragAuswerten } from "./auswerten.ts";
 import { aufgabeAendern, dingNr, hakenZurueck, faelligText, morgenText, offenText, planRechnen, tasten, type Was } from "./tagesplan.ts";
 import { Hinweis } from "./einrichten.ts";
 import { letzte, merken, tastenWeg, type Taste } from "./verlauf.ts";
-import { ABHAKEN, befehl, fragtModell, fuersOhr, istFrage, passtZu, stichworte, wartetAufAntwort } from "./sprechweise.ts";
+import { ABHAKEN, befehl, fragtModell, fuersOhr, ganzeSaetze, istFrage, passtZu, stichworte, wartetAufAntwort } from "./sprechweise.ts";
 import { morgenErzaehlen, QUELLEN_ZEILE, WARTESAETZE, type Wechsel } from "./auskunft.ts";
 import { antworten, vorwaermen } from "./kern.ts";
 import { beiLautstaerke, musikGleich } from "./satellit.ts";
@@ -413,19 +413,42 @@ async function gesprochenGanz(text: string, start: number, warten: number, warte
   return { verstanden: text, antwort: satz, ton: wav.toString("base64"), weiter: !!gesagt && !!imGespraech("geraet") && !musikGleich() };
 }
 
+// Was Alfred von einem Satz schon verstanden hat, während noch gesprochen wird. Die Brücke schickt jedes Stück bis zur nächsten Sprechpause
+// (satellit/sprechpause.py). Am Ende des Satzes fehlt dann nichts mehr: Früher hörte er sich erst danach alles an, sechs Sekunden bei zehn
+// Sekunden Ton. Gemessen an erfundenen Sätzen versteht er in Stücken so gut wie im Ganzen (8 statt 7 falsche Wörter von 114)
+const stuecke = new Map<string, { um: number; teile: Promise<string | null>[] }>();
+export function stueckHoeren(satz: string, nr: number, datei: Buffer): void {
+  for (const [k, v] of stuecke) if (Date.now() - v.um > 120_000) stuecke.delete(k);
+  if (!/^[\w-]{8,40}$/.test(satz) || !Number.isInteger(nr) || nr < 1 || nr > 40) return;
+  const ton = sprache.wavLesen(datei), s = stuecke.get(satz) ?? { um: Date.now(), teile: [] };
+  stuecke.set(satz, s);
+  s.teile[nr - 1] = sprache.hoeren(sprache.auf16k(sprache.alsWerte(ton), ton.rate)).catch(() => null);
+}
+/** Die Stücke eines Satzes als ein Text. Die Erkennung schließt jedes Stück mit einem Punkt ab, auch mitten im Satz: Daraus wird ein Komma. */
+export const stueckeVerbinden = (teile: string[]): string =>
+  teile.map((t) => t.trim()).filter(Boolean).map((t, i, alle) => (i < alle.length - 1 ? t.replace(/[.,…]+$/u, "") + (/[?!]$/.test(t) ? "" : ",") : t)).join(" ");
+/** Der ganze Satz aus seinen Stücken. null: Etwas fehlt, dann hört Alfred den Satz im Ganzen an. */
+export async function ausStuecken(satz: string, anzahl: number): Promise<string | null> {
+  const s = stuecke.get(satz);
+  stuecke.delete(satz);
+  if (!s || !anzahl || s.teile.length !== anzahl) return null;
+  const teile = await Promise.all(Array.from(s.teile, (t) => t ?? null));
+  return teile.some((t) => t === null) ? null : stueckeVerbinden(teile as string[]) || null;
+}
+
 /** Wo gesprochen wird: am Sprachgerät im Raum oder in der App auf dem Handy (Gesprächsmodus). */
 type Ort = { kanal: string; verlauf: string; name: string };
 const AM_GERAET: Ort = { kanal: "geraet", verlauf: "geraet", name: "Sprachgerät" };
 export const IN_DER_APP: Ort = { kanal: "sprache", verlauf: "seite", name: "Gespräch in der App" };
 
 /** Wie `gesprochen`, aber Alfred spricht Satz für Satz, während das Modell noch schreibt.
- * `melde` bekommt der Reihe nach: was verstanden wurde, jeden Satz mit seinem Ton (WAV, base64), und am Ende eine Zeile mit `ende`.
+ * `schon`: was er davon schon verstanden hat (ausStuecken). `melde` bekommt der Reihe nach: was verstanden wurde, jeden Satz mit seinem Ton (WAV, base64), und am Ende eine Zeile mit `ende`.
  * Der erste Satz ist so da, sobald er geschrieben und gesprochen ist. Kommt vom Modell kein einzelner Satz (Befehl, Notiz,
  * "nichts gefunden", Fehler), wird die Antwort wie bisher im Ganzen gesprochen. */
-export async function gesprochenStrom(datei: Buffer, melde: (e: Record<string, unknown>) => void, warten = 1500, wartenFrage = 30_000, mitWeckwort = true, ort: Ort = AM_GERAET) {
+export async function gesprochenStrom(datei: Buffer, melde: (e: Record<string, unknown>) => void, warten = 1500, wartenFrage = 30_000, mitWeckwort = true, ort: Ort = AM_GERAET, schon: Promise<string | null> = Promise.resolve(null)) {
   const start = Date.now();
   const ton = sprache.wavLesen(datei);
-  const text = await sprache.hoeren(sprache.auf16k(sprache.alsWerte(ton), ton.rate));
+  const text = (await schon) ?? await sprache.hoeren(sprache.auf16k(sprache.alsWerte(ton), ton.rate));
   melde({ verstanden: text });
   if (!text) return;
   const ab = beiLautstaerke((w) => melde({ lautstaerke: w }));
@@ -440,7 +463,7 @@ async function gesprochenWeiter(text: string, melde: (e: Record<string, unknown>
   let reihe: Promise<unknown> = Promise.resolve();
   // inhalt: Sätze der Antwort selbst. "Einen Moment, ich sehe nach" zählt nicht: Einmal kam danach "Dazu finde ich nichts" im
   // Ganzen statt Satz für Satz, und weil schon ein Satz gesprochen war, blieb die Antwort ungesagt
-  let saetze = 0, inhalt = 0, erster = 0, antwortet = false;
+  let saetze = 0, inhalt = 0, erster = 0, antwortet = false, notizGesagt = false;
   let bestaetigt = () => {};
   const notiert = new Promise<string>((r) => { bestaetigt = () => r(""); });
   const sprich = (roh: string, weiter: boolean) => {
@@ -450,7 +473,7 @@ async function gesprochenWeiter(text: string, melde: (e: Record<string, unknown>
     saetze++;
     if (!WARTESAETZE.has(roh)) inhalt++;
     antwortet ||= weiter;
-    if (!weiter) bestaetigt();      // "Notiert: …" ist gesagt. Das Einsortieren läuft weiter, darauf wartet am Gerät niemand
+    if (!weiter) { notizGesagt = true; bestaetigt(); }      // "Notiert: …" ist gesagt. Das Einsortieren läuft weiter, darauf wartet am Gerät niemand
     reihe = reihe.then(async () => {
       const wav = sprache.wav(await sprache.sprechen(satz));
       erster ||= Date.now();
@@ -465,11 +488,15 @@ async function gesprochenWeiter(text: string, melde: (e: Record<string, unknown>
     .catch(async (e) => { log(`${ort.name}:`, (e as Error).message); await antwort(spr`Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal.`); })
     .finally(() => { inArbeit--; });
   let gesagt = await Promise.race([kommt, notiert, new Promise<string>((r) => setTimeout(() => r(""), frage ? wartenFrage : warten))]);
-  if (!gesagt && antwortet) gesagt = await kommt;     // Alfred antwortet schon: dann auch zu Ende. Eine bestätigte Notiz wartet nicht
+  // Alfred antwortet schon: dann auch zu Ende. Eine bestätigte Notiz wartet nie, auch wenn davor schon ein Satz kam („Sehr wohl,“): Sonst
+  // spielte das Gerät 50 Sekunden Stille, bis die Notiz einsortiert war, und so lange hört es auf kein Weckwort
+  if (!gesagt && antwortet && !notizGesagt) gesagt = await Promise.race([kommt, notiert]);
   if (!inhalt) {
-    sprich((gesagt && gesagt.replace(QUELLEN_ZEILE, ""))
-      || (frage ? spr`Das dauert noch einen Moment. Es steht gleich im Chat.`
-        : (text.length <= 120 && `Notiert: ${text}`) || spr`Notiert. Den Wortlaut findest du im Chat.`), !!gesagt && !!imGespraech(ort.kanal));
+    // Satz für Satz, auch wenn die Antwort im Ganzen kam: Sonst rechnet die Stimme erst alles, bevor etwas zu hören ist
+    const ganz = fuersOhr((gesagt || "").replace(QUELLEN_ZEILE, "")), weiter = !!gesagt && !!imGespraech(ort.kanal);
+    if (ganz) for (const s of ganzeSaetze(ganz, true)) sprich(s, weiter);
+    else sprich((frage ? spr`Das dauert noch einen Moment. Es steht gleich im Chat.`
+        : (text.length <= 120 && `Notiert: ${text}`) || spr`Notiert. Den Wortlaut findest du im Chat.`), weiter);
   }
   await reihe;
   melde({ ende: true });

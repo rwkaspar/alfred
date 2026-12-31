@@ -90,7 +90,7 @@ export async function weiter(weg: string): Promise<boolean> {
 
 /** Was Alfred dazu sagt, an jedem Weg gleich. */
 export const angehaltenSatz = (h: Halt, jetzt = new Date()) =>
-  spr`Ich halte alles an, ${bisText(h, jetzt)}: keine Erinnerungen, keine Nachrichten von selbst, keine Vorarbeit. Fragen beantworte ich weiter, und deine Wecker klingeln.`;
+  spr`Gut, ich bin still, ${bisText(h, jetzt)}. Deine Wecker klingeln trotzdem.`;
 export const weiterSatz = (war: boolean) => (war ? spr`Ich laufe wieder und melde mich von selbst, wie eingestellt.` : spr`Ich war nicht angehalten, es läuft alles.`);
 
 /** Die Tasten unter der Antwort in Telegram und im Chat: weiterlaufen lassen, oder statt bis morgen früh bis auf Weiteres. */

@@ -168,14 +168,23 @@ export const ZUSAGE_FRAGE = (satz: string, davor = "") => fest`${davor ? `Davor 
 
 Alfred will sich das auf Dauer merken. Antworte als JSON in einer Zeile:
 "anstoss": in wenigen Wörtern, was kurz davor passiert, bevor Alfred etwas tun soll (nicht, was er daraufhin tut, etwa einen Timer stellen).
-"art": "ausdruck", wenn Kim erklärt, was er mit einem Wort oder einer Redensart meint. "uhrzeit", wenn Kim einen Wochentag, eine Uhrzeit oder "jeden …" nennt und Alfred es dann tun soll, ohne dass Kim etwas sagt. "gespraech", wenn Kim in dem Moment mit Alfred spricht: Er sagt oder fragt etwas, und dann soll Alfred etwas tun. Dazu gehört auch alles, was bei Kim zu Hause gerade los ist: Das sieht Alfred nicht, Kim sagt es ihm. "ereignis", wenn Alfred es selbst im Postfach, im Kalender, beim Wetter oder im Netz bemerken muss. "tatsache" nur, wenn der Satz bloß erzählt, wie etwas ist (über Kim, andere Menschen, sein Zuhause, einen festen Tag), und Alfred nichts tun soll, als es zu wissen.
-"zusage": bei "gespraech" und "ausdruck" Alfreds Zusage an Kim in einem Satz: Alfred ist "ich", Kim ist "du". Sie nennt den Anlass und alles, was Alfred dann tut, genau wie Kim es gesagt hat: nichts dazu, nichts weg, eine einzelne Sache bleibt eine einzelne. Was er tut, nennst du so, wie es in der Liste steht, was Alfred kann. Erklärt Kim, was ein Wort bei ihm heißt, ist sie die Bedeutung ("Mit der Kiste meinst du das Auto."). Sonst "".`;
-const ZUSAGE_SCHEMA = { type: "object", properties: { anstoss: { type: "string" }, art: { type: "string", enum: ["ausdruck", "ereignis", "gespraech", "tatsache", "uhrzeit"] }, zusage: { type: "string" } }, required: ["anstoss", "art", "zusage"] };
-export type Zusage = { art: "ereignis" | "gespraech" | "tatsache" | "uhrzeit"; zusage: string };
+"art": "ausdruck", wenn Kim erklärt, was er mit einem Wort oder einer Redensart meint. "uhrzeit", wenn Kim einen Wochentag, eine Uhrzeit oder "jeden …" nennt und Alfred es dann tun soll, ohne dass Kim etwas sagt. "gespraech", wenn Kim in dem Moment mit Alfred spricht: Er sagt oder fragt etwas, und dann soll Alfred etwas tun. Dazu gehört auch alles, was bei Kim zu Hause gerade los ist: Das sieht Alfred nicht, Kim sagt es ihm. "ereignis", wenn Alfred es selbst im Postfach, im Kalender, beim Wetter oder im Netz bemerken muss. "verhalten", wenn Kim an Alfreds Antworten etwas stört oder er sie ab jetzt anders haben will (kürzer, ohne etwas, in einem anderen Ton), auch wenn er sich nur beschwert. "tatsache" nur, wenn der Satz bloß erzählt, wie etwas ist (über Kim, andere Menschen, sein Zuhause, einen festen Tag), und Alfred nichts tun soll, als es zu wissen.
+"zusage": bei "gespraech", "verhalten" und "ausdruck" Alfreds Zusage an Kim in einem Satz: Alfred ist "ich", Kim ist "du". Sie nennt den Anlass und alles, was Alfred dann tut, genau wie Kim es gesagt hat: nichts dazu, nichts weg, eine einzelne Sache bleibt eine einzelne. Bei "verhalten" gilt sie immer, also ohne "wenn", und sagt nur, was Alfred ab jetzt anders macht ("Ich fasse mich kürzer."). Was er tut, nennst du so, wie es in der Liste steht, was Alfred kann. Erklärt Kim, was ein Wort bei ihm heißt, ist sie die Bedeutung ("Mit der Kiste meinst du das Auto."). Sonst "".`;
+const ZUSAGE_SCHEMA = { type: "object", properties: { anstoss: { type: "string" }, art: { type: "string", enum: ["ausdruck", "ereignis", "gespraech", "tatsache", "uhrzeit", "verhalten"] }, zusage: { type: "string" } }, required: ["anstoss", "art", "zusage"] };
+export type Zusage = { art: "einmal" | "ereignis" | "gespraech" | "tatsache" | "uhrzeit"; zusage: string };
+// Bevor er etwas für immer lernt. Eine eigene Frage: Als weitere Art in der Auswahl oben verlor „einmal“, sobald eine Uhrzeit im Satz stand
+const EINMAL_FRAGE = fest`Kim sagt etwas zu Alfred, seinem Assistenten. Soll Alfred es ab jetzt immer wieder so halten, oder geht es nur um dieses eine Mal? Antworte mit genau einem Wort:
+Immer: Es gilt auf Dauer, bei jedem Mal. Oder Kim stört etwas daran, wie Alfred redet oder sich verhält. Oder er erklärt, was er mit einem Wort meint.
+Einmal: Es geht um heute, morgen oder einen bestimmten Tag, um einen Wecker, einen Timer oder eine Aufgabe, und danach ist es vorbei.`;
+export async function nurEinmal(satz: string, davor = ""): Promise<boolean> {
+  const r = await gespraechRunde([{ role: "system", content: EINMAL_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor.slice(0, 700)}\n\n` : ""}KIMS SATZ: ${satz.slice(0, 500)}` }], [], 30, 6, () => {}, 0);
+  return /^\W*einmal/i.test(r.text);
+}
 /** Antwortet das Modell nicht, gibt es keine Zusage (null): Lieber nichts gelernt als etwas Falsches. */
 export async function zusageAus(satz: string, davor = ""): Promise<Zusage | null> {
   const a = await denken<{ art?: string; zusage?: string }>(fest`Du beurteilst, was Kim seinem Sprachassistenten Alfred zu Hause beibringt. ${KANN}`, ZUSAGE_FRAGE(satz.slice(0, 500), davor.slice(0, 700)), ZUSAGE_SCHEMA, 40, 180);
-  if (a.art === "ausdruck") a.art = "gespraech";      // auch das gilt, wenn Kim etwas sagt
+  if (a.art === "ausdruck" || a.art === "verhalten") a.art = "gespraech";      // auch das gilt, wenn Kim etwas sagt
+  if (a.art === "gespraech" && await nurEinmal(satz, davor)) return { art: "einmal", zusage: "" };
   return a.art === "gespraech" || a.art === "uhrzeit" || a.art === "ereignis" || a.art === "tatsache" ? { art: a.art, zusage: String(a.zusage ?? "").trim() } : null;
 }
 

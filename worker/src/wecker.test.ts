@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beschreiben, dauerText, gemeinte, stichwort, gestelltSatz, klingelSatz, laeuftSatz, nennen, wannText, zeitpunkt, type Wecker, naechsteUhrzeit, vielleichtUhrzeit } from "./wecker.ts";
+import { beschreiben, dauerText, gemeinte, stichwort, gestelltSatz, klingelSatz, laeuftSatz, nennen, wannText, zeitpunkt, type Wecker, naechsteUhrzeit, vielleichtUhrzeit, zielTag } from "./wecker.ts";
 
 // Donnerstag, 10.12.2026, 18:30 Uhr in Berlin
 const JETZT = new Date("2026-12-10T17:30:00Z");
@@ -98,4 +98,11 @@ test("Ein Timer über volle Stunden kann eine verhörte Uhrzeit sein", () => {
   assert.equal(naechsteUhrzeit(5, "22:00"), "05:00");
   assert.equal(naechsteUhrzeit(11, "11:30"), "23:00");
   assert.equal(naechsteUhrzeit(18, "09:00"), "18:00");
+});
+
+test("Ein Tag mit Wochentag davor oder als deutsches Datum gilt auch für den Wecker", () => {
+  const jetzt = new Date("2026-12-31T12:00:00Z");
+  for (const roh of ["Di 05.01.2027", "Di 2027-01-05", "Dienstag, 5.1.2027", "2027-01-05", "Di", "Dienstag"]) assert.equal(zielTag(roh, "05:00", jetzt), "2027-01-05", roh);
+  assert.equal(zielTag("irgendwann", "05:00", jetzt), null);
+  assert.equal(zielTag("30.02.2027", "05:00", jetzt), null);
 });

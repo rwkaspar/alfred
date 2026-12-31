@@ -4,7 +4,8 @@
 // im Eingang ein Termin, auf den Kim sich vorbereiten muss, legt Alfred dazu eine zweite Aufgabe an. Will der Denker aus einer
 // Mail oder einem Dokument eine Aufgabe machen, fragt Alfred ihn noch einmal eng, ob sie auf die Liste gehört (sonst wird zu viel zur
 // Aufgabe, etwa die Meldung über eine neue Anmeldung).
-import { TZ, db, datumLang, heute, kalenderBlock, log, nutzerName, plusTage, fest, uhrzeit, spr } from "./grundlagen.ts";
+import { TZ, db, datumLang, heute, kalenderBlock, wochentageIn, log, nutzerName, plusTage, fest, uhrzeit, spr } from "./grundlagen.ts";
+import { tagGeprueft } from "./tagpruefung.ts";
 import { denken, gespraechRunde, denkerAntwortet, entladen, MODELL, vortritt } from "./denker.ts";
 import { artVon, VORHER, VORHER_MIN, VORLAEUFE, type Wo } from "./rangfolge.ts";
 import { haushaltZeile } from "./vorstellung.ts";
@@ -304,9 +305,11 @@ const vonZeile = (e: Eintrag) => e.quelle === "paperless"
   : `VON: ${e.absender || "-"}`;
 // Bei Kims eigenen Notizen und Mails, die er Alfred gegeben hat, steht ein Kalender dabei: Aus „Jeden zweiten Freitag“ machte das Modell in
 // der Probe einen
-// Donnerstag, und bei einer Wiederholung bliebe der falsche Tag für immer. Den Tag nennt es so selbst, gerechnet wird nicht im Code
+// Donnerstag, und bei einer Wiederholung bliebe der falsche Tag für immer. Den Tag nennt es so selbst. Bei allem anderen steht der Kalender
+// dabei, sobald ein Wochentag vorkommt: Ohne ihn wurde aus „am Dienstag“ in einer Mail oft der Tag davor
+const mitKalender = (e: Eintrag) => EIGENE_QUELLEN.includes(e.quelle) || anAlfred(e) || wochentageIn(`${e.titel} ${e.text.slice(0, 6000)}`).length > 0;
 const eingabeZu = (e: Eintrag, frueher = "") => `QUELLE: ${e.quelle}${anAlfred(e) ? fest`, von Kim an Alfred gegeben` : ""}\n${vonZeile(e)}\nDATUM: ${heute(e.datum)}\nBETREFF: ${e.titel}\n\n${e.text.slice(0, 6000)}`
-  + `${frueher ? `\n\n${frueher}` : ""}${EIGENE_QUELLEN.includes(e.quelle) || anAlfred(e) ? `\n\n${kalenderBlock(heute(e.datum))}` : ""}`;
+  + `${frueher ? `\n\n${frueher}` : ""}${mitKalender(e) ? `\n\n${kalenderBlock(heute(e.datum))}` : ""}`;
 
 /** Derselbe Punkt stand schon einmal in Kims Liste, etwa jedes Jahr im Januar. Wie das Datum damals gemeint war, sieht das Modell sonst
  * nicht, und Kims Umstellen von damals wäre bis zum nächsten Mal aus den Beispielen gerutscht (es gehen nur die letzten zehn mit). Nur aus
@@ -366,7 +369,9 @@ export async function einordnen(e: Eintrag, sys?: string): Promise<{ d: Datensat
   const s = sys ?? await system();
   const vorher = await frueher(e);
   const eingabe = eingabeZu(e, vorher.text);
-  const erst = pruefen(mitTitel(await denken<Datensatz>(s, eingabe, schema()), e));
+  const gelesen = await denken<Datensatz>(s, eingabe, schema()), satz = `${e.titel} ${e.text.slice(0, 6000)}`;
+  for (const feld of ["faellig", "termin_am"] as const) if (typeof gelesen[feld] === "string") gelesen[feld] = await tagGeprueft(gelesen[feld], satz, feld === "termin_am" ? "der Termin" : String(gelesen.titel || e.titel), 60);
+  const erst = pruefen(mitTitel(gelesen, e));
   // Eine Wiederholung nur aus Kims eigenen Worten (wiederholung.ts), und nur, wenn die enge Rückfrage sie bestätigt
   const bestaetigt = !!erst.wiederholung && EIGENE_QUELLEN.includes(e.quelle) && await wiederholtSich(s, eingabe, erst);
   // Einen Termin hakt niemand ab, also käme nach ihm nie der nächste. Das Modell nannte „Am Samstag Rasen mähen“ einen Termin. Was Kim

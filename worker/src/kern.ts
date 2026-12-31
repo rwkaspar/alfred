@@ -9,6 +9,7 @@
 // Was Alfred tut, tut weiter der Code: Die Werkzeuge rufen dieselben Teile auf wie bisher (wecker.ts, abhaken.ts, einkauf.ts, anhalten.ts,
 // der Brain Dump für Notizen). Die Grenzen (nie zahlen, nie löschen, nichts zusagen, nichts an Fremde) liegen dort. GESPRAECH_KERN=alt
 // schaltet auf den früheren Weg zurück.
+import { tagGeprueft as tagStimmt } from "./tagpruefung.ts";
 import { TZ, db, env, fest, heute, log, markiert, merkerLesen, spr, englisch } from "./grundlagen.ts";
 import { anlegen as auftragAnlegen, auftragBlock, beenden, gemeinter, NACHSEHEN, offene as offeneAuftraege, type Auftrag as Dauerauftrag, type Ergebnis, type Selbst } from "./dauerauftrag.ts";
 import { gespraechAktiv, gespraechAnwaermen, gespraechLaeuft, gespraechRunde, messung, type Aufruf, type Nachricht, type Werkzeug } from "./denker.ts";
@@ -105,12 +106,14 @@ export function bisWunsch(x: Record<string, unknown>): Pick<RuheWunsch, "ende" |
 // Bei „Darf mein Vermieter die Miete erhöhen?“ oder „Müssen wir das jedes Jahr prüfen lassen?“ antwortete das Modell aus dem Allgemeinwissen
 // oder suchte im Netz, statt in Kims Vertrag nachzusehen (6 von 9 solchen Fragen). Die Werkzeuge genauer zu beschreiben half nicht, die
 // Ähnlichkeit zu den Unterlagen auch nicht (bei vielen Abschnitten ähnelt immer etwas). Einzeln gefragt weiß es das Modell: 26 von 27, ohne
-// Fehlalarm. Ein Wort als Antwort, ohne festes Format: 0,8 statt 3,3 Sekunden
-const EIGEN_FRAGE = fest`Du ordnest für Alfred, Kims Assistenten, einen Satz ein. Wovon hängt die richtige Antwort ab? Antworte mit genau einem Wort:
-Unterlagen: wenn die Antwort in Kims eigenen Verträgen, Briefen, Bescheiden, Rechnungen, Vorschriften oder Mails stehen kann, weil es um seinen Fall geht.
-Allgemein: wenn die Antwort für alle Menschen dieselbe ist oder wenn Kim nur plaudert, etwas aufträgt oder nach seinem Kalender, seinen Aufgaben oder dem fragt, was Alfred selbst getan hat.`;
+// Fehlalarm. Ein Wort als Antwort, ohne festes Format: 0,8 statt 3,3 Sekunden. „Nichts“ ist eine eigene Antwort: Ohne sie galt auch „Das Paket
+// hab ich schon weggebracht“ als Frage an die Unterlagen, und Alfred sagte, er finde dort nichts über ein Paket
+const EIGEN_FRAGE = fest`Du ordnest für Alfred, Kims Assistenten, einen Satz ein. Antworte mit genau einem Wort:
+Unterlagen: Kim will etwas wissen, und die Antwort kann in seinen eigenen Verträgen, Briefen, Bescheiden, Rechnungen, Vorschriften oder Mails stehen, weil es um seinen Fall geht.
+Allgemein: Kim will etwas wissen, aber die Antwort ist für alle Menschen dieselbe, oder er fragt nach seinem Kalender, seinen Aufgaben oder dem, was Alfred selbst getan hat.
+Nichts: Kim will nichts wissen. Er erzählt etwas, ärgert sich, plaudert oder will, dass Alfred etwas tut.`;
 async function stehtInUnterlagen(satz: string, davor: string): Promise<boolean> {
-  const r = await gespraechRunde([{ role: "system", content: EIGEN_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor}\n\n` : ""}KIMS SATZ: ${satz}` }], [], 8, 6);
+  const r = await gespraechRunde([{ role: "system", content: EIGEN_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor}\n\n` : ""}KIMS SATZ: ${satz}` }], [], 8, 6, () => {}, 0);
   return /^\W*unterlagen/i.test(r.text);
 }
 
@@ -126,18 +129,37 @@ async function brauchtMehrere(satz: string, davor: string): Promise<boolean> {
 
 // Manchmal kündigt das Modell etwas an und ruft das Werkzeug dafür nicht auf („Die Musik ist aus“, und sie lief weiter: 2 von 20 Mal).
 // Einzeln gefragt erkennt es das. Es sind zwei Fragen: „Ja, die Musik ist aus“ ist auf „Ist die Musik aus?“ eine Auskunft, auf „Stopp“ eine
-// Tat, und in einer Frage zusammen verwechselte das Modell beides. Gefragt wird, während Alfred schon spricht: Kim wartet darauf nicht
-const TAT_FRAGE = fest`Du prüfst eine Antwort von Alfred, Kims Assistenten. Behauptet Alfred darin, auf Kims Satz hin gerade etwas getan zu haben oder es jetzt zu tun? Antworte mit genau einem Wort:
-Tat: Alfred sagt, dass er jetzt etwas macht oder eben gemacht hat, oder dass etwas nun so ist, wie Kim es wollte: an, aus, gestellt, notiert, geändert, abgesagt.
-Auskunft: Alfred beantwortet eine Frage, erzählt, was früher war oder was ansteht, plaudert, bietet etwas an, fragt zurück, bedankt sich oder sagt, dass er etwas nicht kann.`;
+// Tat, und in einer Frage zusammen verwechselte das Modell beides. Gefragt wird, während Alfred schon spricht: Kim wartet darauf nicht. Darum
+// darf es auch dauern. Nach acht Sekunden gab die Frage früher auf, wenn der KI-Rechner beschäftigt war, und es blieb beim leeren Versprechen
+const TAT_FRAGE = fest`Du prüfst eine Antwort von Alfred, Kims Assistenten. Sagt Alfred darin, dass er auf Kims Satz hin etwas getan hat, jetzt tut oder ab jetzt anders macht? Antworte mit genau einem Wort:
+Tat: Alfred sagt, dass er jetzt etwas macht oder eben gemacht hat, oder dass etwas nun so ist, wie Kim es wollte: an, aus, gestellt, notiert, geändert, abgesagt. Auch, wenn er verspricht, sich künftig oder eine Zeit lang anders zu verhalten.
+Auskunft: Alfred beantwortet eine Frage, erzählt, was früher war oder was ansteht, plaudert, bietet etwas an, fragt zurück, entschuldigt sich, bedankt sich oder sagt, dass er etwas nicht kann.`;
 const WILL_FRAGE = fest`Du ordnest für Alfred, Kims Assistenten, einen Satz ein. Was will Kim damit? Antworte mit genau einem Wort:
 Wissen: Kim will etwas erfahren, auch ob etwas schon getan, gestellt oder ausgeschaltet ist, oder er plaudert, dankt, grüßt.
 Tun: Kim will, dass Alfred jetzt etwas tut, ändert, notiert oder damit aufhört, auch in Frageform oder nur angedeutet.`;
-export async function kuendigtTatAn(satz: string, antwort: string): Promise<boolean> {
-  const a = await gespraechRunde([{ role: "system", content: TAT_FRAGE }, { role: "user", content: fest`KIMS SATZ: ${satz.slice(0, 300)}\nALFREDS ANTWORT: ${antwort.slice(0, 400)}` }], [], 8, 6);
+// Nur mit dem Gespräch davor: Auf „Soll ich sie auf morgen legen?“ – „Nö, lass“ – „Sehr wohl“ verschob die Nachprüfung die Aufgabe doch
+const WILL_NEIN = fest`
+Nein: Kim schlägt aus, was Alfred ihm gerade angeboten hat, und will nichts anderes dafür.`;
+// Welches Werkzeug zu einer Zusage gehört, wie er selbst sich ändert: Ohne das machte das Modell aus einer Beschwerde eine Notiz
+const WOFUER = 'Hast du zugesagt, dich zu ändern, reicht der Satz allein nicht, du vergisst ihn gleich wieder: Soll es ab jetzt immer so sein, ruf "dazulernen" auf, soll nur eine Zeit lang Ruhe sein, "ruhe".';
+export async function kuendigtTatAn(satz: string, antwort: string, davor = ""): Promise<boolean> {
+  const a = await gespraechRunde([{ role: "system", content: TAT_FRAGE }, { role: "user", content: fest`KIMS SATZ: ${satz.slice(0, 300)}\nALFREDS ANTWORT: ${antwort.slice(0, 400)}` }], [], 30, 6, () => {}, 0);
   if (!/^\W*tat\b/i.test(a.text)) return false;
-  const w = await gespraechRunde([{ role: "system", content: WILL_FRAGE }, { role: "user", content: fest`KIMS SATZ: ${satz.slice(0, 300)}` }], [], 8, 6);
+  const w = await gespraechRunde([{ role: "system", content: davor ? WILL_FRAGE + WILL_NEIN : WILL_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor.slice(-500)}\n\n` : ""}KIMS SATZ: ${satz.slice(0, 300)}` }], [], 30, 6, () => {}, 0);
   return /^\W*tun\b/i.test(w.text);
+}
+
+// „Um fünf“ ist zweimal am Tag. Nebenbei entschieden, stellte das Modell den Wecker für den Zug um sechs auf 17:15 Uhr
+const FRUEH_FRAGE = fest`Kim möchte, dass Alfred, sein Assistent, zu einer Uhrzeit klingelt. Die Zahl passt in die Früh und auf den Nachmittag oder Abend. Überleg, was Kim um diese Zeit vorhat. Antworte mit genau einem Wort:
+Früh: Er will geweckt werden, aufstehen oder am Morgen aus dem Haus, oder er sagt selbst, dass es früh ist.
+Spät: Es geht um etwas, das man am Nachmittag oder Abend tut (jemanden anrufen, kochen, abholen, ausgehen, fernsehen), oder er sagt selbst, dass es später am Tag ist.`;
+/** Die Uhrzeit eines Weckers, früh oder spät. Nur gefragt, wenn beides geht: Sagt Kim „17 Uhr“, steht es fest. */
+export async function fruehOderSpaet(satz: string, zeit: string, davor = ""): Promise<string> {
+  const [h, m] = zeit.split(":").map(Number), kurz = h % 12;
+  if (!Number.isInteger(h) || !Number.isInteger(m) || !kurz || [...satz.matchAll(/\d{1,2}/g)].some(([n]) => Number(n) === kurz + 12)) return zeit;
+  const r = await gespraechRunde([{ role: "system", content: FRUEH_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor.slice(-500)}\n\n` : ""}KIMS SATZ: ${satz.slice(0, 300)}` }], [], 8, 6, () => {}, 0);
+  const neu = /^\W*früh/i.test(r.text) ? kurz : /^\W*spät/i.test(r.text) ? kurz + 12 : h;
+  return `${String(neu).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 // „Das reicht“ oder „Ich will nichts mehr hören“ bei laufender Musik: Das Modell hielt damit Alfred selbst an, bis zum nächsten Morgen
@@ -146,19 +168,22 @@ const STILL_FRAGE = fest`Aus einem Lautsprecher im Zimmer läuft gerade Musik, A
 Musik: Kim will, dass es im Zimmer still wird oder dass aufhört, was gerade läuft.
 Nachrichten: Kim will eine Zeit lang keine Erinnerungen und Nachrichten von Alfred bekommen und sagt das auch so.`;
 async function meintMusik(satz: string): Promise<boolean> {
-  const r = await gespraechRunde([{ role: "system", content: STILL_FRAGE }, { role: "user", content: fest`KIMS SATZ: ${satz}` }], [], 8, 6);
+  const r = await gespraechRunde([{ role: "system", content: STILL_FRAGE }, { role: "user", content: fest`KIMS SATZ: ${satz}` }], [], 8, 6, () => {}, 0);
   return /^\W*musik/i.test(r.text);
 }
 
+// Verhörte Sätze machte es auch gern zu Aufgaben: „Mach mal bei an eins an“ (Bayern 1) hakte die erste Aufgabe ab. Darum gibt es „Nichts“.
 // Das Werkzeug zum Ändern nahm das Modell auch, um nur nachzusehen: Auf „Hab ich diese Woche noch was mit Frist?“ hakte es Aufgaben ab oder
 // legte alle auf heute. Vor jeder Änderung deshalb die Rückfrage, was Kim erwartet. Gemessen an
 // 94 neuen Sätzen: alle 47 Aufträge und Meldungen erkannt, 40 von 47 Fragen
 const ERWARTET_FRAGE = fest`Du ordnest für Alfred, Kims Assistenten, einen Satz ein, in dem es um Kims Aufgaben geht. Was erwartet Kim? Antworte mit genau einem Wort:
 Auskunft: Kim fragt, wie es steht: was, wann, warum, ob etwas schon erledigt oder verschoben ist. Er weiß es nicht und will es hören.
-Änderung: Kim bittet darum, etwas abzuhaken, zu verschieben oder zu streichen, auch in Frageform. Oder er teilt selbst mit, dass etwas getan ist, wegfällt oder später drankommt.`;
-async function willNurWissen(satz: string, davor: string): Promise<boolean> {
-  const r = await gespraechRunde([{ role: "system", content: ERWARTET_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor}\n\n` : ""}KIMS SATZ: ${satz}` }], [], 8, 6);
-  return /^\W*auskunft/i.test(r.text);
+Änderung: Kim bittet darum, etwas abzuhaken, zu verschieben oder zu streichen, auch in Frageform. Oder er teilt selbst mit, dass etwas getan ist, wegfällt oder später drankommt.
+Nichts: Kim spricht von etwas anderem als dieser Aufgabe, etwa von Musik, Geräten oder dem Wetter, oder sein Satz nennt sie gar nicht und ergibt so keinen Sinn.`;
+type Erwartet = "auskunft" | "aenderung" | "nichts";
+export async function wasErwartet(satz: string, davor: string, vor = ""): Promise<Erwartet> {
+  const r = await gespraechRunde([{ role: "system", content: ERWARTET_FRAGE }, { role: "user", content: fest`${davor ? `DAVOR:\n${davor}\n\n` : ""}KIMS SATZ: ${satz}${vor ? `\nDIE AUFGABE, UM DIE ES GEHEN SOLL: ${vor}` : ""}` }], [], 15, 6, () => {}, 0);
+  return /^\W*auskunft/i.test(r.text) ? "auskunft" : /^\W*nichts/i.test(r.text) ? "nichts" : "aenderung";
 }
 
 /** Sagt Alfreds Antwort, in den Unterlagen oder Mails stehe nichts? Das darf er nur sagen, wenn er gesucht hat. */
@@ -176,38 +201,38 @@ export function werkzeuge(): Werkzeug[] {
       tun: auswahl(["stellen", "loeschen", "nachfragen"], "was geschehen soll"),
       art: auswahl(["timer", "wecker"], "timer bei einer Dauer (\"in zehn Minuten\"), wecker bei einer Uhrzeit (\"um fünf\", \"um Viertel nach sieben\", \"morgen früh um sechs\")"),
       // Pflicht: Freiwillig fehlte sie manchmal, wenn der Satz noch etwas wollte („Hak den Zahnarzt ab und stell einen Timer“)
-      sekunden: { type: "integer", description: "beim Timer: die Dauer in Sekunden (\"zehn Minuten\" ist 600). Beim Wecker 0" },
-      tag: text(`nur beim Wecker: ${TAGE.slice(0, 3).join(", ")}, ein Wochentag oder ein Datum als JJJJ-MM-TT. Ohne Tag: das nächste Mal, wenn die Uhrzeit kommt`),
+      // Minuten, nicht Sekunden: Beim Umrechnen machte das Modell aus einer Dreiviertelstunde jedes Mal anderthalb Stunden. Den Rest rechnet der Code
+      minuten: { type: "integer", description: "beim Timer: die Dauer in ganzen Minuten (Viertelstunde 15, halbe Stunde 30, Dreiviertelstunde 45, anderthalb Stunden 90). Beim Wecker 0" },
+      sekunden: { type: "integer", description: "beim Timer: was über die ganzen Minuten hinausgeht, in Sekunden (\"anderthalb Minuten\": minuten 1, sekunden 30). Sonst 0" },
+      tag: text(`beim Wecker der Tag, den Kim nennt: ${TAGE.slice(0, 3).join(", ")}, ein Wochentag oder ein Datum als JJJJ-MM-TT. Nennt er keinen oder ist es ein Timer: ohne`),
       // Steht im Alphabet vor der Uhrzeit, das Modell legt sich also zuerst fest: Abends stellte es „um fünf an den Anruf bei Oma“ auf 5 Uhr früh
       tageszeit: auswahl(["frueh", "vormittag", "mittag", "nachmittag", "abend", "nacht"], "beim Wecker: Zu welcher Tageszeit tut man das, wofür es klingelt? Aufstehen in der Früh, jemanden anrufen oder kochen am Nachmittag oder Abend"),
       uhrzeit: text("beim Wecker: HH:MM mit 24 Stunden, passend zur tageszeit (\"um fünf\" ist am Nachmittag 17:00, in der Früh 05:00). Nennt Kim nur eine Tageszeit (\"am Abend\", \"morgens\"), nimm eine passende Uhrzeit. Leer beim Timer"),
       wofuer: text("beim Stellen: woran es erinnern soll, in zwei bis vier Wörtern mit Artikel, so dass es hinter \"für\" passt (\"die Nudeln\"). Leer, wenn Kim nichts dazu sagt"),
       nummern: text("nur beim Löschen oder Nachfragen: die Nummern aus GESTELLT, mit Komma"),
       alle: { type: "boolean", description: markiert("nur beim Löschen: wenn Kim ausdrücklich alle meint") },
-    }, ["tun", "art", "sekunden", "tageszeit", "uhrzeit", "wofuer"]),
+    }, ["tun", "art", "minuten", "sekunden", "tag", "tageszeit", "uhrzeit", "wofuer"]),
     fn("aufgabe_aendern", "Eine oder mehrere von Kims Aufgaben aus AUFGABEN abhaken, auf einen anderen Tag legen (auch auf heute vorziehen), streichen, nur diesmal ausfallen lassen oder einen Haken zurücknehmen.", {
       auswahl: auswahl(["genannte", "wichtige", "alle"], "genannte: nur die Aufgaben, die Kim nennt oder meint. wichtige: alle, die in AUFGABEN als wichtig oder sehr wichtig stehen. alle: alle offenen in AUFGABEN"),
       nummer: { type: "integer", description: "die Nummer der Aufgabe in AUFGABEN" },
       gemeint: text("die Aufgabe so, wie sie in AUFGABEN heißt"),
       tun: auswahl(["erledigt", "verschieben", "weg", "ausfallen", "zurueck"], "erledigt: abhaken. verschieben: auf einen anderen Tag, auch auf heute vorziehen. weg: streichen, ohne dass sie gemacht ist. ausfallen: eine wiederkehrende fällt nur diesmal aus. zurueck: Haken zurücknehmen"),
-      wann: text(`nur bei verschieben: der Wochentag, wenn Kim nur einen Wochentag sagt ("Mittwoch"), ${TAGE.slice(0, 3).join(", ")}, sonst der Tag als JJJJ-MM-TT aus dem KALENDER`),
+      // Ohne Beispieltag, das Modell schreibt ihn sonst gern ab. Den Tag zum Wochentag prüft tagpruefung.ts nach
+      wann: text(`bei verschieben der Tag, den Kim nennt: ${TAGE.slice(0, 3).join(", ")}, der Wochentag, wenn er nur den sagt, sonst das Datum als JJJJ-MM-TT aus dem KALENDER. Wird nichts verschoben: ohne`),
       weitere: text("Namen weiterer Aufgaben aus AUFGABEN, für die dasselbe gilt, getrennt durch \" | \""),
       wiederholung: auswahl(["bleibt", "endet", "keine"], "bei wiederkehrenden: endet nur, wenn sie künftig ganz wegfällt"),
-    }, ["auswahl", "nummer", "tun"]),
+    }, ["auswahl", "nummer", "tun", "wann"]),
     ...(EINKAUF ? [fn("einkaufsliste", "Dinge auf die gemeinsame Einkaufsliste der Familie setzen oder vorlesen, was draufsteht. Streichen tut die Familie in der App.", {
       tun: auswahl(["dazu", "vorlesen"], "dazu: etwas draufsetzen. vorlesen: sagen, was draufsteht"),
       dinge: text("nur bei dazu: die Dinge, wie sie auf einem Einkaufszettel stehen, mit Komma (\"Milch, 6 Eier\")"),
     }, ["tun"])] : []),
-    fn("lautstaerke", "Das Sprachgerät lauter oder leiser stellen: deine Stimme und die Musik, die dort läuft. Andere Geräte kann Alfred nicht stellen.", {
-      // Ein Ja/Nein statt „stimme“ mit lauter/leiser/anderes: Hieß das Feld „stimme“, hielt das Modell „Mach die Musik
-      // leiser“ für ein anderes Gerät. Umbenannt schrieb es den Feldnamen oder das erste Wort der Beschreibung als Wert. Andere
-      // Geräte gehen über "neue_faehigkeit"
-      leiser: { type: "boolean", description: "true, wenn es leiser werden soll, false, wenn lauter" },
+    // Zwei Werkzeuge statt einem mit „leiser: ja oder nein“: Damit machte „Lauter bitte“ das Gerät leiser. Andere Geräte gehen über "neue_faehigkeit"
+    ...["lauter", "leiser"].map((wie) => fn(wie, `Das Sprachgerät ${wie} stellen: deine Stimme und die Musik, die dort läuft. Andere Geräte kann Alfred nicht stellen.`, {
       genannte_stufe: { type: "integer", description: markiert("die Stufe 0 bis 10, wenn Kim eine nennt, sonst -1") },
       // Die Beschreibung fängt mit dem üblichen Fall an: Das Modell nimmt gern das erste Wort daraus als Wert („ganz: so laut
       // es geht“ machte aus „Sprich mal lauter“ die volle Lautstärke)
-      wie_sehr: auswahl(["etwas", "viel", "ganz"], "etwas, wenn Kim nichts anderes sagt. viel bei \"deutlich\", \"viel\". ganz nur, wenn er so laut oder so leise will, wie es geht"),
-    }, ["leiser", "genannte_stufe", "wie_sehr"]),
+      wie_sehr: auswahl(["etwas", "viel", "ganz"], "etwas, wenn Kim nichts anderes sagt. viel bei \"deutlich\", \"viel\". ganz nur, wenn er es so weit will, wie es geht"),
+    }, ["genannte_stufe", "wie_sehr"])),
     fn("ruhe", "Alfred eine Zeit lang anhalten: keine Erinnerungen, keine Nachrichten und nichts von selbst (\"Lass mich heute in Ruhe\", \"Halt mal alles an\", \"Ich will bis morgen nichts von dir hören\"), oder wieder weitermachen (\"Du kannst wieder loslegen\"). Fragen beantwortest du weiter.", {
       art: auswahl(["anhalten", "weiter"], "anhalten oder weiter"), ...BIS,
     }, ["art", ...BIS_FELDER]),
@@ -250,7 +275,7 @@ export function werkzeuge(): Werkzeug[] {
       // An und aus sind zwei Werkzeuge: In einem gemeinsamen wählte das Modell bei „Spiel Musik“ jedes achte Mal „beenden“
       fn("musik", "Am Sprachgerät Musik spielen: einen Radiosender, etwas von einem Künstler oder eine Musikrichtung. Nur wenn Kim will, dass Musik anfängt. Fragt er bloß, was da läuft oder welcher Sender das ist, antwortest du aus JETZT, ohne dieses Werkzeug.", {
         art: auswahl(["kuenstler", "musikrichtung", "sender"], "kuenstler: Kim nennt Sänger, Sängerin, Band, Lied oder Album. musikrichtung: er will irgendeine Musik oder eine Musikrichtung. sender: er nennt einen Radiosender"),
-        name: text("der Name des Senders (\"Bayern 3\", \"Radio Swiss Jazz\"), des Künstlers oder des Lieds. Leer, wenn Kim keinen nennt"),
+        name: text("der Name des Senders (\"Bayern 3\", \"Radio Swiss Jazz\"), des Künstlers oder des Lieds, so wie er wirklich heißt, auch wenn das Gehör ihn falsch geschrieben hat. Leer, wenn Kim keinen nennt"),
         stil: text("die Musikrichtung als englisches Stichwort, wie Radiosender sie führen (\"jazz\", \"classical\", \"christmas\", \"80s\", \"chillout\"). Bei einem Künstler die Richtung, für die er bekannt ist. Leer bei einem Sender. Will Kim nur Musik und nennt nichts, fragst du nicht, sondern suchst selbst eine Richtung aus, die zur Tageszeit passt"),
       }, ["art", "name", "stil"]),
       fn("musik_aus", "Die Musik am Sprachgerät ausmachen (\"Musik aus\", \"Mach das Radio aus\", \"Genug Musik\").", {}),
@@ -271,8 +296,8 @@ export function werkzeuge(): Werkzeug[] {
 /** Die Angaben, die zu jeder Frage gehören: was heute ist, Kims Aufgaben (nummeriert, die vom Brett vorn), Termine, was Alfred
  * mitliest, das Gedächtnis und was gerade los war. Sie stehen hinter Vorgabe und Werkzeugen (siehe anfang) und bleiben von Frage zu Frage gleich, solange
  * sich nichts ändert: Dann liest das Modell sie nicht neu. */
-async function angabenLesen(tag: string, thema: string) {
-  const [kal, wissen, liste, haushalt, losGewesen, lehren, auftraege] = await Promise.all([termineKurz(tag), fuerAntwort(thema), kandidaten(tag), haushaltFuerGespraech(tag), wasLosWar(), gelernt(),
+async function angabenLesen(tag: string, thema: string, schonDa: string[] = []) {
+  const [kal, wissen, liste, haushalt, losGewesen, lehren, auftraege] = await Promise.all([termineKurz(tag), fuerAntwort(thema), kandidaten(tag), haushaltFuerGespraech(tag), wasLosWar(schonDa), gelernt(),
     offeneAuftraege().catch((e) => { log("Daueraufträge lesen:", (e as Error).message); return [] as Dauerauftrag[]; })]);
   const offen = Number((await db.query("SELECT count(*) AS n FROM aufgabe WHERE stand = 'offen'")).rows[0]?.n ?? 0);
   const { termine, demnaechst } = termineGeteilt(kal, tag);
@@ -286,9 +311,8 @@ async function angabenLesen(tag: string, thema: string) {
   teile.push(`ALFRED LIEST MIT:\n${await liestMit(kal !== null)}`);
   if (wissen.length) teile.push(block(wissen.map((w) => w.text)));
   if (auftraege.length) teile.push(auftragBlock(auftraege));
-  if (losGewesen.block) teile.push(losGewesen.block);
   // Was Kim Alfred beigebracht hat, steht vor den ANGABEN: Die sind nur Daten, daran hält er sich
-  return { angaben: [gelerntBlock(lehren), `ANGABEN\n\n${teile.join("\n\n")}`].filter(Boolean).join("\n\n"), liste, lehren, auftraege };
+  return { angaben: [gelerntBlock(lehren), `ANGABEN\n\n${teile.join("\n\n")}`].filter(Boolean).join("\n\n"), los: losGewesen.block, liste, lehren, auftraege };
 }
 
 /** Der Anfang jeder Anfrage: die Vorgabe (fest), dahinter setzt die Vorlage des Modells die Werkzeuge (fest), dann die Angaben (ändern
@@ -327,15 +351,21 @@ export async function kernVorwaermen(): Promise<void> {
 /** Was nur zu diesem Satz gehört und sich jede Minute ändert: die Uhrzeit, was gestellt ist, Aufgaben zum Thema, ob Alfred angehalten
  * ist. Steht in einer eigenen Nachricht vor dem Gespräch: Zwischen dem Gespräch und dem neuen Satz verlor das Modell den Bezug
  * und notierte „Schreib mir das für Montag auf“ wörtlich. Hinten in der Vorgabe las es bei jeder Frage alles neu (17 statt 0,6 Sekunden),
- * weil die Werkzeuge im Prompt hinter der Vorgabe stehen. */
-function lageJetzt(uhr: string, gestellt: Wecker[], zumThema: string, halt: string, schirm: string, morgen: string, musik = "", recherchen = ""): string {
-  return [`Es ist jetzt ${uhr}.`, musik ? `Am Sprachgerät läuft gerade Musik: ${musik}.` : "", gestellt.length ? gestelltBlock(gestellt).trim() : "", zumThema, recherchen, halt, schirm, morgen].filter(Boolean).join("\n\n");
+ * weil die Werkzeuge im Prompt hinter der Vorgabe stehen. Auch was gerade los war, gehört hierher: Es enthält schon den Satz, um den es geht.
+ * Solange es in den ANGABEN stand, waren die bei jedem Satz neu, und alles Vorwärmen war umsonst (2.000 Wortteile, sechs Sekunden). */
+function lageJetzt(uhr: string, gestellt: Wecker[], zumThema: string, halt: string, schirm: string, morgen: string, musik = "", recherchen = "", los = ""): string {
+  return [`Es ist jetzt ${uhr}.`, musik ? `Am Sprachgerät läuft gerade Musik: ${musik}.` : "", gestellt.length ? gestelltBlock(gestellt).trim() : "", los, zumThema, recherchen, halt, schirm, morgen].filter(Boolean).join("\n\n");
 }
 
 const SCHON_ERZAEHLT = fest`Das Morgengespräch hatte Kim heute schon.`;
-const NOCH_NICHT = fest`Das Morgengespräch hatte Kim heute noch nicht. Klingt sein nächster Satz wie ein Morgengruß, auch wenn das Gehör ihn verhört hat, erzählst du ihm seinen Tag mit "morgengespraech". Jeder andere Satz gilt wie immer.`;
+const NOCH_NICHT = fest`Das Morgengespräch hatte Kim heute noch nicht. Grüßt er dich zum Morgen (verhört vielleicht "Muten Morgen", "Gute Sorgen"), rufst du "morgengespraech" auf. Alles andere hat damit nichts zu tun, auch ein Satz, den du nicht verstehst.`;
 const STUMM = spr`Das kann ich gerade nicht beantworten, die KI antwortet nicht. Frag mich bitte gleich noch einmal.`;
 const zahl = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : undefined);
+/** Die Dauer eines Timers in Sekunden aus Minuten und Sekunden. Schreibt das Modell beides für dasselbe (10 und 600), zählt es einmal. */
+export function dauerAus(x: Record<string, unknown>): number | undefined {
+  const m = zahl(x.minuten) || 0, s = zahl(x.sekunden) || 0;
+  return (m && s === m * 60 ? s : m * 60 + s) || undefined;
+}
 const wort = (x: unknown) => (typeof x === "string" ? x.trim() : x === undefined || x === null ? undefined : String(x).trim());
 
 /** Was ein Satz mit mehreren Bitten ergeben hat, je Art zusammengefasst: eine Antwort, dann das Vergessen, dann die Notiz. Das Brett
@@ -388,7 +418,7 @@ export async function kern(satz: string, davor?: Wechsel | null, satzFertig?: (s
   const tag = heute(), f = satz.slice(0, 500), start = Date.now();
   if (!selbst) gespraechLaeuft();
   const thema = davor ? `${[...(davor.frueher ?? []), davor].map((w) => w.frage.slice(0, 200)).join(" ")} ${f}` : f;
-  const [{ angaben, liste, lehren, auftraege }, gestellt, halt, l, schirm, recherchen] = await Promise.all([angabenLesen(tag, thema), offeneWecker().catch(() => [] as Wecker[]),
+  const [{ angaben, los, liste, lehren, auftraege }, gestellt, halt, l, schirm, recherchen] = await Promise.all([angabenLesen(tag, thema, [satz, ...(davor ? [davor, ...(davor.frueher ?? [])].flatMap((w) => [w.frage, w.antwort]) : [])]), offeneWecker().catch(() => [] as Wecker[]),
     haltLage().catch(() => ({ an: false, text: "" })), lageLesen(thema, [], tag), schirmLage().then((s) => s.extraText).catch(() => ""),
     laufendeRecherchen().catch((e) => { log("Recherchen lesen:", (e as Error).message); return []; })]);
   // Aufgaben zum Thema, auch erledigte und verschobene, mit dem Grund, warum sie (nicht) im Plan stehen: Das sieht das Modell sonst nicht
@@ -400,9 +430,9 @@ export async function kern(satz: string, davor?: Wechsel | null, satzFertig?: (s
   const erzaehlt = (await merkerLesen<string>("morgen_erzaehlt").catch(() => null)) === tag;
   const morgen = erzaehlt ? SCHON_ERZAEHLT : vomGeraet && stundeJetzt() < 14 ? NOCH_NICHT : "";
   const nachrichten: Nachricht[] = [...anfang(angaben),
-    { role: "system", content: `JETZT\n\n${lageJetzt(uhrzeit(), gestellt, zumThema, halt.an ? halt.text : "", schirm, morgen, satellitLage().musik, vorhabenBlock(recherchen))}` }];
-  // Mitten im Gespräch liegt dabei, nach welchem Sender Kims Satz klingt (musik.ts). Ob es um Musik geht, weiß das Modell
-  const klingt = vomGeraet && NETZ && davor ? await senderHinweis(f).catch(() => "") : "";
+    { role: "system", content: `JETZT\n\n${lageJetzt(uhrzeit(), gestellt, zumThema, halt.an ? halt.text : "", schirm, morgen, satellitLage().musik, vorhabenBlock(recherchen), los)}` }];
+  // Am Gerät liegt dabei, nach welchem Sender Kims Satz klingt (musik.ts). Ob es um Musik geht, weiß das Modell
+  const klingt = vomGeraet && NETZ ? await senderHinweis(f).catch(() => "") : "";
   for (const w of davor ? [...(davor.frueher ?? []), davor] : []) nachrichten.push(...alsVerlauf(w, kanal));
   nachrichten.push({ role: "user", content: selbst ? fest`(Das schreibt nicht Kim. Es ist so weit für diesen DAUERAUFTRAG: „${selbst.text}“${selbst.daten}
 
@@ -415,9 +445,17 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
   // nicht gab („Ich habe das notiert“), wird nichts gesprochen (unten wird daraus eine Notiz)
   let gesagt = 0, gesprochen = false, still = false;
   const sag = (s: string) => { if (satzFertig) { satzFertig(s); gesprochen = true; } };
+  // Ein kurzer erster Satz („Sehr wohl.“) wartet auf den nächsten, und die Stimme spricht beide am Stück. Allein war er zu Ende, bevor der
+  // nächste gesprochen war: Das Gerät spielte dazwischen Stille, und Alfred klang abgehackt
+  const sagAb = (saetze: string[], zu: boolean) => {
+    if (!gesagt && saetze.length && saetze[0].length < 25) {
+      if (saetze.length > 1) { sag(`${saetze[0]} ${saetze[1]}`); gesagt = 2; } else if (!zu) return;
+    }
+    while (gesagt < saetze.length) sag(saetze[gesagt++]);
+  };
   // Antwortet das Modell, ohne irgendwo nachgesehen zu haben, läuft nebenher die Frage, ob es hätte nachsehen müssen (EIGEN_FRAGE). Bis das klar
   // ist, wird nichts gesprochen: Der erste Satz ist meist ohnehin noch nicht fertig
-  let eigen: Promise<boolean> | null = null, eigenKlar = false, nachgesehen = !!selbst, benutzt = !!selbst, nurWissen: boolean | null = selbst ? false : null;
+  let eigen: Promise<boolean> | null = null, eigenKlar = false, nachgesehen = !!selbst, benutzt = !!selbst, erwartet: Erwartet | null = selbst ? "aenderung" : null;
   // Woran er schon arbeitet, müssen die beiden Nebenfragen wissen: Sonst fing er auf „Wie weit bist du?“ dieselbe Recherche noch einmal an
   const davorUndArbeit = [gespraechDavor, vorhabenBlock(recherchen).slice(0, 1200)].filter(Boolean).join("\n\n");
   const eigeneSache = () => (eigen ??= stehtInUnterlagen(f, davorUndArbeit)
@@ -431,9 +469,9 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
     if (!satzFertig || still) return;
     const saetze = ganzeSaetze(t, false, !/\b(ich|notiert|I|noted)\b/i.test(t.slice(0, 60)));
     if (!gesagt && saetze.length && (behauptetTat(saetze[0]) || (!gesucht && behauptetNichts(saetze[0])))) { still = true; return; }
-    while (gesagt < saetze.length) sag(saetze[gesagt++]);
+    sagAb(saetze, false);
   };
-  const ende = (t: string) => { if (satzFertig && !still) { const s = ganzeSaetze(t, true); while (gesagt < s.length) sag(s[gesagt++]); } };
+  const ende = (t: string) => { if (satzFertig && !still) sagAb(ganzeSaetze(t, true), true); };
   // Die Antwort eines Werkzeugs, das selbst etwas tut, ist Alfreds Antwort. Gesprochen wird sie sonst im Ganzen (gespraech.ts); hat
   // Alfred davor schon etwas gesagt, spricht er sie hier dazu. Befehle sind nichts, was er über Kim lernen muss
   const fertig = (t: string): Teil => { if (gesprochen) { for (const s of ganzeSaetze(t, true)) if (!laut.has(s)) sag(s); laut.add(t); } return { art: "antwort", text: t, lernen: false }; };
@@ -470,7 +508,8 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
       const mit = imNetz.length || imKreis ? [] : werkzeuge().filter((w) => !selbst || selbst.erlaubt(w.function.name));
       const los = Date.now();
       gesagt = 0;
-      let r = await gespraechRunde(nachrichten, mit, 60, 400, beiText);
+      // Temperatur 0: Mit etwas Zufall wurde aus „Dienstag“ manchmal Mittwoch und aus „morgen um halb elf“ heute
+      let r = await gespraechRunde(nachrichten, mit, 60, 400, beiText, 0);
       log(`Kern (Runde ${runde}${r.aufrufe.length ? `, ${r.aufrufe.map((a) => a.function.name).join(", ")}` : ""}): ${Date.now() - los} ms (lesen ${messung.gelesen} Wortteile in ${messung.lesen}, ` +
         `schreiben ${messung.geschrieben} in ${messung.schreiben}), seit Beginn ${Date.now() - start} ms. Zeichen: Vorgabe ${nachrichten[0].content.length}, Angaben ${nachrichten[1].content.length}, Gespräch ${nachrichten.slice(2).reduce((n, x) => n + x.content.length, 0)}`);
       // Leer heißt meist: ein verunglückter Werkzeugaufruf, den Ollama verschluckt hat. Einmal nachfragen, statt „die KI antwortet nicht“ zu sagen
@@ -480,7 +519,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
       if (!r.aufrufe.length && mit.length && !getan && !ermahnt && behauptetTat(r.text)) {
         ermahnt = true; still = false;
         log("Kern: Tat behauptet, aber kein Werkzeug aufgerufen, noch einmal");
-        nachrichten.push({ role: "assistant", content: r.text }, { role: "user", content: "(Das ist noch nicht geschehen, du hast kein Werkzeug dafür aufgerufen. Ruf es jetzt auf.)" });
+        nachrichten.push({ role: "assistant", content: r.text }, { role: "user", content: fest`(Das ist noch nicht geschehen, du hast kein Werkzeug dafür aufgerufen. Ruf es jetzt auf. ${WOFUER} Wollte Kim gar nichts getan haben, antworte ihm noch einmal in einem Satz, ohne zu sagen, du hättest etwas getan.)` });
         continue;
       }
       // „Dazu steht nichts in deinen Unterlagen“, ohne nachgesehen zu haben (in einer von fünf Fragen der Vorführung), oder eine Antwort aus dem
@@ -495,9 +534,9 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
       // nichts auf, war sie selbst die Tat („Muh“), und es bleibt dabei: Diese Rückfrage darf nie eine gute Antwort kosten
       if (!r.aufrufe.length && mit.length && !getan && !erledigt.length && !ermahnt && !vonSelbst && !selbst && !tagFrage && !weckerFrage && r.text.trim()) {
         ende(r.text);
-        if (await kuendigtTatAn(f, r.text).catch((e) => { log("Angekündigt?", (e as Error).message); return false; })) {
+        if (await kuendigtTatAn(f, r.text, gespraechDavor).catch((e) => { log("Angekündigt?", (e as Error).message); return false; })) {
           ermahnt = true;
-          const nach = await gespraechRunde([...nachrichten, { role: "assistant", content: r.text }, { role: "user", content: "(Du hast dafür noch kein Werkzeug aufgerufen, geschehen ist also nichts. Ruf es jetzt auf. War mit deiner Antwort schon alles getan, schreib nur: fertig)" }], mit, 20, 200)
+          const nach = await gespraechRunde([...nachrichten, { role: "assistant", content: r.text }, { role: "user", content: `(Du hast dafür noch kein Werkzeug aufgerufen, geschehen ist also nichts. Ruf es jetzt auf. ${WOFUER} War deine Antwort selbst schon alles, was er wollte (ein Laut, ein Witz, eine Auskunft), schreib nur: fertig)` }], mit, 20, 200)
             .catch((e) => { log("Kern: Nachholen ging nicht:", (e as Error).message); return null; });
           log(`Kern: etwas angekündigt, aber kein Werkzeug aufgerufen. Nachgeholt: ${nach?.aufrufe.map((a) => a.function.name).join(", ") || "nichts"}`);
           if (nach?.aufrufe.length) { for (const x of ganzeSaetze(r.text, true)) laut.add(x); r = { ...r, aufrufe: nach.aufrufe }; }
@@ -577,7 +616,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
       case "notieren": {
         // Was „das“ meint, schreibt das Modell zuerst in `bezug`. Steht davon nichts in der Notiz, kommt es dazu: Die Notiz muss ohne
         // das Gespräch verständlich sein (sonst wird aus „Am Abend vorher“ eine Erinnerung ohne Sache)
-        const notiz = String(wort(x.notiz) ?? ""), bezug = String(wort(x.bezug) ?? "");
+        const notiz = await tagStimmt(String(wort(x.notiz) ?? ""), f, String(wort(x.notiz) ?? "")), bezug = String(wort(x.bezug) ?? "");
         // Steht die Sache schon in AUFGABEN, legt der Code sie dem Modell einmal hin („Den Keller mache ich doch heute“ wurde
         // eine neue Aufgabe neben der verschobenen „Keller aufräumen“). Es entscheidet dann selbst: ändern oder doch neu notieren
         const da = notizGeprueft ? [] : schonDa(notiz, liste);
@@ -608,6 +647,8 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         }
         const z = await zusageAus(f, gespraechDavor).catch((e) => { log("Dazulernen, Rückfrage:", (e as Error).message); return null; });
         if (!z) return fest`NICHT GEMERKT, das hat gerade nicht geklappt. Sag das Kim.`;
+        // Aus „weck mich morgen um halb elf“ wird keine Regel für immer
+        if (z.art === "einmal") return fest`NICHT GEMERKT, denn es gilt nur dieses eine Mal. Ist es schon erledigt, sag nichts weiter dazu, sonst nimm das Werkzeug, das es jetzt erledigt.`;
         // Eine Tatsache merkt sich Alfred wie jede andere (Notiz und Gedächtnis), eine Anleitung ist sie nicht
         if (z.art === "tatsache") return { art: "auftrag", notiz: davor ? String(wort(x.zusage) ?? "") : "" };
         // Was er ohne Kims Stichwort tun soll, ist ein Dauerauftrag (dauerauftrag.ts)
@@ -628,8 +669,12 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
       }
       case "wecker": {
         getan = true;
-        const w: Wunsch = { tun: wort(x.tun), art: wort(x.art), sekunden: zahl(x.sekunden) || undefined, tag: wort(x.tag) || undefined, uhrzeit: wort(x.uhrzeit) || undefined,
+        const w: Wunsch = { tun: wort(x.tun), art: wort(x.art), sekunden: dauerAus(x), tag: /^(ohne|leer|)$/i.test(wort(x.tag) ?? "") ? undefined : await tagStimmt(wort(x.tag) ?? "", f, wort(x.wofuer) || "Alfred soll klingeln"), uhrzeit: wort(x.uhrzeit) || undefined,
           wofuer: wort(x.wofuer) || undefined, nummern: wort(x.nummern) || undefined, alle: x.alle === true };
+        if (w.tun === "stellen" && w.art === "wecker" && w.uhrzeit) {
+          const zeit = await fruehOderSpaet(f, w.uhrzeit, gespraechDavor).catch(() => w.uhrzeit!), heuteVorbei = (!w.tag || w.tag === "heute") && zeit < uhrzeit().slice(-5);
+          if (zeit !== w.uhrzeit && !heuteVorbei) { log(`Kern: Wecker, früh oder spät: ${zeit} statt ${w.uhrzeit}`); w.uhrzeit = zeit; }
+        }
         log(`Kern: Wecker (${w.tun}, ${w.art}${w.tag ? `, ${w.tag}` : ""}${w.uhrzeit ? `, ${w.uhrzeit}` : ""}${w.sekunden ? `, ${w.sekunden} s` : ""})`);
         const vorher = w.tun === "loeschen" || w.tun === "nachfragen" ? -1 : (await offeneWecker()).length;
         const t = await weckerWunsch(w, kanal, satellitLage().da, erreichbar());
@@ -638,33 +683,35 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
         // Mal ist sie die Antwort
         if (vorher >= 0 && (await offeneWecker()).length <= vorher) {
           weckerFrage = t;
-          if (!nachgebessert) { nachgebessert = true; return `NICHT GESTELLT, es klingelt nichts. Der Wecker meldet: ${t}`; }
+          if (!nachgebessert) { nachgebessert = true; return fest`NICHT GESTELLT, es klingelt nichts. Der Wecker meldet: ${t} Steht der richtige Tag in Kims Satz ("morgen", "Samstag"), stell ihn gleich noch einmal mit diesem Tag.`; }
         } else weckerFrage = "";
         return fertig(t);
       }
       case "aufgabe_aendern": {
-        nurWissen ??= await willNurWissen(f, gespraechDavor).catch((e) => { log("Nur Auskunft?", (e as Error).message); return false; });
-        if (nurWissen) { log("Kern: Er will nur etwas wissen, nichts geändert"); return fest`NICHTS GEÄNDERT. Kim will nur etwas wissen. Beantworte seine Frage aus AUFGABEN und KALENDER, ohne etwas zu ändern.`; }
+        erwartet ??= await wasErwartet(f, gespraechDavor, wort(x.auswahl) === "genannte" ? liste[(zahl(x.nummer) ?? 0) - 1]?.titel : "").catch((e): Erwartet => { log("Nur Auskunft?", (e as Error).message); return "aenderung"; });
+        if (erwartet === "nichts") { log("Kern: Es geht um keine Aufgabe, nichts geändert"); return fest`NICHTS GEÄNDERT. Kim spricht von keiner seiner Aufgaben. Überleg noch einmal, was er gesagt haben muss, und tu das. Verstehst du ihn nicht, sag es ihm in einem kurzen Satz.`; }
+        if (erwartet === "auskunft") { log("Kern: Er will nur etwas wissen, nichts geändert"); return fest`NICHTS GEÄNDERT. Kim will nur etwas wissen. Beantworte seine Frage aus AUFGABEN und KALENDER, ohne etwas zu ändern.`; }
         // Ein Tag, den der Code nicht kennt („nächsten Donnerstag“): einmal zurück ans Modell, es hat den Kalender vor sich
-        const wann = wort(x.wann);
+        const wann = /^ohne$/i.test(wort(x.wann) ?? "") ? undefined : await tagStimmt(wort(x.wann) ?? "", f, liste[(zahl(x.nummer) ?? 0) - 1]?.titel ?? wort(x.gemeint) ?? "die Aufgabe") || undefined;
         if (wann && !tagGeprueft && wort(x.tun) === "verschieben" && !tagAus(wann, tag, true)) {
           tagGeprueft = true; tagFrage = spr`Auf welchen Tag soll ich das legen?`; log(`Kern: Tag unklar ${JSON.stringify(wann)}`);
           return `NICHT VERSCHOBEN: „${wann}“ ist kein Tag, den ich eintragen kann. Such ihn im KALENDER und ruf aufgabe_aendern noch einmal auf, mit dem Datum als JJJJ-MM-TT.`;
         }
         getan = true; tagFrage = "";
-        return fertig(await abhakWunsch({ nummer: zahl(x.nummer), gemeint: wort(x.gemeint), tun: String(wort(x.tun) ?? ""), wann: wort(x.wann), weitere: wort(x.weitere), wiederholung: wort(x.wiederholung), auswahl: wort(x.auswahl) }, liste, kanal));
+        log(`Kern: Aufgabe ${wort(x.tun)}${wann ? `, Tag ${JSON.stringify(wann)}` : ""}`);
+        return fertig(await abhakWunsch({ nummer: zahl(x.nummer), gemeint: wort(x.gemeint), tun: String(wort(x.tun) ?? ""), wann, weitere: wort(x.weitere), wiederholung: wort(x.wiederholung), auswahl: wort(x.auswahl) }, liste, kanal));
       }
       case "einkaufsliste": getan = true; return fertig(EINKAUF ? await einkaufWunsch({ tun: String(wort(x.tun) ?? ""), dinge: wort(x.dinge) }) : spr`Eine Einkaufsliste führe ich nicht.`);
-      case "lautstaerke": {
+      case "lauter":
+      case "leiser": {
         getan = true;
-        const wohin = x.leiser === true || x.leiser === "true" ? "leiser" : x.leiser === false || x.leiser === "false" ? "lauter" : String(wort(x.stimme) ?? "");
-        const w = lautWunsch({ stimme: wohin, genannte_stufe: zahl(x.genannte_stufe), wie_sehr: wort(x.wie_sehr) });
-        return fertig(w ? lautstaerkeStellen(w) : wohin === "anderes" ? spr`Lauter oder leiser stellen kann ich nur das Sprachgerät.` : spr`Lauter oder leiser?`);
+        const w = lautWunsch({ stimme: a.function.name, genannte_stufe: zahl(x.genannte_stufe), wie_sehr: wort(x.wie_sehr) });
+        return fertig(w ? lautstaerkeStellen(w) : spr`Lauter oder leiser?`);
       }
       case "ruhe":
         if (vomGeraet && satellitLage().musik && await meintMusik(f).catch(() => false)) { getan = true; log("Kern: Ruhe, gemeint ist die Musik"); return fertig(musikAus()); }
-        getan = true; log(`Kern: Ruhe ${JSON.stringify(x)}`); return fertig(await ruheWunsch({ art: wort(x.art), ...bisWunsch(x) }, kanal || "seite"));
-      case "bildschirm": getan = true; log(`Kern: Bildschirm ${JSON.stringify(x)}`); return fertig(await schirmWunsch({ tun: wort(x.tun), ...bisWunsch(x) }, kanal || "seite", auchRuhe));
+        getan = true; log(`Kern: Ruhe ${JSON.stringify(x)}`); return fertig(await ruheWunsch({ art: wort(x.art), ...bisWunsch({ ...x, bis_tag: await tagStimmt(wort(x.bis_tag) ?? "", f, "Bis dahin soll Alfred still sein") }) }, kanal || "seite"));
+      case "bildschirm": getan = true; log(`Kern: Bildschirm ${JSON.stringify(x)}`); return fertig(await schirmWunsch({ tun: wort(x.tun), ...bisWunsch({ ...x, bis_tag: await tagStimmt(wort(x.bis_tag) ?? "", f, "Bis dahin soll der Bildschirm so bleiben") }) }, kanal || "seite", auchRuhe));
       case "morgengespraech": {
         // Eine bestimmte Frage beantwortet das Modell selbst aus dem Tag. Erzählt wird er nur, wenn Kim ihn ganz hören will
         // (Auf „Was ist meine wichtigste Aufgabe?“ kam das ganze Morgengespräch, über 20 Sekunden lang)
@@ -737,7 +784,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
       case "musik": {
         if (!NETZ) return spr`Ins Internet darf ich nicht, also auch kein Radio.`;
         getan = true;
-        return fertig(await musikTun({ art: String(wort(x.art) ?? ""), name: String(wort(x.name) ?? ""), stil: String(wort(x.stil) ?? "") }));
+        return fertig(await musikTun({ art: String(wort(x.art) ?? ""), name: String(wort(x.name) ?? ""), stil: String(wort(x.stil) ?? ""), satz: f }));
       }
       case "uhrzeit_anderswo": return `UHRZEIT ANDERSWO (jetzt, eine Zeile je Gegend):\n${weltuhr()}`;
       case "sprachgeraet": return geraetBlock() || spr`Das Sprachgerät hat sich noch nicht gemeldet.`;
@@ -756,7 +803,7 @@ Tu jetzt, was darin steht, mit den Werkzeugen, die du dafür brauchst, und sag n
     if (!getan && !selbst && behauptetTat(t)) return { art: "auftrag", notiz: "" };
     // Der Wecker ist nicht gestellt, die Antwort sagt aber, er sei es („Ich habe den Wecker für Donnerstagabend gestellt.“):
     // Dann gilt die Rückfrage des Weckers
-    if (weckerFrage && (behauptetTat(t) || /\b(ich habe?|habe? ich)\b[^.!?]*\bgestellt\b|\bI(?:['’]ve| have)?\s+(?:just |already |now )*set\b|\b(?:is|are) (?:now )?set\b/i.test(t))) return fertig(weckerFrage);
+    if (weckerFrage && (behauptetTat(t) || /\b(ich habe?|habe? ich)\b[^.!?]*\bgestellt\b|\b(ist|sind|steht|stehen)\b(?![^.!?]*\b(nicht|noch|kein)\b)[^.!?]*\bgestellt\b|\bI(?:['’]ve| have)?\s+(?:just |already |now )*set\b|\b(?:is|are) (?:now )?set\b/i.test(t))) return fertig(weckerFrage);
     if (!still) ende(t);
     if (!t) return { art: "stumm", text: STUMM };
     if (wetter) return { art: "antwort", text: spr`${h(t)}\n\n<i>Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo.com</a></i>` };

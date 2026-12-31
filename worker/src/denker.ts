@@ -284,7 +284,12 @@ export async function nachdenken(system: string, eingabe: string, zeichen: numbe
 
 /** Wie `anwaermen`, für das Gespräch mit Werkzeugen: Vorgabe, Werkzeuge und Angaben schon lesen lassen. Die Angaben kommen als zweite
  * Systemnachricht hinter die Werkzeuge: Die Vorlage des Modells setzt die Werkzeuge hinter die erste. Standen die Angaben dort,
- * las das Modell bei jeder Änderung einer Aufgabe auch alle Werkzeuge neu (7.200 Wortteile, 21 Sekunden). */
+ * las das Modell bei jeder Änderung einer Aufgabe auch alle Werkzeuge neu (7.200 Wortteile, 21 Sekunden).
+ *
+ * Die Nachricht „…“ am Ende hat keinen Inhalt, aber einen Zweck: Der KI-Dienst merkt sich seinen Stand immer genau vor der letzten Nachricht
+ * des Menschen. Ohne sie lag der letzte gemerkte Stand ein paar Wortteile hinter der Stelle, an der die echte Frage abzweigt. Hatte er
+ * dazwischen etwas anderes gelesen (eine Mail einsortiert), passte er nicht mehr, und die Frage las gut 2.000 Wortteile neu: 6,4 statt 0,9
+ * Sekunden bis zum ersten Wort. */
 export async function gespraechAnwaermen(system: string, werkzeuge: Werkzeug[], angaben = ""): Promise<void> {
   if (dienst()) return;   // Dort gibt es nichts zu laden, und jedes Lesen kostet
   const schluessel = angaben ? `${system}\n\n${angaben}` : system;
@@ -296,14 +301,16 @@ export async function gespraechAnwaermen(system: string, werkzeuge: Werkzeug[], 
       const r = await fetch(`${kiAdresse("OLLAMA_DENKER")}/api/chat`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ model: MODELL, ...OHNE_DENKEN, stream: false, keep_alive: halten(), options: { temperature: 0.3, num_ctx, num_predict: 1 },
-          messages: [{ role: "system", content: inSprache(mitName(system)) }, ...(angaben ? [{ role: "system", content: mitName(angaben) }] : [])],
+          messages: [{ role: "system", content: inSprache(mitName(system)) }, ...(angaben ? [{ role: "system", content: mitName(angaben) }] : []), { role: "user", content: "…" }],
           ...(werkzeuge.length ? { tools: mitNamen(werkzeuge) } : {}) }),
         signal: AbortSignal.timeout(60_000),
       });
       await r.arrayBuffer();
     } catch { zuletzt.um = 0; }
   })();
-  const eintrag = { system: schluessel, fertig };
+  // Nur die Vorgabe: Hat sich an den Angaben inzwischen etwas geändert, lohnt das Warten trotzdem. Vorgabe und Werkzeuge sind dann gelesen
+  // (zwei Drittel), sonst läse die Frage alles daneben noch einmal, und beide teilten sich die Rechenkraft (20 Sekunden bis zum ersten Wort)
+  const eintrag = { system, fertig };
   waermt = eintrag;
   await fertig;
   if (waermt === eintrag) waermt = null;

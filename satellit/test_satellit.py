@@ -13,7 +13,7 @@ import soundfile
 
 import satellit
 import ton
-from sprechpause import ANFANG, ENDE, LANG, NICHTS, Sprechpause
+from sprechpause import ANFANG, ENDE, LANG, NICHTS, Sprechpause, Stuecke
 
 STUECK = 0.032      # so lang ist ein Stück Ton, das geprüft wird
 
@@ -82,6 +82,41 @@ class SprechpauseTest(unittest.TestCase):
         pause = Sprechpause()
         folge(pause, (1.0, 0.9), (1.5, 0.0))
         self.assertEqual(folge(pause, (3.0, 0.9)), [])
+
+
+class StueckeTest(unittest.TestCase):
+    """Der Satz kommt an seinen Sprechpausen schon in Stücken zu Alfred."""
+
+    def folge(self, *abschnitte: tuple[float, bool]) -> tuple[list, Stuecke]:
+        s, bis, aus = Stuecke(), 0, []
+        for sekunden, laut in abschnitte:
+            for _ in range(round(sekunden / STUECK)):
+                bis += 1024
+                fertig = s.weiter(STUECK, laut, bis)
+                if fertig:
+                    aus.append((fertig[0], round(fertig[1] / 32000, 1), round(fertig[2] / 32000, 1)))
+        return aus, s
+
+    def test_jede_pause_gibt_ein_stueck(self):
+        aus, s = self.folge((1.0, False), (2.0, True), (0.6, False), (1.5, True), (1.0, False))
+        self.assertEqual(aus, [(1, 0.7, 3.5), (2, 3.3, 5.6)])      # die Stille davor bleibt weg, 0,3 s vor dem ersten Laut nicht
+        self.assertFalse(s.offen)
+
+    def test_kurze_luft_holen_trennt_nicht(self):
+        aus, _ = self.folge((1.0, True), (0.3, False), (1.0, True), (1.0, False))
+        self.assertEqual([x[0] for x in aus], [1])
+
+    def test_ein_kurzer_rest_kommt_mit_dem_stueck_davor_noch_einmal(self):
+        aus, s = self.folge((1.5, True), (0.6, False), (0.4, True), (1.0, False))
+        self.assertEqual([x[0] for x in aus], [1, 1])
+        self.assertEqual(aus[1][1], 0.0)
+        self.assertFalse(s.offen)
+
+    def test_ein_kurzer_satz_ist_ein_stueck(self):
+        self.assertEqual([x[0] for x in self.folge((0.4, True), (1.0, False))[0]], [1])
+
+    def test_bricht_es_mitten_im_wort_ab_fehlt_etwas(self):
+        self.assertTrue(self.folge((1.5, True), (0.6, False), (1.0, True))[1].offen)
 
 
 class TonTest(unittest.TestCase):
@@ -614,6 +649,11 @@ class Testbruecke:
         self.satzweise, self.holt_ab, self.ohne_weckwort, self.nicht_abgeholt = True, True, [], 0
         self.sprechen_ab: list[int] = []
         self.vorfaelle: list[str] = []
+        self.mitgehoert: list[tuple[int, float]] = []              # Nummer und Länge (Sekunden) der Stücke, die schon vorher bei Alfred waren
+        self.schon: list = []
+
+    def mithoeren(self, _kennung: str, nr: int, pcm: bytes) -> None:
+        self.mitgehoert.append((nr, round(len(pcm) / 32000, 1)))
 
     def vorfall(self, art: str, um=None, **_mehr) -> None:
         self.vorfaelle.append(art)
@@ -640,10 +680,11 @@ class Testbruecke:
             raise self.antwort
         return self.antwort
 
-    async def fragen_strom(self, wav: bytes, nachfrage: bool = False):
+    async def fragen_strom(self, wav: bytes, nachfrage: bool = False, schon=None):
         """Satzweise: `antwort` ist dann die Liste der Stücke, wie Alfred sie nacheinander schickt."""
         self.gefragt.append(wav)
         self.ohne_weckwort.append(nachfrage)
+        self.schon.append(schon)
         for stueck in self.antwort:
             if isinstance(stueck, Exception):
                 raise stueck
@@ -785,6 +826,31 @@ class SatzweiseTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(b.ohne_weckwort, [False])             # nach dem Weckwort gesagt: Daraus darf Alfred lernen
         self.assertEqual(satellit.OHNE_WECKWORT[True], {"x-ohne-weckwort": "1"})
         self.assertEqual(satellit.OHNE_WECKWORT[False], {})
+
+    async def test_alfred_hoert_schon_mit_waehrend_noch_gesprochen_wird(self):
+        b = Testbruecke([{"verstanden": "Mach die Musik aus, das reicht."}, {"satz": "Gern.", "ton": SATZ, "weiter": True}, {"ende": True}])
+        b.vor_stueck = []
+        lauf = satellit.Lauf(b, "g1")
+        aufgabe = asyncio.create_task(lauf.laufen())
+        await asyncio.sleep(0.1)
+        toene(lauf, (0.4, False), (1.2, True), (0.6, False), (1.0, True))
+        self.assertEqual([nr for nr, _ in b.mitgehoert], [1], "das erste Stück ist da, bevor der Satz zu Ende ist")
+        self.assertEqual(b.gefragt, [])
+        toene(lauf, (1.5, False))
+        await asyncio.wait_for(aufgabe, 5)
+        self.assertEqual([nr for nr, _ in b.mitgehoert], [1, 2])
+        self.assertEqual(b.schon, [(lauf.kennung, 2)])
+
+    async def test_fehlt_ein_stueck_hoert_alfred_den_ganzen_satz(self):
+        b = Testbruecke([{"verstanden": "Stopp"}, {"satz": "Gern.", "ton": SATZ, "weiter": True}, {"ende": True}])
+        b.vor_stueck = []
+        lauf = satellit.Lauf(b, "g1")
+        aufgabe = asyncio.create_task(lauf.laufen())
+        await asyncio.sleep(0.1)
+        toene(lauf, (1.2, True))
+        lauf.schluss()                                             # das Gerät hört mitten im Wort auf
+        await asyncio.wait_for(aufgabe, 5)
+        self.assertEqual(b.schon, [None])
 
     async def test_eine_notiz_ist_ein_satz_und_das_gespraech_bleibt_zu(self):
         b = Testbruecke([{"verstanden": "Morgen Oma anrufen."}, {"satz": "Notiert: Morgen Oma anrufen.", "ton": SATZ, "weiter": False}, {"ende": True}])

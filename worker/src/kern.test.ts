@@ -1,7 +1,7 @@
 // Prüft, was der Gesprächskern aus mehreren Bitten in einem Satz macht und wie er ein Ende liest: node --experimental-strip-types --test src/kern.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alsVerlauf, behauptetNichts, bisWunsch, verbunden, werkzeuge } from "./kern.ts";
+import { alsVerlauf, behauptetNichts, bisWunsch, verbunden, werkzeuge, dauerAus } from "./kern.ts";
 import { db } from "./grundlagen.ts";
 
 test.after(() => db.end());
@@ -56,4 +56,13 @@ test("„Steht nicht in deinen Unterlagen“ darf Alfred nur sagen, wenn er gesu
   assert.equal(behauptetNichts("Laut deinen Unterlagen sind es 15 Jahre."), false);
   assert.equal(behauptetNichts("Das weiß ich nicht. Frag am besten in der Werkstatt."), false);
   assert.equal(behauptetNichts("Gern. Die Unterlagen fürs Audit fehlen noch. Mach dir keine Sorgen."), false);
+});
+
+test("Kern: Die Dauer eines Timers rechnet der Code", () => {
+  assert.equal(dauerAus({ minuten: 45, sekunden: 0 }), 2700);
+  assert.equal(dauerAus({ minuten: 1, sekunden: 30 }), 90);
+  assert.equal(dauerAus({ minuten: 0, sekunden: 30 }), 30);
+  assert.equal(dauerAus({ minuten: 10, sekunden: 600 }), 600);
+  assert.equal(dauerAus({ sekunden: 600 }), 600);
+  assert.equal(dauerAus({ minuten: 0, sekunden: 0 }), undefined);
 });

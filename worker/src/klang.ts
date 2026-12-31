@@ -45,3 +45,19 @@ export function klingtWie<T>(gehoert: string, liste: T[], name: (x: T) => string
   }
   return best;
 }
+
+/** Dasselbe mitten in einem Satz („Mach mal bei an eins an“): Verglichen wird jedes Stück aus zwei bis vier Wörtern. In langen Sätzen und mit
+ * einer langen Liste passt immer irgendetwas (bei jedem zweiten Satz): nur nehmen, wenn klar ist, dass es darum geht, oder mit wenigen Namen. */
+export function klingtDarin<T>(satz: string, liste: T[], name: (x: T) => string): T | null {
+  const woerter = satz.split(/\s+/).filter(Boolean), namen = liste.map((x) => ({ x, n: klang(name(x)) })).filter((y) => y.n.length >= 5);
+  let best: T | null = null, wert = 1, laenge = 0;
+  for (let i = 0; i < woerter.length; i++) for (let m = 2; m <= 4 && i + m <= woerter.length; m++) {
+    const k = klang(woerter.slice(i, i + m).join(" "));
+    if (k.length < 4) continue;
+    for (const { x, n } of namen) {
+      const w = abstand(k, n) / Math.max(k.length, n.length);
+      if (w <= 0.2 && (w < wert || (w === wert && n.length > laenge))) { best = x; wert = w; laenge = n.length; }
+    }
+  }
+  return best;
+}
