@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eigeneZeit, geradeFest, lautText, minuten, NACHFRAGEN_BIS, SPAETESTENS_MIN, text, wasJetzt, type Fall } from "./zurzeit.ts";
+import { darfLaut, eigeneZeit, geradeFest, lautText, minuten, NACHFRAGEN_BIS, SPAETESTENS_MIN, text, wasJetzt, type Fall } from "./zurzeit.ts";
 import { uhrzeitAus } from "./auswerten.ts";
 import { WARTET_MIN } from "./rangfolge.ts";
 import { faelligText } from "./tagesplan.ts";
@@ -128,4 +128,23 @@ test("Jemand wartet: „Jetzt“ kommt genau einmal, auch wenn die Runden ein pa
     }
     assert.deepEqual(kam, ["erinnern", "jetzt"], `Versatz ${versatz}`);
   }
+});
+
+test("nachts: Nachfragen nur kurz nach der Uhrzeit, dann erst wieder am Morgen", () => {
+  const n = f("02:08", true), st = (mal: number, um: string) => ({ tag: T, mal, zuletzt: ms(um) });
+  assert.equal(wasJetzt(n, st(1, "02:08"), T, minuten("02:23"), ms("02:23")), "nachfragen");
+  assert.equal(wasJetzt(n, st(4, "03:53"), T, minuten("04:53"), ms("04:53")), null);
+  assert.equal(wasJetzt(n, st(4, "03:53"), T, minuten("07:00"), ms("07:00")), "nachfragen");
+  const frueh = f("05:30", true);
+  assert.equal(wasJetzt(frueh, st(1, "05:30"), T, minuten("05:45"), ms("05:45")), "nachfragen");
+});
+
+test("nachts: Was aus einer Mail stammt, kommt still und ohne Nachfragen", () => {
+  const n = { ...f("02:08", true), fremd: true };
+  assert.equal(wasJetzt(n, undefined, T, minuten("02:08"), ms("02:08")), "erinnern");
+  assert.equal(wasJetzt(n, { tag: T, mal: 1, zuletzt: ms("02:08") }, T, minuten("02:30"), ms("02:30")), null);
+  assert.equal(darfLaut(n, minuten("02:08")), false);
+  assert.equal(darfLaut(n, minuten("22:00")), false);
+  assert.equal(darfLaut(n, minuten("07:00")), true);
+  assert.equal(darfLaut(f("02:08", true), minuten("02:08")), true);
 });

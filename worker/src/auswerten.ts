@@ -5,7 +5,7 @@
 // Mail oder einem Dokument eine Aufgabe machen, fragt Alfred ihn noch einmal eng, ob sie auf die Liste gehört (sonst wird zu viel zur
 // Aufgabe, etwa die Meldung über eine neue Anmeldung).
 import { TZ, db, datumLang, heute, kalenderBlock, log, nutzerName, plusTage, fest, uhrzeit, spr } from "./grundlagen.ts";
-import { denken, denkerAntwortet, entladen, MODELL, vortritt } from "./denker.ts";
+import { denken, gespraechRunde, denkerAntwortet, entladen, MODELL, vortritt } from "./denker.ts";
 import { artVon, VORHER, VORHER_MIN, VORLAEUFE, type Wo } from "./rangfolge.ts";
 import { haushaltZeile } from "./vorstellung.ts";
 import { regelBlock, regeln } from "./gedaechtnis.ts";
@@ -336,6 +336,31 @@ export function mitZumDatum(d: Datensatz, wie: string): Datensatz {
   return { ...d, am_tag, vorziehbar: wie === "am", art: am_tag && d.art === "frist" ? "aufgabe" : d.art, vorlauf_tage: am_tag ? 0 : d.vorlauf_tage };
 }
 
+/** War die Uhrzeit schon vorbei, als die Mail kam? Kims eigene Worte zählen nicht dazu: Sie gelten, wie sie sind. */
+export const schonVorbei = (d: Datensatz, e: Pick<Eintrag, "quelle" | "datum">): boolean =>
+  !!d.uhrzeit && !!d.faellig && !EIGENE.has(e.quelle) && `${d.faellig} ${d.uhrzeit}` <= `${heute(e.datum)} ${uhrzeit(e.datum)}`;
+
+/** Dann ist entweder zu dieser Zeit etwas geschehen („Anmeldung um 02:08 bemerkt“), oder jemand schreibt abends „ruf mich um 8 an“ und meint
+ * den nächsten Morgen. Das Modell sieht beim Einordnen nur den Tag der Mail und kann es nicht wissen. Eine eigene Frage nur für diesen Fall
+ * lässt die Einordnung aller anderen Mails, wie sie ist. */
+export const DANACH_FRAGE = (titel: string, um: string, kam: string, danach: string) => fest`Eine Mail an Kim kam um ${kam} Uhr an. Darin steht die Uhrzeit ${um} Uhr, es geht um „${titel}“. Als die Mail kam, war ${um} Uhr an diesem Tag schon vorbei.
+Bittet die Mail Kim, am nächsten Tag (${danach}) um ${um} Uhr etwas zu tun oder irgendwo zu sein?
+JA, wenn jemand mit ${um} Uhr den nächsten Tag meint, auch wenn er den Tag nicht dazuschreibt.
+NEIN, wenn um ${um} Uhr schon etwas geschehen ist (bemerkt, begonnen, fehlgeschlagen, geliefert, erstellt), wenn es um einen vergangenen Tag geht oder wenn du es nicht erkennst.
+Antworte mit genau einem Wort: JA oder NEIN.`;
+async function meintDanach(d: Datensatz, e: Eintrag): Promise<boolean> {
+  if (d.faellig !== heute(e.datum)) return false;
+  try {
+    const r = await gespraechRunde([{ role: "system", content: DANACH_FRAGE(d.titel, d.uhrzeit!, uhrzeit(e.datum), datumLang(plusTage(d.faellig, 1))) },
+      { role: "user", content: `VON: ${e.absender || "-"}\nBETREFF: ${e.titel}\n\n${e.text.slice(0, 3000)}` }], [], 30, 6, () => {}, 0);
+    return /^\W*ja\b/i.test(r.text);
+  } catch (f) { log("Rückfrage nächster Tag:", (f as Error).message); return false; }
+}
+/** Was mit einer vergangenen Uhrzeit geschieht: am nächsten Tag, oder sie fällt weg, sonst würde Alfred sofort erinnern und stundenlang
+ * nachfragen. Der Anfang eines vergangenen Termins bleibt stehen. */
+export const uhrzeitDanach = (d: Datensatz, danach: boolean): Datensatz =>
+  danach ? { ...d, faellig: plusTage(d.faellig, 1) } : d.art === "termin" ? d : { ...d, uhrzeit: "" };
+
 /** Einen Eintrag einordnen, ohne etwas zu speichern: der Datensatz und, falls gefragt, die Gegenprobe. */
 export async function einordnen(e: Eintrag, sys?: string): Promise<{ d: Datensatz; g: Gegenprobe | null }> {
   const s = sys ?? await system();
@@ -349,7 +374,8 @@ export async function einordnen(e: Eintrag, sys?: string): Promise<{ d: Datensat
   const roh: Datensatz = !bestaetigt ? { ...erst, wiederholung: "" }
     : erst.art === "termin" ? { ...erst, art: "aufgabe", am_tag: !!erst.faellig, vorziehbar: false, vorlauf_tage: 0, vorbereitung: "", termin_am: "" } : erst;
   const mitTag = vorher.nutzer ? mitZumDatum(roh, vorher.nutzer) : roh.am_tag ? { ...roh, vorziehbar: await frueherGinge(s, eingabe, roh) } : roh;
-  const d: Datensatz = mitTag.uhrzeit ? { ...mitTag, ...(await zeitArt(s, eingabe, mitTag)) } : mitTag;
+  const mitUhr = schonVorbei(mitTag, e) ? uhrzeitDanach(mitTag, await meintDanach(mitTag, e)) : mitTag;
+  const d: Datensatz = mitUhr.uhrzeit ? { ...mitUhr, ...(await zeitArt(s, eingabe, mitUhr)) } : mitUhr;
   // Eine Mail, die Kim Alfred gegeben hat, geht ihn an: Das hat er damit gesagt
   if (anAlfred(e) || !brauchtGegenprobe(e.quelle, d)) return { d, g: null };
   const g = await listeGegenprobe(s, eingabe, d.titel);

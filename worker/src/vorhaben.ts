@@ -415,6 +415,9 @@ Schreib eine Zeile: die Angabe selbst, so wie sie im FUND steht, in höchstens 2
 const FEHLT_AUSWAHL_FRAGE = fest`Alfred, Kims Assistent, hat zu einem AUFTRAG einen BERICHT geschrieben. Mehrere Leute haben ihn mit je einer Quelle verglichen und HINWEISE gegeben, was darin fehlt, vorn steht die Nummer der Quelle. Viele Hinweise sind unnötig. Wähle höchstens zwei aus, ohne die Kim etwas falsch macht oder ein Recht oder Geld verliert, am ehesten, was mehrere nennen. Sagen zwei dasselbe, nimmst du nur einen.
 Lass weg: was schon im BERICHT steht, was nur unter Umständen gilt, von denen im AUFTRAG nichts steht, und Fragen, die niemand beantwortet hat.
 Schreib je ausgewähltem Hinweis eine Zeile, wie sie im BERICHT stehen soll, als Satz an Kim mit „du“, höchstens 25 Wörter, dahinter die Nummer in eckigen Klammern. Bleibt keiner übrig, schreibst du nur: keine`;
+// Einzeln gelesen stand in der Rechnung „gültig bis 31. März“, ein späteres Schreiben hatte die Karte längst verlängert, und so stand beides im Bericht
+const UEBERHOLT_FRAGE = fest`Zu einem Bericht für den AUFTRAG soll ein ZUSATZ dazukommen. Er stammt aus einem einzelnen Fund. Prüfe, ob er noch gilt: Steht im BERICHT oder in einem anderen FUND, vor allem in einem späteren, etwas anderes dazu, etwa ein neuer Tag, ein anderer Betrag oder dass es sich erledigt hat? Oder steht im BERICHT schon dasselbe?
+Antworte in einer Zeile: was dort dazu steht, in höchstens 20 Wörtern, dann einen Pfeil und GILT, ÜBERHOLT oder DOPPELT, so: … → …`;
 const RICHTIG_FRAGE = fest`Alfred hat für den AUFTRAG einen Bericht geschrieben. Es geht nur um einen SATZ daraus. Such die Stelle in den FUNDEN, die am genauesten davon handelt, und vergleiche. Fülle diese drei Zeilen aus.
 STELLE: die Nummer des Fundes und wörtlich, was dort steht, höchstens 30 Wörter. Steht dort nichts davon, schreibst du: keine
 UNTERSCHIED: was der SATZ gegenüber der STELLE umdreht, einem anderen zuschreibt oder an Bedingungen weglässt, ohne die Kim etwas falsch macht. Kürzer oder schon ausgerechnet ist kein Unterschied. Gibt es keinen, schreibst du: keiner
@@ -429,6 +432,9 @@ export function berichtigt(satz: string, antwort: string, funde: string): string
   if (!stelle || !neu || /^\W*(keine|none)\b/i.test(stelle) || /^\W*(keiner|none)\W*$/i.test(feld("UNTERSCHIED|DIFFERENCE")) || /^\W*(bleibt|unchanged|stays)\W*$/i.test(neu)) return satz;
   const vorn = satz.match(/^\s*[-*•]\s+/)?.[0] ?? "", kern = satz.slice(vorn.length), alt = zahlenIn(kern), jetzt = zahlenIn(neu), da = new Set([...alt, ...zahlenIn(funde)]);
   if (neu.length > 2.2 * kern.length + 60 || neu.length < 0.4 * kern.length || alt.some((z) => !jetzt.includes(z)) || jetzt.some((z) => !da.has(z))) return satz;
+  // Wovon der Satz handelt, muss bleiben: Aus „Zeckenrisiko im Bayerischen Wald: hoch, da …“ wurde sonst ein allgemeiner Satz über Zecken
+  const dinge = [...new Set(kern.replace(/\[[\d, ]+\]/g, "").match(/(?<!\p{L})\p{Lu}\p{L}{3,}/gu) ?? [])];
+  if (dinge.filter((d) => neu.includes(d)).length < dinge.length / 2) return satz;
   const nummern = [...new Set([...kern.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap((m) => m[1].split(",").map((x) => x.trim())).concat(stelle.match(/^\W*(\d+)\]/)?.[1] ?? []))];
   return `${vorn}${neu.replace(/[.\s]+$/, "")}${nummern.map((n) => ` [${n}]`).join("")}${/^\s*[-*•]/.test(satz) ? "" : "."}`;
 }
@@ -437,6 +443,9 @@ export const ergaenzungen = (antwort: string, stuecke: Map<number, string>): str
   const n = [...z.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap((m) => m[1].split(",").map(Number)), quelle = n.map((x) => stuecke.get(x) ?? "").join("\n");
   return z.length > 25 && quelle.length > 0 && zahlenIn(z).every((x) => zahlenIn(quelle).includes(x));
 }).slice(0, 2).map((z) => `- ${z}`);
+
+/** Kommt der Zusatz in den Bericht? Nur bei einem klaren GILT: Lieber fehlt eine Zeile, als dass sie einer anderen widerspricht. */
+export const giltNoch = (antwort: string): boolean => /(?:→|->|rightarrow)[^\p{L}]*(GILT|VALID|APPLIES)\b/u.test(antwort);
 
 /** Den fertigen Bericht gegen die Funde lesen: erst Fund für Fund, was fehlt, dann Satz für Satz, was anders dasteht. */
 export async function gegenlesen(v: Pick<Vorhaben, "id" | "text" | "dazu" | "punkte">, bericht: string): Promise<string> {
@@ -455,17 +464,27 @@ export async function gegenlesen(v: Pick<Vorhaben, "id" | "text" | "dazu" | "pun
   const dazu = hinweise.length ? ergaenzungen(await fragen(FEHLT_AUSWAHL_FRAGE, `${kopf}\n\nHINWEISE:\n${hinweise.join("\n")}`, 200, 60).catch(() => ""), stuecke) : [];
   const eigene = nachDatum(punkte.filter((p) => p.wo === "unterlagen").map((p) => p.fund!)), netz = punkte.filter((p) => p.wo === "netz").map((p) => `${p.frage}\n${p.fund}`).join("\n\n");
   const grund = `${wann()}\n${auftragText(v)}\n\n${fest`FUNDE AUS KIMS UNTERLAGEN:`}\n${eigene || "keine"}\n\nFUNDE AUS DEM NETZ:\n${netz || "keine"}`;
-  const aus: string[] = [];
-  let geaendert = 0;
-  for (const z of [...bericht.split("\n"), ...dazu]) {
-    if (!/\[\d+/.test(z) || z.length < 25) { aus.push(z); continue; }
+  const aus: string[] = [], neue: string[] = [];
+  for (const z of dazu) {
     await vortritt();
-    const satz = z.replace(/^\s*[-*•]\s+/, "").replace(/\s*\[[\d, ]+\]/g, ""), zahlen = zahlenIn(satz);
-    const neu = berichtigt(z, await fragen(FUNDE_ROLLE, `${grund}\n\n---\nDEINE AUFGABE:\n${RICHTIG_FRAGE}\n\nSATZ: ${satz}${zahlen.length ? `\nNACHGERECHNET, bleibt so stehen: ${zahlen.join("; ")}` : ""}${RICHTIG_FORM}`, 190, 90).catch(() => ""), grund);
+    const a = await fragen(FUNDE_ROLLE, `${grund}\n\n---\nDEINE AUFGABE:\n${UEBERHOLT_FRAGE}\n\nBERICHT:\n${bericht}\n\nZUSATZ: ${z.slice(2)}`, 90, 60).catch(() => "");
+    if (giltNoch(a)) neue.push(z);
+  }
+  let geaendert = 0;
+  for (const z of [...bericht.split("\n"), ...neue]) {
+    if (!/\[\d+/.test(z) || z.length < 25) { aus.push(z); continue; }
+    // Was sich geändert hat, liest er noch einmal: Aus „deine Kinder“ wurde einmal nur „deine minderjährigen Kinder“, und die Bedingung fehlte weiter
+    let neu = z;
+    for (let mal = 0; mal < 2; mal++) {
+      await vortritt();
+      const satz = neu.replace(/^\s*[-*•]\s+/, "").replace(/\s*\[[\d, ]+\]/g, ""), zahlen = zahlenIn(satz), davor = neu;
+      neu = berichtigt(neu, await fragen(FUNDE_ROLLE, `${grund}\n\n---\nDEINE AUFGABE:\n${RICHTIG_FRAGE}\n\nSATZ: ${satz}${zahlen.length ? `\nNACHGERECHNET, bleibt so stehen: ${zahlen.join("; ")}` : ""}${RICHTIG_FORM}`, 190, 90).catch(() => ""), grund);
+      if (neu === davor) break;
+    }
     if (neu !== z) geaendert++;
     if (!aus.some((a) => a.length > 25 && dieselbe(a, neu))) aus.push(neu);
   }
-  log(`Recherche ${v.id}: gegengelesen, ${dazu.length} ergänzt, ${geaendert} berichtigt`);
+  log(`Recherche ${v.id}: gegengelesen, ${neue.length} von ${dazu.length} ergänzt, ${geaendert} berichtigt`);
   return aus.join("\n");
 }
 

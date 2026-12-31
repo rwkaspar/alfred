@@ -1,14 +1,15 @@
 // Erinnerung zur Uhrzeit („Tablette nehmen“, „Kinder abholen“). Alfred meldet eine Aufgabe
 // mit Uhrzeit (aufgabe.um) an ihrem Tag zur Uhrzeit, oder `vorher_min` Minuten vorher, wenn dann etwas anfängt und Kim vorher los muss
 // (auswerten.ts, ZEIT_FRAGE). Mit `nachhaken` fragt er danach nach, bis Kim abgehakt hat: nach 15, 30 und 60 Minuten, dann stündlich, bis
-// 22 Uhr.
+// 22 Uhr. Nachts fragt er höchstens in den ersten zwei Stunden nach (Tablette um halb sechs), und was aus einer Mail stammt, meldet er
+// nachts nur als Nachricht, nie laut: Wer schläft, kann ohnehin nichts abhaken.
 //
 // Rechnet jemand zu dieser Uhrzeit mit Kim (Telefonat, Videogespräch), erinnert Alfred eine Viertelstunde vorher und zur Uhrzeit noch
 // einmal. Eine einzige Erinnerung auf die Minute ist schnell verpasst. Das gilt auch für Gespräche aus dem Kalender. Welche das sind, sagt
 // verabredet.ts. An Termine, zu denen Kim hin muss und für die Alfred keine Fahrzeit kennt („Training“), erinnert er einmal, eine halbe
 // Stunde vorher. Mit Fahrzeit erinnert losgehen.ts.
 //
-// Die Uhrzeit hat Kim selbst genannt, also gilt sie wie ein Wecker: Die Erinnerung kommt auch, wenn der Schieber auf „Aus“ steht oder
+// Nennt Kim die Uhrzeit selbst, gilt sie wie ein Wecker: Die Erinnerung kommt auch, wenn der Schieber auf „Aus“ steht oder
 // Alfred angehalten ist (anhalten.ts: „Kims eigene Timer und Wecker klingeln“). An den Kalender erinnert er dann nicht, wie beim Losgehen.
 // Das Anstupsen (anstupsen.ts) lässt solche Aufgaben an ihrem Tag in Ruhe, sonst käme „Tablette nehmen“ schon mittags. Laut am Sprachgerät
 // nur ab der Stufe „Dranbleiben“ und nie mit dem Titel: Was im Raum gesagt wird, hören auch andere.
@@ -28,6 +29,10 @@ import { fuersOhr } from "./sprechweise.ts";
 /** Abstände der Nachfragen in Minuten, danach stündlich. */
 export const NACHFRAGEN_MIN = [15, 30, 60];
 export const NACHFRAGEN_BIS = "22:00";
+/** Davor ist Nacht: So lange nach der Uhrzeit fragt Alfred dann noch nach, danach erst wieder am Morgen. */
+export const NACHFRAGEN_VON = "07:00", NACHTS_NOCH_MIN = 120;
+/** Woher eine Uhrzeit stammt, die nicht Kim genannt hat. */
+const FREMDE_QUELLEN = ["mail", "paperless"];
 /** Ohne Nachhaken: Ist die Zeit so lange vorbei (Alfred lief nicht), kommt die Erinnerung nicht mehr. */
 export const SPAETESTENS_MIN = 180;
 /** „in 15 Min“ unter einer Erinnerung. */
@@ -36,8 +41,9 @@ export const PAUSE_MIN = 15;
 /** So lange nach dem Anfang stupst Alfred nichts anderes an, wenn er die Dauer nicht kennt. */
 export const DANACH_MIN = 30;
 
-/** `id`: die Nummer der Aufgabe, bei einem Termin aus dem Kalender eine Kennung (Text). `auch`: So heißt es im Kalender. */
-export type Fall = { id: number | string; titel: string; art: string; um: string; nachhaken: boolean; vorher_min: number; dauer_min?: number | null; auch?: string };
+/** `id`: die Nummer der Aufgabe, bei einem Termin aus dem Kalender eine Kennung (Text). `auch`: So heißt es im Kalender. `fremd`: Die
+ * Uhrzeit steht in einer Mail oder einem Dokument, Kim hat sie nicht selbst genannt. */
+export type Fall = { id: number | string; titel: string; art: string; um: string; nachhaken: boolean; vorher_min: number; dauer_min?: number | null; auch?: string; fremd?: boolean };
 /** Was Alfred zu einer Aufgabe heute schon gesagt hat. `mal`: wie oft, `zuletzt` wann (ms), `pause_bis`: „in 15 Min“ gedrückt. */
 export type Stand = { tag: string; mal: number; zuletzt: number; pause_bis?: number };
 
@@ -62,9 +68,13 @@ export function wasJetzt(f: Fall, s: Stand | undefined, tag: string, jetztMin: n
   // Nachgefragt wird erst nach der Uhrzeit selbst: Bei „Kinder abholen um 15 Uhr“ kommt die Erinnerung um 14:30, die erste
   // Nachfrage nicht vor 15:15 (in der Probe fragte Alfred um 14:46 „noch offen seit 15:00?“)
   if (jetztMin < minuten(f.um) + NACHFRAGEN_MIN[0]) return null;
+  if (jetztMin < minuten(NACHFRAGEN_VON) && (f.fremd || jetztMin > minuten(f.um) + NACHTS_NOCH_MIN)) return null;
   const abstand = NACHFRAGEN_MIN[Math.max(0, st.mal - (zweimal ? 2 : 1))] ?? 60;
   return jetztMs - st.zuletzt >= abstand * 60_000 ? "nachfragen" : null;
 }
+
+/** Darf er es jetzt laut sagen? Nachts nur, was Kim selbst auf diese Uhrzeit gelegt hat. */
+export const darfLaut = (f: Fall, jetztMin: number): boolean => !f.fremd || (jetztMin >= minuten(NACHFRAGEN_VON) && jetztMin < minuten(NACHFRAGEN_BIS));
 
 /** Der Text in Telegram. `jetztMin`: für „in 20 Minuten“, wenn die Erinnerung vor der Uhrzeit kommt. */
 export function text(f: Fall, was: "erinnern" | "jetzt" | "nachfragen", jetztMin: number): string {
@@ -106,10 +116,11 @@ export async function jetztFest(jetzt = new Date()): Promise<boolean> {
 /** Die Aufgaben mit Uhrzeit, die heute dran sind. Eine tägliche, die gestern liegen blieb, ist heute wieder dran. */
 async function heuteMitZeit(tag: string): Promise<Fall[]> {
   return (await db.query(
-    `SELECT a.id, a.titel, a.art, to_char(a.um, 'HH24:MI') AS um, a.nachhaken, a.vorher_min, a.dauer_min FROM aufgabe a
+    `SELECT a.id, a.titel, a.art, to_char(a.um, 'HH24:MI') AS um, a.nachhaken, a.vorher_min, a.dauer_min,
+            EXISTS (SELECT 1 FROM eintrag e WHERE e.id = a.eintrag_id AND e.quelle = ANY($2::text[])) AS fremd FROM aufgabe a
       WHERE a.stand = 'offen' AND a.um IS NOT NULL
         AND (COALESCE(a.verschoben_auf, a.faellig) = $1 OR (a.wiederholung = 'täglich' AND COALESCE(a.verschoben_auf, a.faellig) < $1))`,
-    [tag])).rows as Fall[];
+    [tag, FREMDE_QUELLEN])).rows as Fall[];
 }
 
 /** Die Termine aus dem Kalender, an die Alfred hier erinnert, soweit sie noch kommen oder gerade angefangen haben: Gespräche und alles,
@@ -133,6 +144,7 @@ export function zusammenlegen(aufgaben: Fall[], termine: Fall[]): Fall[] {
     const a = aus.find((x) => x.um === r.um && !x.auch && typeof x.id === "number" && (x.vorher_min === r.vorher_min || (x.art === "termin" && !x.vorher_min)));
     if (!a) { aus.push(r); continue; }
     a.vorher_min = r.vorher_min;
+    a.fremd = false;      // steht auch in Kims Kalender
     if (a.titel !== r.titel) a.auch = r.titel;
   }
   return aus;
@@ -172,7 +184,7 @@ async function erinnern(jetzt: Date): Promise<void> {
     geaendert = true;
     await merkerSetzen(SCHLUESSEL, stand);
     await senden(text(f, was, jetztMin), tastenFuer(f)).catch((e) => log("Zur Uhrzeit, Telegram:", (e as Error).message));
-    if (STUFEN[stufe()].laut && satellit.lage().da) {
+    if (STUFEN[stufe()].laut && darfLaut(f, jetztMin) && satellit.lage().da) {
       try { satellit.ansageLegen(lautText(f, was), sprache.wav(await sprache.sprechen(fuersOhr(lautText(f, was)))).toString("base64")); }
       catch (e) { log("Zur Uhrzeit, Sprachgerät:", (e as Error).message); }
     }

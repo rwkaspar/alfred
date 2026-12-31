@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alsNachricht, ausUnterlagen, ausrechnen, berichtigt, dieselbe, ergaenzungen, fuerBericht, gehoertDazu, gemischt, gleichesErgebnis, herausgelesen, nachDatum, naheTage, nurBelegtes, planLesen, regelOffen, rueckfrage, sichtbar, suchzeilen, type Punkt, type Vorhaben, unbelegt, unbelegteTage, urteil, verdreht, verglichen, verrechnet, vorhabenBlock } from "./vorhaben.ts";
+import { alsNachricht, ausUnterlagen, ausrechnen, berichtigt, dieselbe, ergaenzungen, fuerBericht, gehoertDazu, gemischt, giltNoch, gleichesErgebnis, herausgelesen, nachDatum, naheTage, nurBelegtes, planLesen, regelOffen, rueckfrage, sichtbar, suchzeilen, type Punkt, type Vorhaben, unbelegt, unbelegteTage, urteil, verdreht, verglichen, verrechnet, vorhabenBlock } from "./vorhaben.ts";
 
 test("Plan: jede Zeile wird eine Teilfrage, Doppeltes und Fremdes fällt weg", () => {
   const p = planLesen("Hier ist der Plan:\n1. NETZ: Was kostet eine Wärmepumpe?\n- **UNTERLAGEN:** Welche Heizung ist eingebaut?\nNETZ: Was kostet eine Wärmepumpe?\nSonst nichts.", true);
@@ -207,6 +207,8 @@ test("Gegenlesen: ein Satz wird nach seiner Fundstelle berichtigt, ausgerechnete
   assert.equal(berichtigt("- Winterreifenpflicht: gilt bis zum 15.04.2027 [7]", a("[7] …", "lässt den Schnee weg", "Winterreifenpflicht: gilt bis zum 15.04.2026 bei Schnee"), f), "- Winterreifenpflicht: gilt bis zum 15.04.2027 [7]", "ein neuer Tag, der nirgends steht");
   assert.equal(berichtigt("- Badekappe ist Pflicht [2]", a("[2] …", "keiner", "Eine Badekappe ist Pflicht."), f), "- Badekappe ist Pflicht [2]");
   assert.equal(berichtigt("- Badekappe ist Pflicht [2]", a("keine", "steht dort nicht", "Vielleicht ist eine Badekappe Pflicht."), f), "- Badekappe ist Pflicht [2]");
+  const zecken = "- Zeckenrisiko im Bayerischen Wald: hoch, da Zecken im Frühjahr aktiv sind [8]";
+  assert.equal(berichtigt(zecken, a("[8] Zecken sind im Frühjahr aktiv", "nennt den Ort", "Zecken sind im Frühjahr aktiv, aktuell ganzjährig."), f), zecken, "wovon der Satz handelt, geht nicht verloren");
   assert.equal(berichtigt("- Badekappe ist Pflicht [2]", "", f), "- Badekappe ist Pflicht [2]", "keine Antwort ändert nichts");
 });
 
@@ -214,5 +216,6 @@ test("Gegenlesen: ergänzt wird nur, was eine Fundstelle hat und keine fremde Za
   const s = new Map([[4, "Die Einrede muss ausdrücklich erklärt werden."], [7, "Frist 14 Tage."]]);
   assert.deepEqual(ergaenzungen("Du musst dich ausdrücklich auf die Verjährung berufen [4, 12].\n- Antworte innerhalb von 14 Tagen auf das Schreiben [7]", s), ["- Du musst dich ausdrücklich auf die Verjährung berufen [4, 12].", "- Antworte innerhalb von 14 Tagen auf das Schreiben [7]"]);
   assert.deepEqual(ergaenzungen("keine", s), []);
+  assert.ok(giltNoch("dazu steht dort nichts anderes → GILT") && !giltNoch("das Schreiben vom 18. Dezember verlängert bis zum 30. April → ÜBERHOLT") && !giltNoch("steht schon im BERICHT → DOPPELT") && !giltNoch(""));
   assert.deepEqual(ergaenzungen("Antworte innerhalb von 30 Tagen auf das Schreiben [7]\nDu musst dich auf die Verjährung berufen [99]\nDu musst dich auf die Verjährung berufen", s), []);
 });
